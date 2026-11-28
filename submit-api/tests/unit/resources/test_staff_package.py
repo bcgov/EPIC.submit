@@ -1,8 +1,12 @@
 """Test for staff package."""
 from http import HTTPStatus
 
+import pytest
+
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import setup_authenticated_proponent
+
+pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
 
 
 class TestStaffPackageVersions:

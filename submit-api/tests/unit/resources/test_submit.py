@@ -16,6 +16,8 @@ from submit_api.models.submitted_form import SubmittedForm
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import setup_authenticated_proponent
 
+pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
+
 
 @pytest.fixture
 def rollback_safe_session(app, db):

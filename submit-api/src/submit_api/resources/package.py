@@ -20,8 +20,11 @@ from flask_restx import Namespace, Resource, abort
 
 from submit_api.auth import auth, jwt
 from submit_api.enums.package_operation import PackageOperation
+from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
 from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
+from submit_api.schemas.project import StartManagementPlanSchema
 from submit_api.schemas.package import (
     CreatePackageVersionSchema, CreateUpdateRequestNoteSchema, CreateUpdateRequestSchema, PackageSchema,
     PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState, StaffPackageSchema,
@@ -30,6 +33,7 @@ from submit_api.services import authorization
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.token_info import TokenInfo
 from submit_api.utils.util import allowedorigins, cors_preflight
 
 
@@ -101,8 +105,15 @@ class PackageByAccountProject(Resource):
             [account_project_id]
         )
         create_package_data = PostPackageRequestSchema().load(API.payload)
-        created_package = PackageService.create_first_package(account_project_id, create_package_data)
-        return PackageSchema().dump(created_package), HTTPStatus.CREATED
+        if create_package_data.get("type") in MANAGEMENT_PLAN_RELATED_TYPES:
+            if User.get_by_guid(TokenInfo.get_username()).type != UserType.PROPONENT:
+                abort(HTTPStatus.FORBIDDEN)
+            selection = StartManagementPlanSchema().load_legacy_package(create_package_data)
+            package, created = PackageService.start_management_plan(account_project_id, selection)
+        else:
+            package = PackageService.create_first_package(account_project_id, create_package_data)
+            created = True
+        return PackageSchema().dump(package), HTTPStatus.CREATED if created else HTTPStatus.OK
 
 
 @cors_preflight("OPTIONS, POST")

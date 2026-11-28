@@ -4,8 +4,10 @@ This module defines the schema for the project entity.
 """
 from datetime import datetime
 
-from marshmallow import EXCLUDE, Schema, fields
+from marshmallow import EXCLUDE, Schema, fields, validate
 
+from submit_api.exceptions import BadRequestError
+from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
 from submit_api.schemas.package import PackageSchema, StaffPackageSchema
 from submit_api.schemas.proponent import ProponentSchema
 from submit_api.schemas.account_project_work import AccountProjectWorkSchema
@@ -101,3 +103,35 @@ class StaffAccountProjectSchema(AccountProjectSchema):
         unknown = EXCLUDE
 
     latest_packages = fields.List(fields.Nested(StaffAccountProjectPackageSchema), data_key="packages")
+
+
+class StartManagementPlanSchema(Schema):
+    """Identify the selected requirement using fields published by Conditions."""
+
+    type = fields.Str(required=True, validate=validate.OneOf(MANAGEMENT_PLAN_RELATED_TYPES))
+    condition_number = fields.Int(required=True, strict=True)
+    plan_name = fields.Str(required=True, validate=validate.Length(min=1))
+    supporting_condition_numbers = fields.List(fields.Int(strict=True), load_default=list)
+
+    def handle_error(self, error, data, **kwargs):
+        """Return a client error for an incomplete selection on either creation route."""
+        raise BadRequestError(f"Invalid management plan selection: {error.messages}") from error
+
+    def load_legacy_package(self, payload):
+        """Discard client snapshots and keep only the fields identifying the selection."""
+        metadata = payload.get("metadata") or {}
+        main = metadata.get("main_condition")
+        supporting = metadata.get("supporting_conditions", [])
+        if not isinstance(main, dict) or not isinstance(supporting, list):
+            raise BadRequestError("Select a main condition and valid supporting conditions.")
+        if any(not isinstance(row, dict) for row in supporting):
+            raise BadRequestError("Invalid supporting condition.")
+        selection = self.load({
+            "type": payload["type"],
+            "condition_number": main.get("condition_number"),
+            "plan_name": main.get("plan_name"),
+            "supporting_condition_numbers": [row.get("condition_number") for row in supporting],
+        })
+        # Older forms send one supporting row per plan under the same condition.
+        selection["supporting_condition_numbers"] = list(dict.fromkeys(selection["supporting_condition_numbers"]))
+        return selection

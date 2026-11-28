@@ -15,14 +15,15 @@ from submit_api.enums.package_type import (
     PackageTypeEnum,
 )
 from submit_api.enums.role import ProponentPermissionsEnum
-from submit_api.exceptions import BadRequestError, ResourceNotFoundError
+from submit_api.exceptions import BadRequestError, ResourceExistsError, ResourceNotFoundError
 from submit_api.models import Item as ItemModel, Submission, User
 from submit_api.models import Package as PackageModel
 from submit_api.models import PackageType as PackageTypeModel
 from submit_api.models import PackageVersion as PackageVersionModel
 from submit_api.models import UpdateRequest as UpdateRequestModel
+from submit_api.models.account_project import AccountProject
 from submit_api.models.account_project_work import AccountProjectWork as AccountProjectWorkModel
-from submit_api.models.db import session_scope
+from submit_api.models.db import db, session_scope
 from submit_api.models.package import PackageStatus, NonCanonicalPackageStatus
 from submit_api.models.package_item_type import PackageItemType as PackageItemTypeModel
 from submit_api.models.package_metadata import PackageMetadata as PackageMetadataModel
@@ -51,6 +52,7 @@ from submit_api.utils.constants import (
 )
 from submit_api.utils.submission_validation import missing_main_document_message
 from submit_api.utils.token_info import TokenInfo
+from submit_api.services.management_plan_requirements import PlanKey, prepare_package
 from submit_api.services.package_version_service import PackageVersionService
 
 # Canonical chip display order (D9).
@@ -417,36 +419,86 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
     @classmethod
     def create_first_package(cls, account_project_id, request_data):
-        """Create a new package."""
+        """Create a package for a configured submission type."""
+        if request_data.get("type_id"):
+            package_type = PackageTypeModel.find_by_id(request_data["type_id"])
+        else:
+            package_type = PackageTypeModel.find_by_name(request_data.get("type"))
+        if not package_type:
+            raise BadRequestError("Invalid package type.")
         with session_scope() as session:
-            # A package type name is only unique together with its phase range, so internal callers that
-            # already know the exact type (mandatory package creation) pass its id.
-            if request_data.get("type_id"):
-                package_type = PackageTypeModel.find_by_id(request_data.get("type_id"))
-            else:
-                package_type = PackageTypeModel.find_by_name(
-                    request_data.get("type"))
+            return cls._create_first_version(session, account_project_id, request_data, package_type)
 
-            if not package_type:
-                raise BadRequestError(f"Invalid package type: {package_type}")
+    @classmethod
+    def _create_first_version(cls, session, account_project_id, payload, package_type):
+        """Create the package, metadata and items together."""
+        package = cls._create_package(session, account_project_id, payload, package_type)
+        if package_type.versioning_enabled:
+            version = cls._create_package_version(session, original_package_id=package.id, version=1)
+            package.version_id = version.id
+        cls._create_package_metadata(session, package.id, payload.get("metadata"))
+        cls._create_items(session, package.id, package_type)
+        return package
 
-            package = cls._create_package(
-                session, account_project_id, request_data, package_type)
+    @classmethod
+    def start_management_plan(cls, account_project_id, selection):
+        """Open a started plan locally, or create it using the current Conditions record."""
+        key = PlanKey.from_condition(selection["type"], selection)
+        if key is None:
+            raise BadRequestError("Select a condition number and plan name.")
+        package_type = PackageTypeModel.find_by_name_and_phases(key.package_type, None, None)
+        if not package_type:
+            raise BadRequestError("Invalid management plan type.")
+        project = AccountProject.find_by_id(account_project_id)
+        if not project:
+            raise ResourceNotFoundError("Account project not found.")
 
-            # Create package version only if versioning is enabled for this package type
-            # Some package types (e.g., Additional Information) don't require versioning
-            # as they are simple document uploads that don't follow the review/approval workflow
-            if package_type.versioning_enabled:
-                package_version = cls._create_package_version(
-                    session, original_package_id=package.id, version=1)
-                package.version_id = package_version.id
-                session.add(package)
+        existing = cls._find_started_plan(project.id, package_type.id, key)
+        if existing:
+            return existing, False
+        payload = prepare_package(project.project, key, selection["supporting_condition_numbers"])
 
-            cls._create_package_metadata(
-                session, package.id, request_data.get("metadata"))
-            cls._create_items(session, package.id, package_type)
-            session.commit()
-        return PackageModel.find_by_id(package.id)
+        with session_scope() as session:
+            # The Conditions request runs outside the lock. Another administrator may
+            # have started this plan while it was in flight, so check again under lock.
+            session.query(AccountProject.id).filter_by(id=project.id).with_for_update().one()
+            existing = cls._find_started_plan(project.id, package_type.id, key, allow_name_fallback=True)
+            if existing:
+                return existing, False
+            package = cls._create_first_version(session, project.id, payload, package_type)
+            package.plan_condition_number = key.condition_number
+            package.normalized_plan_name = key.normalized_name
+            return package, True
+
+    @staticmethod
+    def _find_started_plan(account_project_id, type_id, key, allow_name_fallback=False):
+        """Look up the original by requirement key, then open its latest version."""
+        originals = db.session.query(PackageModel.id).filter_by(account_project_id=account_project_id, type_id=type_id)
+        original_id = originals.filter_by(
+            plan_condition_number=key.condition_number, normalized_plan_name=key.normalized_name
+        ).scalar()
+        if original_id is None:
+            # Only historical originals lack a stored key. Their display name is a safe
+            # fallback after Conditions has confirmed a single matching requirement.
+            snapshots = (
+                originals.filter_by(normalized_plan_name=None)
+                .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
+                .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
+                .join(PackageMetadataModel, PackageMetadataModel.package_id == PackageModel.id)
+                .add_columns(PackageModel.name, PackageMetadataModel.json)
+            )
+            matches = [
+                package_id for package_id, name, metadata in snapshots
+                if PlanKey.from_condition(key.package_type, (metadata or {}).get("main_condition"),
+                                          name if allow_name_fallback else None) == key
+            ]
+            if len(matches) > 1:
+                raise ResourceExistsError("Multiple existing packages match this requirement. Contact the EAO.")
+            if not matches:
+                return None
+            original_id = matches[0]
+        latest = PackageModel.get_all_latest_packages_by_original_package_ids([original_id])
+        return latest[0] if latest else PackageModel.find_by_id(original_id)
 
     @classmethod
     def create_report_package(cls, session, account_project_id, obligation):

@@ -190,9 +190,6 @@ class PackageSchema(Schema):
     project_report = fields.Nested(
         ProjectReportSchema, data_key="project_report", allow_none=True)
     project_report_id = fields.Int(data_key="project_report_id", allow_none=True)
-    internal_staff_documents = fields.Nested(InternalStaffDocumentSchema,
-                                             data_key="internal_staff_documents",
-                                             many=True)
     last_submitted_on = fields.Method('get_last_submitted_on', data_key="last_submitted_on")
 
     def get_submitted_by(self, obj):
@@ -228,12 +225,13 @@ class PackageSchema(Schema):
         return PackageUpdateRequestSchema(many=True).dump(obj.all_update_requests)
 
     @post_dump(pass_original=True)
-    def map_status(self, data, original_data, **kwargs):
+    def map_status(self, data, original_data, **_kwargs):
         """Map status."""
         # Check if status was pre-calculated by the service layer
         # This is set by ProjectQueries for optimized queries
-        if original_data and hasattr(original_data, '_calculated_status'):
-            data['status'] = original_data._calculated_status
+        calculated_status = getattr(original_data, '_calculated_status', None)
+        if calculated_status is not None:
+            data['status'] = calculated_status
             return data
 
         # Fallback: Use service method to calculate statuses
@@ -248,7 +246,7 @@ class PackageSchema(Schema):
 
         if original_data and user_type:
             # Lazy import to avoid circular dependency
-            from submit_api.services.package_service import PackageService
+            from submit_api.services.package_service import PackageService  # pylint: disable=import-outside-toplevel
             # Call the service method with the original package object
             data['status'] = PackageService.calculate_package_statuses(original_data, user_type)
         else:

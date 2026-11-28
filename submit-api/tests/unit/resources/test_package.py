@@ -1,10 +1,13 @@
 """Test for package management."""
 from http import HTTPStatus
 
+import pytest
 from faker import Faker
 
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import factory_package_model, setup_authenticated_proponent
+
+pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
 
 
 fake = Faker()

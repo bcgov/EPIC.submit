@@ -20,16 +20,26 @@ from flask_cors import cross_origin
 from flask_restx import Namespace, Resource
 
 from submit_api.auth import auth, jwt
+from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.models.account_project import AccountProject
+from submit_api.models.user import User, UserType
 from submit_api.models.account_project_search_options import AccountProjectSearchOptions
 from submit_api.models.package import NonCanonicalPackageStatus, PackageStatus
 from submit_api.resources.apihelper import Api as ApiHelper
+from submit_api.schemas.package import PackageSchema
 from submit_api.schemas.non_work_package_map import NonWorkPackageMapSchema
-from submit_api.schemas.project import AddProjectSchema, ProjectSchema, StaffAccountProjectSchema
+from submit_api.schemas.project import (
+    AddProjectSchema, ProjectSchema, StaffAccountProjectSchema, StartManagementPlanSchema,
+)
+from submit_api.services import authorization
+from submit_api.services.management_plan_listing import list_management_plans
+from submit_api.services.package_service import PackageService
 from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
 from submit_api.services.project_service import ProjectService
 from submit_api.services.report_package_sync_service import ReportPackageSyncService
 from submit_api.utils.util import allowedorigins, cors_preflight
 from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.token_info import TokenInfo
 
 
 DEFAULT_PAGE_SIZE = 3
@@ -266,3 +276,42 @@ class ProjectReportPackageSync(Resource):
         """Reconcile report obligations and packages for the given project."""
         summary = ReportPackageSyncService.reconcile_project(project_id)
         return summary, HTTPStatus.OK
+
+
+@cors_preflight("GET, POST, OPTIONS")
+@API.route("/<int:account_project_id>/management-plans", methods=["GET", "POST", "OPTIONS"])
+class ProjectManagementPlans(Resource):
+    """Display certificate requirements and start the selected plan on confirmation."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(account_project_id):
+        """Return Active, Not Started (when visible), and Review Completed groups."""
+        user, project = _management_plan_context(account_project_id)
+        return {"groups": list_management_plans(project, user)}, HTTPStatus.OK
+
+    @staticmethod
+    @API.expect(ApiHelper.convert_ma_schema_to_restx_model(API, StartManagementPlanSchema(), "StartManagementPlan"))
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(account_project_id):
+        """Create the first package for the selected requirement, or open the existing one."""
+        user, project = _management_plan_context(account_project_id, [ProponentPermissionsEnum.CREATE_PACKAGE.value])
+        if user.type != UserType.PROPONENT:
+            abort(HTTPStatus.FORBIDDEN)
+        selection = StartManagementPlanSchema().load(API.payload)
+        package, created = PackageService.start_management_plan(project.id, selection)
+        return PackageSchema().dump(package), HTTPStatus.CREATED if created else HTTPStatus.OK
+
+
+def _management_plan_context(account_project_id, permissions=None):
+    """Resolve the account project before querying its certificate requirements."""
+    user = User.get_by_guid(TokenInfo.get_username())
+    if not user:
+        abort(HTTPStatus.FORBIDDEN)
+    authorization.check_has_permissions_on_project(permissions, [account_project_id])
+    project = AccountProject.find_by_id(account_project_id)
+    if not project:
+        abort(HTTPStatus.NOT_FOUND)
+    return user, project
