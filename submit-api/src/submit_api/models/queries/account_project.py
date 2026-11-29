@@ -201,6 +201,9 @@ class ProjectQueries:
         offset = 0
         batches_executed = 0
 
+        status_requested = bool(search_options and search_options.status)
+        can_view_plans = jwt.contains_role([EpicSubmitRole.MP_VIEW.value, EpicSubmitRole.FULL_ACCESS.value])
+
         while batches_executed < MAX_BATCHES:
             batches_executed += 1
 
@@ -218,30 +221,25 @@ class ProjectQueries:
             if not batch_projects:
                 break  # No more projects in DB
 
-            # Serialize projects, capturing which have no packages at all before
-            # access filtering. Newly onboarded/activated projects with zero
-            # packages must remain visible to EAO staff.
             projects_list = cls.get_full_account_projects(is_proponent, batch_projects)
-            empty_project_ids = {
-                p.get("id") for p in projects_list if not p.get("packages")
+            # A newly onboarded project or an MP card can be visible before it has a visible package.
+            card_only_project_ids = {
+                project["id"] for project in projects_list
+                if not project["packages"] or (can_view_plans and project["project"]["has_approved_condition"])
             }
 
             # Filter packages by the staff user's access
             projects_list = cls._filter_packages_by_user_access(projects_list, user)
 
-            status_requested = bool(search_options and search_options.status)
             if status_requested:
                 projects_list = cls._filter_packages_by_computed_status(
                     projects_list, search_options.status
                 )
 
-            # Keep projects with at least one visible package. Also keep projects
-            # that have no packages yet (so onboarded/activated projects show up),
-            # unless a status filter is active — an empty project matches no status.
             visible_projects.extend(
                 p for p in projects_list
                 if p.get("packages")
-                or (not status_requested and p.get("id") in empty_project_ids)
+                or (not status_requested and p.get("id") in card_only_project_ids)
             )
 
             # If batch was smaller than BATCH_SIZE, DB is exhausted

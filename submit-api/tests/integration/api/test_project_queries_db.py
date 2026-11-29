@@ -89,6 +89,28 @@ def test_mp_view_staff_sees_management_plans_only(session, world):
     assert world["empty_account_project"].id in [p["id"] for p in result]
 
 
+def test_staff_can_see_unstarted_plan_card_with_inaccessible_work_package(session, world):
+    """The MP card can stand alone even when every existing package belongs to an unassigned work."""
+    project = world["project"]
+    account_project_id = world["account_project"].id
+    project.has_approved_condition = True
+    session.delete(world["mp_package"])
+    session.flush()
+    user, _ = _staff(session)
+
+    with _roles(EpicSubmitRole.MP_VIEW):
+        result, _ = ProjectQueries.get_filtered_account_projects_paginated(None, 1, 100, False, user)
+        assert _package_names(result, account_project_id) == set()
+
+        filters = AccountProjectSearchOptions(None, [PackageStatus.NEW], None, None)
+        result, _ = ProjectQueries.get_filtered_account_projects_paginated(filters, 1, 100, False, user)
+        assert account_project_id not in {p["id"] for p in result}
+
+    with _roles(EpicSubmitRole.W_VIEW):
+        result, _ = ProjectQueries.get_filtered_account_projects_paginated(None, 1, 100, False, user)
+        assert account_project_id not in {p["id"] for p in result}
+
+
 def test_w_view_staff_sees_assigned_work_packages(session, world):
     """w_view staff see work packages for works they are assigned to."""
     user, staff_user = _staff(session)
