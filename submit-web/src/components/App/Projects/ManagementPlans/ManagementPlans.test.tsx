@@ -215,6 +215,59 @@ describe("Creating a selected requirement", () => {
   const form = (
     <NewManagementPlan accountProject={project} selection={selection} />
   );
+  it("opens the existing package when another administrator starts the selected plan", async () => {
+    vi.mocked(submitRequest).mockResolvedValue({
+      groups: [
+        active,
+        {
+          ...pending,
+          rows: [],
+          count: 0,
+          started_plans: [
+            { ...selection, condition_number: 2, package_id: 21 },
+            { ...selection, package_id: 42 },
+          ],
+        },
+        completed,
+      ],
+    });
+    mount(form);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View Submission" }),
+    );
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/proponent/projects/12/submission-packages/42",
+    });
+    expect(submitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a way back when the selected requirement was removed", async () => {
+    vi.mocked(submitRequest).mockResolvedValue({
+      groups: [
+        active,
+        {
+          ...pending,
+          rows: [],
+          count: 0,
+          started_plans: [
+            { ...selection, condition_number: 2, package_id: 21 },
+          ],
+        },
+        completed,
+      ],
+    });
+    mount(form);
+    expect(
+      await screen.findByRole("button", { name: "Back to project" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "View Submission" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create Submission" }),
+    ).toBeNull();
+  });
+
   it("cancels without creating a package", async () => {
     mount(form);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));

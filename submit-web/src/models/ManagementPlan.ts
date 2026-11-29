@@ -25,6 +25,7 @@ export type ManagementPlanGroup =
       count: number;
       rows: PlanRequirement[];
       warnings?: string[];
+      started_plans?: (PlanSelection & { package_id: number })[];
     }
   | { group: "not_started"; count: null; rows: null; error: string };
 

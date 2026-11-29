@@ -39,12 +39,11 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
   const pending = listing.data?.groups.find(
     (group) => group.group === "not_started",
   );
-  const requirement = pending?.rows?.find(
-    (row) =>
-      row.type === selection.type &&
-      row.condition_number === selection.condition_number &&
-      row.plan_name === selection.plan_name,
-  );
+  const matchesSelection = (row: PlanSelection) =>
+    row.type === selection.type &&
+    row.condition_number === selection.condition_number &&
+    row.plan_name === selection.plan_name;
+  const requirement = pending?.rows?.find(matchesSelection);
   const attributes = requirement?.main_condition.condition_attributes;
   const parties = attributes?.parties_required_to_be_consulted;
   const backToProject = () =>
@@ -52,15 +51,14 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
       to: "/proponent/projects/$projectId",
       params: { projectId: String(id) },
     });
+  const openPackage = (packageId: number) =>
+    navigate({
+      to: `/proponent/projects/${id}/submission-packages/${packageId}`,
+    });
   const submit = () =>
     start.mutate(
       { ...selection, supporting_condition_numbers: supporting },
-      {
-        onSuccess: (pkg) =>
-          navigate({
-            to: `/proponent/projects/${id}/submission-packages/${pkg.id}`,
-          }),
-      },
+      { onSuccess: (pkg) => openPackage(pkg.id) },
     );
 
   if (listing.isPending)
@@ -75,6 +73,20 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
       </Alert>
     );
   }
+  const started = pending?.started_plans?.find(matchesSelection);
+  if (started)
+    return (
+      <Alert
+        severity="info"
+        action={
+          <Button onClick={() => openPackage(started.package_id)}>
+            View Submission
+          </Button>
+        }
+      >
+        This submission package has already been created.
+      </Alert>
+    );
   if (!requirement)
     return (
       <Alert
