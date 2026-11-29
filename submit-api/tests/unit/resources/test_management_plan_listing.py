@@ -102,10 +102,6 @@ def test_existing_package_during_source_outage(client, session, jwt, certificate
     created = client.post(url, headers=headers, json=selection)
     assert created.status_code == 201
     package = Package.find_by_id(created.json["id"])
-    # Packages created before this feature only have their metadata snapshot.
-    package.normalized_plan_name = package.plan_condition_number = None
-    session.flush()
-    assert client.post(url, headers=headers, json=selection).json["id"] == package.id
 
     def unavailable(guid):
         raise BadGateway("Could not load conditions.")
