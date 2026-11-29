@@ -7,7 +7,7 @@ import { ALL_PHASES, REPORTS_EMPTY_STATE_MESSAGE } from "./constants";
 import { groupReportsByPhase, buildGroupCountAriaLabel } from "./reportsGrouping";
 import { ReportsTable } from "./ReportsTable";
 import { ReportsAudience } from "./reportStatus";
-import { PhaseGroupHeader } from "./PhaseGroupHeader";
+import { GroupHeader } from "../GroupHeader";
 import { CardInnerBox } from "@/components/App/Projects/ProjectSubmissionsCard";
 import {
   useIsPhaseExpanded,
@@ -63,8 +63,9 @@ const CollapsiblePhaseGroup = ({
   const togglePhase = useReportPhaseExpansionStore((state) => state.togglePhase);
   return (
     <>
-      <PhaseGroupHeader
-        phase={phase}
+      <GroupHeader
+        label={phase}
+        ariaLabel={buildGroupCountAriaLabel(phase, reportPackages.length)}
         count={reportPackages.length}
         expanded={expanded}
         onToggle={() => togglePhase(projectId, phase)}

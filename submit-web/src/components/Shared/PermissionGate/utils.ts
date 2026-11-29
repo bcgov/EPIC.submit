@@ -1,5 +1,9 @@
-import { EPIC_SUBMIT_ROLE, USER_MANAGEMENT_ROLE } from "@/models/Role";
+import { ACCOUNT_USER_PERMISSIONS, EPIC_SUBMIT_ROLE, USER_MANAGEMENT_ROLE } from "@/models/Role";
 import { Role } from "@/models/AccountUser";
+
+export function canCreateProjectPackage(projectId: number, roles?: Role[]) {
+  return roles?.some(role => role.account_project_id === projectId && role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE)) ?? false;
+}
 
 // Management roles that can see the read-only Reports & Recurring Submissions
 // section. Collaborator - Specific Submissions is intentionally excluded.

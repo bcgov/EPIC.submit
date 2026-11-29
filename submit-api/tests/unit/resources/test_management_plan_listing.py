@@ -61,9 +61,10 @@ def test_start_from_either_card(client, session, jwt, certificate):
     assert repeated.status_code == 200
     assert repeated.json["id"] == created.json["id"]
 
-    for viewer in [headers, staff]:
+    for viewer, expected_status in [(headers, "NEW"), (staff, "CREATED")]:
         active, pending, _ = client.get(url, headers=viewer).json["groups"]
         assert [row["id"] for row in active["rows"]] == [created.json["id"]]
+        assert active["rows"][0]["status"] == [expected_status]
         assert [(row["condition_number"], row["plan_name"]) for row in pending["rows"]] == [
             (2, "Water Plan"), (8, "Monitoring Terms"), (30, "Aquatic Plan")]
 

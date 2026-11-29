@@ -32,7 +32,7 @@ export const getConditionsQueryOptions = ({
   enabled = true,
 }: UseGetConditionParams) =>
   queryOptions({
-    queryKey: [QUERY_KEY.SUBMISSION_ITEM, projectId],
+    queryKey: [QUERY_KEY.PROJECT_CONDITIONS, projectId, includeAttributes],
     queryFn: async () => {
       const conditions = await getConditions({
         projectId,

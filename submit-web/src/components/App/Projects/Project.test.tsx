@@ -21,8 +21,12 @@ const submissionsCardSpy = vi.fn();
 vi.mock("./ProjectSubmissionsCard", () => ({
   ProjectSubmissionsCard: (props: { title: string; status: string }) => {
     submissionsCardSpy(props);
-    return <div data-testid="mp-card" />;
+    return <div />;
   },
+}));
+
+vi.mock("./ManagementPlans/ManagementPlansCard", () => ({
+  ManagementPlansCard: () => <div data-testid="mp-card" />,
 }));
 
 // Capture the packages passed to the reports card.
@@ -80,6 +84,7 @@ const setAccount = (roles: Role[]) =>
 const setStaffAccount = () =>
   mockUseAccount.mockReturnValue({
     userType: USER_TYPE.STAFF,
+    roles: ["mp_view"],
     userManagementRoles: [],
   });
 

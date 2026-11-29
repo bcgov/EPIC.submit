@@ -34,7 +34,6 @@ const renderCard = (
       title="Assessment"
       status="Early Engagement"
       packages={[]}
-      isWorkRelated
       workId={1}
       onNewSubmission={vi.fn()}
       {...props}
@@ -78,17 +77,4 @@ describe("ProjectSubmissionsCard phase banners", () => {
     );
   });
 
-  it("does not show banners on the management plan card", () => {
-    renderCard({
-      isWorkRelated: false,
-      awaitingPhaseName: "Readiness Decision",
-      hasArchivedPackages: true,
-    });
-    expect(
-      screen.queryByTestId("awaiting-phase-banner"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("archived-documents-banner"),
-    ).not.toBeInTheDocument();
-  });
 });

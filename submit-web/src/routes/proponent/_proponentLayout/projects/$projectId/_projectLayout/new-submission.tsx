@@ -6,41 +6,56 @@ import { PageGrid } from "@/components/Shared/PageGrid";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useCreateSubmissionPackage } from "@/hooks/api/usePackages";
 import { useGetAccountProject } from "@/hooks/api/useProjects";
+import { planSelectionSchema } from "@/models/ManagementPlan";
 import { SubmissionPackage } from "@/models/Package";
-import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
+import { canCreateProjectPackage } from "@/components/Shared/PermissionGate/utils";
 import { useNewSubmissionStore } from "@/store/newSubmissionStore";
+import { useAccount } from "@/store/accountStore";
 import { Grid } from "@mui/material";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Navigate,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useEffect } from "react";
 import { z } from "zod";
 
 const newSubmissionSearchSchema = z.object({
   workId: z.number().optional(),
-  isManagementPlan: z.boolean().optional(),
+  plan: planSelectionSchema.optional(),
 });
 
 export const Route = createFileRoute(
   "/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission",
 )({
   component: NewSubmission,
-  head: () => ({ meta: [{ title: "New Submission" }] }),
+  head: ({ match }) => ({
+    meta: [{ title: match.search.plan?.plan_name ?? "New Submission" }],
+  }),
   validateSearch: newSubmissionSearchSchema,
   beforeLoad: ({
     context: { account },
+    search,
     params: { projectId: accountProjectId },
   }) => {
+    if (!search.workId && !search.plan) {
+      throw redirect({
+        to: "/proponent/projects/$projectId",
+        params: { projectId: accountProjectId },
+      });
+    }
     if (!account || account.isLoading) {
       return;
     }
 
     if (
-      !account.userManagementRoles?.some(
-        (role) =>
-          String(role.account_project_id) === accountProjectId &&
-          role.permissions?.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE),
+      !canCreateProjectPackage(
+        Number(accountProjectId),
+        account.userManagementRoles,
       )
     ) {
-      return redirect({
+      throw redirect({
         to: "/unauthorized",
       });
     }
@@ -49,7 +64,8 @@ export const Route = createFileRoute(
 
 export function NewSubmission() {
   const { projectId } = Route.useParams();
-  const { workId, isManagementPlan } = Route.useSearch();
+  const { isLoading, userManagementRoles } = useAccount();
+  const { workId, plan } = Route.useSearch();
   const navigate = useNavigate();
 
   const { data: accountProject, isPending: isProjectPending } =
@@ -87,7 +103,7 @@ export function NewSubmission() {
   // Reset store on unmount
   useEffect(() => () => reset(), [reset]);
 
-  if (isProjectPending)
+  if (isProjectPending || isLoading)
     return (
       <PageGrid>
         <Grid size={12}>
@@ -96,13 +112,21 @@ export function NewSubmission() {
       </PageGrid>
     );
 
+  if (!canCreateProjectPackage(Number(projectId), userManagementRoles))
+    return <Navigate to="/unauthorized" />;
+  if (!accountProject) return <Navigate to="/error" />;
+
   return (
     <PageGrid>
       <SubmitLoaderBackdrop isOpen={isCreatingSubmissionPackagePending} />
       {workId ? (
         <NewWorkPackageSubmission onSubmit={handleSubmit} />
-      ) : isManagementPlan ? (
-        <NewManagementPlan onSubmit={handleSubmit} />
+      ) : plan && accountProject ? (
+        <NewManagementPlan
+          key={JSON.stringify(plan)}
+          selection={plan}
+          accountProject={accountProject}
+        />
       ) : null}
     </PageGrid>
   );

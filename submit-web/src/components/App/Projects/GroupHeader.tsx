@@ -2,11 +2,12 @@ import { Box, Chip, Typography } from "@mui/material";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { BCDesignTokens } from "epic.theme";
-import { buildGroupCountAriaLabel } from "./reportsGrouping";
 
-type PhaseGroupHeaderProps = {
-  phase: string;
-  count: number;
+type GroupHeaderProps = {
+  label: string;
+  ariaLabel: string;
+  controls?: string;
+  count: number | null;
   expanded: boolean;
   onToggle: () => void;
 };
@@ -16,19 +17,22 @@ type PhaseGroupHeaderProps = {
  * expanded/collapsed state and announces the phase name and obligation count.
  * Uses the same gold bar and blue count badge as "Review Completed by the EAO".
  */
-export const PhaseGroupHeader = ({
-  phase,
+export const GroupHeader = ({
+  label,
+  ariaLabel,
+  controls,
   count,
   expanded,
   onToggle,
-}: PhaseGroupHeaderProps) => {
+}: GroupHeaderProps) => {
   return (
     <Box
       component="button"
       type="button"
       onClick={onToggle}
       aria-expanded={expanded}
-      aria-label={buildGroupCountAriaLabel(phase, count)}
+      aria-label={ariaLabel}
+      aria-controls={controls}
       sx={{
         display: "flex",
         alignItems: "center",
@@ -40,19 +44,21 @@ export const PhaseGroupHeader = ({
         border: "none",
         backgroundColor: BCDesignTokens.themeGold10,
         borderBottom: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
-        padding: `${BCDesignTokens.layoutPaddingSmall} ${BCDesignTokens.layoutPaddingMedium}`
-      }}>
+        padding: `${BCDesignTokens.layoutPaddingSmall} ${BCDesignTokens.layoutPaddingMedium}`,
+      }}
+    >
       <Box
         sx={{
           display: "flex",
           alignItems: "center",
-          gap: 1
-        }}>
+          gap: 1,
+        }}
+      >
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          {phase}
+          {label}
         </Typography>
         <Chip
-          label={count}
+          label={count ?? "–"}
           size="small"
           sx={{
             backgroundColor: BCDesignTokens.themeBlue20,
@@ -72,4 +78,4 @@ export const PhaseGroupHeader = ({
   );
 };
 
-export default PhaseGroupHeader;
+export default GroupHeader;

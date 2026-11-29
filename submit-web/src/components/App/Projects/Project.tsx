@@ -1,15 +1,16 @@
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
 import { AccountProject } from "@/models/Project";
-import {
-  MANAGEMENT_PLAN_RELATED_TYPES,
-  REPORT_RELATED_TYPES,
-} from "@/models/Package";
+import { REPORT_RELATED_TYPES } from "@/models/Package";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
 import { useNavigate } from "@tanstack/react-router";
 import { ProjectSubmissionsCard } from "./ProjectSubmissionsCard";
+import { ManagementPlansCard } from "./ManagementPlans/ManagementPlansCard";
 import { ReportsRecurringCard } from "./ReportsRecurring/ReportsRecurringCard";
-import { canViewReportsSection } from "@/components/Shared/PermissionGate/utils";
+import {
+  canViewReportsSection,
+  checkIfMPT,
+} from "@/components/Shared/PermissionGate/utils";
 import {
   PROJECT_STATUS,
   getSubmissionPhaseStatus,
@@ -19,13 +20,17 @@ import { useMemo } from "react";
 
 type ProjectParam = {
   accountProject: AccountProject;
+  filtered?: boolean;
 };
 
-export const Project = ({ accountProject }: ProjectParam) => {
+export const Project = ({ accountProject, filtered }: ProjectParam) => {
   const navigate = useNavigate();
-  const { userType, userManagementRoles } = useAccount();
+  const { userType, userManagementRoles, roles } = useAccount();
 
-  const is_proponent = useMemo(() => userType === USER_TYPE.PROPONENT, [userType]);
+  const is_proponent = useMemo(
+    () => userType === USER_TYPE.PROPONENT,
+    [userType],
+  );
   const { name, ea_certificate } = accountProject.project;
   const hasAccountProjectWorks =
     (accountProject.account_project_works?.length ?? 0) > 0;
@@ -47,7 +52,10 @@ export const Project = ({ accountProject }: ProjectParam) => {
       (apw) => isPostDecisionStatus(apw.work.current_phase?.name),
     );
     return worksPostDecision || !!accountProject.project.has_approved_condition;
-  }, [accountProject.account_project_works, accountProject.project.has_approved_condition]);
+  }, [
+    accountProject.account_project_works,
+    accountProject.project.has_approved_condition,
+  ]);
 
   // Regulated Party: gated by account-management role. EAO/staff: shown
   // whenever the project has report obligations that survived the backend
@@ -59,10 +67,10 @@ export const Project = ({ accountProject }: ProjectParam) => {
       ? canViewReportsSection(userManagementRoles)
       : reportPackages.length > 0);
 
-  const handleNewSubmission = (workId?: number, isManagementPlan?: boolean) => {
+  const handleNewSubmission = (workId?: number) => {
     navigate({
       to: `/proponent/projects/${accountProject.id}/new-submission`,
-      search: { workId, isManagementPlan },
+      search: { workId },
     });
   };
 
@@ -88,7 +96,6 @@ export const Project = ({ accountProject }: ProjectParam) => {
                 accountProjectWork.work.current_phase?.name ||
                   PROJECT_STATUS.POST_DECISION,
               )}
-              isWorkRelated={true}
               workId={accountProjectWork.id}
               awaitingPhaseName={accountProjectWork.work.awaiting_phase_name}
               hasArchivedPackages={accountProjectWork.has_archived_packages}
@@ -97,24 +104,24 @@ export const Project = ({ accountProject }: ProjectParam) => {
             />
           );
         })}
-        {accountProject.project.has_approved_condition && (
-          <ProjectSubmissionsCard
-            title="Management Plans & Related Documents"
-            status={PROJECT_STATUS.POST_DECISION}
-            isWorkRelated={false}
-            packages={accountProject.packages.filter((pkg) =>
-              MANAGEMENT_PLAN_RELATED_TYPES.includes(pkg.type.name),
-            )}
-            onNewSubmission={handleNewSubmission}
+      {accountProject.project.has_approved_condition &&
+        (is_proponent || checkIfMPT(roles)) && (
+          <ManagementPlansCard
+            accountProjectId={accountProject.id}
+            visiblePackageIds={
+              filtered
+                ? new Set(accountProject.packages.map((pkg) => pkg.id))
+                : undefined
+            }
           />
         )}
-        {showReportsSection && (
-          <ReportsRecurringCard
-            projectId={accountProject.project.id}
-            reportPackages={reportPackages}
-            audience={is_proponent ? "proponent" : "staff"}
-          />
-        )}
+      {showReportsSection && (
+        <ReportsRecurringCard
+          projectId={accountProject.project.id}
+          reportPackages={reportPackages}
+          audience={is_proponent ? "proponent" : "staff"}
+        />
+      )}
     </ContentBox>
   );
 };

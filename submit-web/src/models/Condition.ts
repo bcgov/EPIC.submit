@@ -9,7 +9,7 @@ export type Condition = {
 export type ConditionAttribute = {
   deliverable_name?: string[];
   milestone_related_to_plan_submission: string;
-  parties_required_to_be_consulted: string;
+  parties_required_to_be_consulted: string[] | string;
   requires_consultation: string;
   requires_management_plan: string;
   requires_iem_terms_of_engagement: string;

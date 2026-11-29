@@ -31,7 +31,7 @@ const conditions = [
 describe("getConditionsQueryOptions", () => {
   it("uses the submission item query key with the project id", () => {
     const options = getConditionsQueryOptions({ projectId: "5" });
-    expect(options.queryKey).toEqual([QUERY_KEY.SUBMISSION_ITEM, "5"]);
+    expect(options.queryKey).toEqual([QUERY_KEY.PROJECT_CONDITIONS, "5", false]);
   });
 
   it("is enabled by default when a project id is given", () => {

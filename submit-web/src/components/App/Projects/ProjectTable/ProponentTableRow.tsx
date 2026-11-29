@@ -30,7 +30,7 @@ export default function ProponentTableRow({ subPackage }: ProjectRowProps) {
 
   return (
     <>
-      <StyledProjectTableRow>
+      <StyledProjectTableRow data-testid={`package-row-${subPackage.id}`}>
         {isMPRelated && (
           <StyledProjectTableCell align="left" sx={{ width: "5%" }}>
             <ConditionBadge conditionNumber={conditionNumber} />

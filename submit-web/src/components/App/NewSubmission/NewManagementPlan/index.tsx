@@ -1,43 +1,184 @@
-import { Form } from "@/components/App/NewSubmission/NewManagementPlan/Form";
-import { NewManagementPlanForm } from "@/components/App/NewSubmission/NewManagementPlan/types";
+import { useState } from "react";
+import {
+  Alert,
+  Button,
+  CircularProgress,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  Grid,
+  Link,
+  Radio,
+  RadioGroup,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useNavigate } from "@tanstack/react-router";
+import { isAxiosError } from "axios";
+import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
-import { SubmissionPackageType } from "@/models/Package";
-import { Grid } from "@mui/material";
+import {
+  useManagementPlans,
+  useStartManagementPlan,
+} from "@/hooks/api/useManagementPlans";
+import { managementPlansTitle, PlanSelection } from "@/models/ManagementPlan";
+import { AccountProject } from "@/models/Project";
+import { AppConfig } from "@/utils/config";
 import { NewSubmissionCard } from "../NewSubmissionCard";
-import { useNewSubmissionStore } from "@/store/newSubmissionStore";
+import { SupportingConditions } from "./SupportingConditions";
 
-type NewManagementPlanProps = {
-  onSubmit: (data: Record<string, unknown>) => void;
-};
+type Props = { accountProject: AccountProject; selection: PlanSelection };
 
-export function NewManagementPlan({ onSubmit }: NewManagementPlanProps) {
-  const { accountProject } = useNewSubmissionStore();
-
-  const handleSubmit = ({
-    name,
-    type,
-    ...restMetadata
-  }: Partial<NewManagementPlanForm>) => {
-    onSubmit({
-      name: name?.value ?? SubmissionPackageType.MANAGEMENT_PLAN,
-      metadata: restMetadata,
-      type,
+export function NewManagementPlan({ accountProject, selection }: Props) {
+  const navigate = useNavigate();
+  const { project, id } = accountProject;
+  const listing = useManagementPlans(id);
+  const start = useStartManagementPlan(id);
+  const [supporting, setSupporting] = useState<number[]>([]);
+  const [correct, setCorrect] = useState(true);
+  const pending = listing.data?.groups.find(
+    (group) => group.group === "not_started",
+  );
+  const requirement = pending?.rows?.find(
+    (row) =>
+      row.type === selection.type &&
+      row.condition_number === selection.condition_number &&
+      row.plan_name === selection.plan_name,
+  );
+  const attributes = requirement?.main_condition.condition_attributes;
+  const parties = attributes?.parties_required_to_be_consulted;
+  const backToProject = () =>
+    navigate({
+      to: "/proponent/projects/$projectId",
+      params: { projectId: String(id) },
     });
-  };
+  const submit = () =>
+    start.mutate(
+      { ...selection, supporting_condition_numbers: supporting },
+      {
+        onSuccess: (pkg) =>
+          navigate({
+            to: `/proponent/projects/${id}/submission-packages/${pkg.id}`,
+          }),
+      },
+    );
+
+  if (listing.isPending)
+    return <CircularProgress aria-label="Loading selected plan" />;
+  if (listing.isError || (pending && pending.rows === null)) {
+    return (
+      <Alert
+        severity="error"
+        action={<Button onClick={() => listing.refetch()}>Retry</Button>}
+      >
+        Could not load the selected plan.
+      </Alert>
+    );
+  }
+  if (!requirement)
+    return (
+      <Alert
+        severity="info"
+        action={<Button onClick={backToProject}>Back to project</Button>}
+      >
+        This plan is no longer available to start.
+      </Alert>
+    );
 
   return (
     <Grid size={12}>
       <NewSubmissionCard
-        mainLabel={accountProject?.project.name}
-        topLabel={accountProject?.project?.proponent?.name}
+        mainLabel={project.name}
+        topLabel={project.proponent?.name}
         bottomLabel={
-          accountProject?.project.ea_certificate &&
-          `EAC # ${accountProject?.project.ea_certificate}`
+          project.ea_certificate ? `EAC # ${project.ea_certificate}` : ""
         }
-        submissionName="Management Plans & Related Documents"
+        submissionName={managementPlansTitle}
+        barTitle={selection.plan_name}
         status={PROJECT_STATUS.POST_DECISION}
       >
-        <Form onSubmit={handleSubmit} />
+        <Stack spacing={3} sx={{ width: "100%", p: 1 }}>
+          <BarBlueTitle title="Create New Submission" fullWidth bold={false} />
+          <Stack spacing={1} sx={{ alignItems: "flex-start" }}>
+            <Typography sx={{ fontWeight: "bold" }}>
+              Condition {selection.condition_number} -{" "}
+              {requirement.main_condition.condition_name || selection.plan_name}
+            </Typography>
+            <SupportingConditions
+              projectGuid={project.epic_guid}
+              mainNumber={selection.condition_number}
+              selected={supporting}
+              onChange={setSupporting}
+            />
+          </Stack>
+          {attributes?.requires_consultation === "true" && (
+            <Stack spacing={1}>
+              <Typography sx={{ fontWeight: "bold" }}>
+                Consultation Required
+              </Typography>
+              {Array.isArray(parties) && parties.length > 0 && (
+                <>
+                  <Typography sx={{ fontWeight: "bold" }}>
+                    List of parties to be consulted:
+                  </Typography>
+                  <ul>
+                    {parties.map((party) => (
+                      <li key={party}>{party}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Stack>
+          )}
+          <FormControl>
+            <FormLabel id="confirm-plan">Is this correct?</FormLabel>
+            <RadioGroup
+              aria-labelledby="confirm-plan"
+              value={correct ? "yes" : "no"}
+              onChange={(event) => setCorrect(event.target.value === "yes")}
+            >
+              <FormControlLabel
+                value="yes"
+                control={<Radio />}
+                label="Yes, this information is correct"
+              />
+              <FormControlLabel
+                value="no"
+                control={<Radio />}
+                label="No, this information is incorrect"
+              />
+            </RadioGroup>
+            {!correct && (
+              <Alert severity="warning">
+                Please contact the EAO at{" "}
+                <Link href={`mailto:${AppConfig.supportMpEmail}`}>
+                  {AppConfig.supportMpEmail}
+                </Link>
+                .
+              </Alert>
+            )}
+          </FormControl>
+          {start.isError && (
+            <Alert severity="error">
+              {isAxiosError(start.error) &&
+              typeof start.error.response?.data?.message === "string"
+                ? start.error.response.data.message
+                : "Could not create the submission. Please try again."}
+            </Alert>
+          )}
+          <Stack direction="row" spacing={2}>
+            <Button
+              variant="text"
+              onClick={backToProject}
+              disabled={start.isPending}
+            >
+              Cancel
+            </Button>
+            <Button onClick={submit} disabled={start.isPending}>
+              Create Submission
+            </Button>
+          </Stack>
+        </Stack>
       </NewSubmissionCard>
     </Grid>
   );

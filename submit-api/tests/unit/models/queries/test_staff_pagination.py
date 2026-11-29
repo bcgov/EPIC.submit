@@ -29,9 +29,18 @@ Tests for page slicing, total, and cursor logic (Task 5.2):
 """
 from unittest.mock import Mock, patch, MagicMock
 
+import pytest
+
 from submit_api.models.queries.account_project import ProjectQueries, BATCH_SIZE, MAX_BATCHES
 
 MODULE_PATH = "submit_api.models.queries.account_project"
+
+
+@pytest.fixture(autouse=True)
+def staff_roles():
+    """The isolated pagination tests have no request token or MP permissions by default."""
+    with patch(f"{MODULE_PATH}.jwt.contains_role", return_value=False):
+        yield
 
 
 def _make_project_dict(name, has_packages=True):
