@@ -32,9 +32,7 @@ class PlanKey:
 
     @classmethod
     def from_package(cls, original):
-        """Use the persisted requirement key or read the original's historical snapshot."""
-        if original.normalized_plan_name is not None:
-            return cls(original.type.name, original.plan_condition_number, original.normalized_plan_name)
+        """Read the main condition saved when the original package was created."""
         metadata = original.meta.json if original.meta else {}
         return cls.from_condition(original.type.name, (metadata or {}).get("main_condition"), original.name)
 

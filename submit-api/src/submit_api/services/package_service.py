@@ -465,38 +465,29 @@ class PackageService:  # pylint: disable=too-many-public-methods
             existing = cls._find_started_plan(project.id, package_type.id, key, allow_name_fallback=True)
             if existing:
                 return existing, False
-            package = cls._create_first_version(session, project.id, payload, package_type)
-            package.plan_condition_number = key.condition_number
-            package.normalized_plan_name = key.normalized_name
-            return package, True
+            return cls._create_first_version(session, project.id, payload, package_type), True
 
     @staticmethod
     def _find_started_plan(account_project_id, type_id, key, allow_name_fallback=False):
-        """Look up the original by requirement key, then open its latest version."""
-        originals = db.session.query(PackageModel.id).filter_by(account_project_id=account_project_id, type_id=type_id)
-        original_id = originals.filter_by(
-            plan_condition_number=key.condition_number, normalized_plan_name=key.normalized_name
-        ).scalar()
-        if original_id is None:
-            # Only historical originals lack a stored key. Their display name is a safe
-            # fallback after Conditions has confirmed a single matching requirement.
-            snapshots = (
-                originals.filter_by(normalized_plan_name=None)
-                .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
-                .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
-                .join(PackageMetadataModel, PackageMetadataModel.package_id == PackageModel.id)
-                .add_columns(PackageModel.name, PackageMetadataModel.json)
-            )
-            matches = [
-                package_id for package_id, name, metadata in snapshots
-                if PlanKey.from_condition(key.package_type, (metadata or {}).get("main_condition"),
-                                          name if allow_name_fallback else None) == key
-            ]
-            if len(matches) > 1:
-                raise ResourceExistsError("Multiple existing packages match this requirement. Contact the EAO.")
-            if not matches:
-                return None
-            original_id = matches[0]
+        """Match the original package's main condition, then open its latest version."""
+        snapshots = (
+            db.session.query(PackageModel.id, PackageModel.name, PackageMetadataModel.json)
+            .filter(PackageModel.account_project_id == account_project_id, PackageModel.type_id == type_id)
+            .join(PackageMetadataModel, PackageMetadataModel.package_id == PackageModel.id)
+            .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
+            .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
+        )
+        # Older snapshots without a plan name can use the package name once Conditions confirms the match.
+        matches = [
+            package_id for package_id, name, metadata in snapshots
+            if PlanKey.from_condition(key.package_type, (metadata or {}).get("main_condition"),
+                                      name if allow_name_fallback else None) == key
+        ]
+        if not matches:
+            return None
+        if len(matches) > 1:
+            raise ResourceExistsError("Multiple existing packages match this requirement. Contact the EAO.")
+        original_id = matches[0]
         latest = PackageModel.get_all_latest_packages_by_original_package_ids([original_id])
         return latest[0] if latest else PackageModel.find_by_id(original_id)
 

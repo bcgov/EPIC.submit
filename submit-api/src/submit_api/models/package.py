@@ -114,9 +114,6 @@ class Package(BaseModel):
         'project_reports.id', ondelete='SET NULL'), nullable=True)
     project_report = db.relationship('ProjectReport', foreign_keys=[
                            project_report_id], lazy='joined')
-    # Only the original package claims a requirement. Later versions share that original.
-    plan_condition_number = Column(db.Integer, nullable=True)
-    normalized_plan_name = Column(db.Text, nullable=True)
     submitted_on = Column(db.DateTime, nullable=True)
     submitted_by = Column(db.String, ForeignKey(
         'users.auth_guid', name='packages_submitted_by_fkey'), nullable=True)
@@ -141,8 +138,6 @@ class Package(BaseModel):
                               version_id], lazy='joined')
 
     __table_args__ = (
-        db.Index('uq_packages_plan_requirement', 'account_project_id', 'type_id', 'plan_condition_number',
-                 'normalized_plan_name', unique=True, postgresql_where=db.text('normalized_plan_name IS NOT NULL')),
         db.Index('idx_packages_account_project_id', 'account_project_id'),
         db.Index('idx_packages_account_project_work_id', 'account_project_work_id',
                  postgresql_where=db.text('account_project_work_id IS NOT NULL')),
