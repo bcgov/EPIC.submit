@@ -29,7 +29,7 @@ def list_management_plans(account_project, user):
             continue
         # Show the latest version, but keep the identity of the package that started the plan.
         key = PlanKey.from_package(originals.get(original_id, package))
-        started[key].append(original_id)
+        started[key].append(package)
         group = completed if package.completed_on else active
         group.append(schema.dump(package))
 
@@ -65,20 +65,24 @@ def _not_started_group(project, started):
         # Existing packages can still be opened when Conditions is unavailable.
         return {"group": "not_started", "rows": None, "count": None, "error": exc.description}
 
-    rows, warnings = [], []
+    rows, warnings, started_plans = [], [], []
     for key, matches in requirements.items():
         name = matches[0]["plan_name"]
+        selection = {"type": key.package_type, "condition_number": key.condition_number, "plan_name": name}
+        packages = started.get(key, [])
         if len(matches) > 1:
             warnings.append(f"Condition {key.condition_number}: multiple {key.package_type} requirements named {name}.")
-        elif key not in started:
-            rows.append({"type": key.package_type, "condition_number": key.condition_number, "plan_name": name,
-                         "main_condition": matches[0]})
+        elif not packages:
+            rows.append({**selection, "main_condition": matches[0]})
+        elif len(packages) == 1:
+            # A creation screen opened before another admin started the plan can now link to its latest version.
+            started_plans.append({**selection, "package_id": packages[0].id})
 
-    # Keep unresolved packages visible to staff and proponents without guessing which plan they fulfill.
-    for key, original_ids in started.items():
-        if key not in requirements or len(original_ids) > 1:
-            ids = ", ".join(str(package_id) for package_id in original_ids)
+    for key, packages in started.items():
+        if key not in requirements or len(packages) > 1:
+            ids = ", ".join(str(p.version.original_package_id if p.version else p.id) for p in packages)
             warnings.append(f"Check the requirement match for submission package(s) {ids}.")
 
     rows.sort(key=lambda row: (row["condition_number"], row["plan_name"].casefold(), row["type"]))
-    return {"group": "not_started", "rows": rows, "count": len(rows), "warnings": warnings}
+    return {"group": "not_started", "rows": rows, "count": len(rows), "warnings": warnings,
+            "started_plans": started_plans}

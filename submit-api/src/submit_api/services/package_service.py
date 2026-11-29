@@ -477,17 +477,19 @@ class PackageService:  # pylint: disable=too-many-public-methods
             .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
             .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
         )
-        # Older snapshots without a plan name can use the package name once Conditions confirms the match.
-        matches = [
-            package_id for package_id, name, metadata in snapshots
-            if PlanKey.from_condition(key.package_type, (metadata or {}).get("main_condition"),
-                                      name if allow_name_fallback else None) == key
-        ]
+        matches = []
+        for package_id, name, metadata in snapshots:
+            main = (metadata or {}).get("main_condition")
+            if PlanKey.from_condition(key.package_type, main, name) == key:
+                matches.append((package_id, bool(main.get("plan_name"))))
         if not matches:
             return None
         if len(matches) > 1:
             raise ResourceExistsError("Multiple existing packages match this requirement. Contact the EAO.")
-        original_id = matches[0]
+        original_id, has_snapshot_name = matches[0]
+        # Always count historical matches, but only open a name-only match after certificate validation.
+        if not has_snapshot_name and not allow_name_fallback:
+            return None
         latest = PackageModel.get_all_latest_packages_by_original_package_ids([original_id])
         return latest[0] if latest else PackageModel.find_by_id(original_id)
 
