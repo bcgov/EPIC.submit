@@ -193,6 +193,7 @@ def test_completed_latest_version_keeps_requirement_started(client, session, jwt
     assert active["count"] == 0
     assert pending["count"] == len(certificate) - 1
     assert [row["id"] for row in completed["rows"]] == [latest.id]
+    assert pending["started_plans"] == [{**selection, "package_id": latest.id}]
     assert client.post(url, headers=headers, json=selection).json["id"] == latest.id
 
 
@@ -232,8 +233,24 @@ def test_start_requires_an_approved_selection(client, session, jwt, certificate,
         payload = {"type": selection["type"], "name": "Water Plan", "metadata": {"main_condition": selection}}
     assert client.post(url, headers=headers, json=payload).status_code == 409
     del selection["plan_name"]
+    payload.pop("name", None)
     assert client.post(url, headers=headers, json=payload).status_code == 400
     assert Package.query.filter_by(account_project_id=project.id).count() == 0
+
+
+def test_legacy_create_resolves_package_name_against_certificate(client, session, jwt, certificate):
+    """Release clients may send the resolved plan name only in the package name."""
+    headers, project = setup_authenticated_proponent(session, jwt)
+    url = f"/api/packages/account-projects/{project.id}"
+    payload = TestPackageScenarios.get_payload(plan_name="Water Plan", condition_number=30)
+    del payload["metadata"]["main_condition"]["plan_name"]
+    payload["name"] = "Unknown plan"
+    assert client.post(url, headers=headers, json=payload).status_code == 409
+    payload["name"] = " water PLAN "
+    created = client.post(url, headers=headers, json=payload)
+    assert created.status_code == 201
+    assert created.json["meta"]["main_condition"] == certificate[0]
+    assert client.post(url, headers=headers, json=payload).json["id"] == created.json["id"]
 
 
 def test_legacy_create_uses_certificate_and_keeps_internal_documents_private(client, session, jwt, certificate,
@@ -293,16 +310,20 @@ def test_historical_display_name_only_matches_unique_requirement(client, session
     assert client.get(url, headers=headers).json["groups"][1]["warnings"]
 
 
-def test_multiple_historical_packages_are_flagged_for_reconciliation(client, session, jwt, certificate):
+@pytest.mark.parametrize("mixed_snapshots", [False, True])
+def test_duplicate_originals_are_ambiguous(client, session, jwt, certificate, mixed_snapshots):
     """Two old originals with the same identity cannot automatically resolve a start."""
     headers, project = setup_authenticated_proponent(session, jwt)
     url = f"/api/projects/{project.id}/management-plans"
     payload = TestPackageScenarios.get_payload(plan_name="Water Plan", condition_number=30)
     del payload["metadata"]["main_condition"]["plan_name"]
     first = PackageService.create_first_package(project.id, payload)
+    if mixed_snapshots:
+        payload = TestPackageScenarios.get_payload(plan_name="Water Plan", condition_number=30)
     second = PackageService.create_first_package(project.id, payload)
     active, pending, _ = client.get(url, headers=headers).json["groups"]
     assert {row["id"] for row in active["rows"]} == {first.id, second.id}
+    assert not pending["started_plans"]
     assert pending["count"] == len(certificate) - 1
     assert any(str(first.id) in warning and str(second.id) in warning for warning in pending["warnings"])
     selection = {"type": "Management Plan", "condition_number": 30, "plan_name": "Water Plan"}

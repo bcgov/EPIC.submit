@@ -129,7 +129,7 @@ class StartManagementPlanSchema(Schema):
         selection = self.load({
             "type": payload["type"],
             "condition_number": main.get("condition_number"),
-            "plan_name": main.get("plan_name"),
+            "plan_name": main.get("plan_name") or payload.get("name"),
             "supporting_condition_numbers": [row.get("condition_number") for row in supporting],
         })
         # Older forms send one supporting row per plan under the same condition.
