@@ -1,3 +1,4 @@
+import { Tooltip } from "@mui/material";
 import { StatusChip, StatusChipTheme } from "@/components/Shared/StatusChip";
 
 type StyleProps = {
@@ -29,10 +30,13 @@ const statusStyles: Record<UserPackageStatus, StyleProps> = {
     label: "Rejected",
   },
   INACTIVE: {
-    theme: "orange",
+    theme: "warning",
     label: "Deactivated",
   },
 };
+
+export const INACTIVE_USER_TOOLTIP =
+  "This user hasn’t logged in EPIC.submit in over 6 months. Their account is still active and can be deactivated, if required, in the View/Edit User Access page.";
 
 type UserStatusChipProps = Readonly<{
   status: UserPackageStatus;
@@ -45,10 +49,20 @@ export default function UserStatusChip({ status, label }: UserStatusChipProps) {
     return null;
   }
 
-  return (
+  const chip = (
     <StatusChip
       theme={style.theme}
       label={label || style.label}
     />
   );
+
+  if (status === "INACTIVE") {
+    return (
+      <Tooltip title={INACTIVE_USER_TOOLTIP} arrow>
+        <span>{chip}</span>
+      </Tooltip>
+    );
+  }
+
+  return chip;
 }
