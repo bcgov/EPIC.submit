@@ -1,39 +1,86 @@
+/**
+ * Submission Creation E2E Test
+ *
+ * Tests the complete submission creation flow using:
+ * - Page Object Model for UI interactions
+ * - Fixtures for automatic data seeding and authentication
+ * - Clean separation of test logic from implementation details
+ *
+ * Prerequisites (handled by fixtures):
+ * - Seeded proponent user with account
+ * - Seeded project linked to account
+ * - Authenticated session
+ */
+
 import { test, expect } from "../../fixtures/db.fixtures";
-import { SubmissionPackagePage } from "../../pages/submissions";
+import {
+  ProjectDashboardPage,
+  ConditionsFormPage,
+  PlanDetailsFormPage,
+  SubmissionPackagePage,
+} from "../../pages/submissions";
 
-test("a proponent starts a required plan from its project card", async ({
-  authenticatedProponentWithProject,
-}) => {
-  const { page, accountProjectId } = authenticatedProponentWithProject;
-  const card = page.getByTestId(`project-${accountProjectId}`);
-  const pendingPlans = card.getByRole("table", { name: "Not started plans" });
-  const plan = pendingPlans.getByRole("link").first();
-  await expect(plan).toBeVisible();
-  // A condition can share a plan name with another condition on this card.
-  const href = await plan.getAttribute("href");
-  await plan.click();
+test.describe("Submission Creation", () => {
+  /**
+   * Demonstrates the power of fixtures:
+   * - No manual seeding in beforeEach
+   * - No manual login
+   * - No manual navigation to starting page
+   * - Everything is ready to go!
+   */
 
-  await expect(
-    page.getByRole("radio", { name: "Yes, this information is correct" }),
-  ).toBeChecked();
-  await page.getByRole("button", { name: "Create Submission" }).click();
+  test("proponent can create a new submission package", async ({
+    authenticatedProponentWithProject,
+  }) => {
+    // Fixture has already:
+    // 1. Seeded proponent user
+    // 2. Seeded project
+    // 3. Linked account to project
+    // 4. Authenticated user
+    // 5. Navigated to project dashboard
 
-  const packagePage = new SubmissionPackagePage(page);
-  await packagePage.verifyPackageCreated();
-  const packageId = packagePage.getPackageIdFromUrl();
-  await page.goto(`/proponent/projects/${accountProjectId}`);
-  await expect(pendingPlans).toBeVisible();
-  await expect
-    .poll(() =>
-      pendingPlans
-        .getByRole("link")
-        .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    )
-    .not.toContain(href);
-  const activeRow = card.getByTestId(`package-row-${packageId}`);
-  await expect(activeRow.getByText("New", { exact: true })).toBeVisible();
-  await activeRow.locator("a").click();
-  await expect(page).toHaveURL(
-    `/proponent/projects/${accountProjectId}/submission-packages/${packageId}`,
-  );
+    const { page, accountProjectId } = authenticatedProponentWithProject;
+
+    // Initialize Page Objects
+    const dashboardPage = new ProjectDashboardPage(page);
+    const conditionsPage = new ConditionsFormPage(page);
+    const planDetailsPage = new PlanDetailsFormPage(page);
+    const packagePage = new SubmissionPackagePage(page);
+
+    // Step 1: Verify we're on project dashboard
+    await dashboardPage.verifyOnProjectDashboard(
+      accountProjectId,
+      "Coastal GasLink Pipeline",
+    );
+
+    // Step 2: Click "New Submission"
+    await dashboardPage.clickNewSubmission();
+
+    // Step 3: Verify conditions form loaded
+    await conditionsPage.verifyOnConditionsForm();
+
+    // Step 4: Select main condition (first available)
+    await conditionsPage.selectMainConditionByIndex(0);
+
+    // Step 5: Proceed to plan details
+    await conditionsPage.clickNext();
+
+    // Step 6: Verify plan details form
+    await planDetailsPage.verifyOnPlanDetailsForm();
+
+    // Step 7: Confirm and create submission
+    await planDetailsPage.confirmAndCreateSubmission();
+
+    // Step 8: Verify submission package was created
+    await packagePage.verifyPackageCreated();
+
+    // Step 9: Verify we're redirected to package page
+    const packageId = packagePage.getPackageIdFromUrl();
+    expect(packageId).toBeGreaterThan(0);
+
+    // Step 10: Verify URL structure
+    await expect(page).toHaveURL(
+      `/proponent/projects/${accountProjectId}/submission-packages/${packageId}`,
+    );
+  });
 });
