@@ -12,6 +12,7 @@ from werkzeug.exceptions import BadGateway
 from submit_api.enums.role import RoleEnum
 from submit_api.models.internal_staff_document import InternalStaffDocument, InternalStaffDocumentType
 from submit_api.models.package import Package
+from submit_api.models.proponent import Proponent
 from submit_api.services.condition_api_client import ConditionApiClient
 from submit_api.services.package_service import PackageService
 from tests.utilities.factory_scenarios import TestJwtClaims, TestPackageScenarios
@@ -118,8 +119,12 @@ def test_concurrent_start_returns_one_package(app, db, monkeypatch, certificate)
     # The standard session fixture binds to a single rollback-only connection.
     # Give each worker its own connection so PostgreSQL exercises the real row lock.
     monkeypatch.setattr(db, "session", scoped_session(sessionmaker(bind=db.engine)))
-    account = factory_account_model()
-    project = factory_project_model(name="Concurrent plan creation")
+    # This test commits outside the rollback fixture, so it must own and remove its parent proponent too.
+    proponent = Proponent(id=-1095, name="Concurrent plan test")
+    db.session.add(proponent)
+    db.session.flush()
+    account = factory_account_model(proponent_id=proponent.id)
+    project = factory_project_model(name="Concurrent plan creation", proponent_id=proponent.id)
     account_project = factory_account_project_model(account.id, project.id)
     account_project_id = account_project.id
     db.session.commit()
@@ -144,7 +149,12 @@ def test_concurrent_start_returns_one_package(app, db, monkeypatch, certificate)
     finally:
         db.session.delete(account)
         db.session.delete(project)
+        db.session.flush()
+        db.session.delete(proponent)
         db.session.commit()
+
+    with db.session.begin():
+        assert db.session.get(Proponent, -1095) is None
 
 
 def test_ambiguous_certificate_prevents_creation(client, session, jwt, certificate):
