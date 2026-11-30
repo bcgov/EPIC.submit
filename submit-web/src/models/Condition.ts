@@ -19,3 +19,11 @@ export type ConditionAttribute = {
 export type ConditionsLibraryResponse = {
   conditions: Condition[];
 };
+
+/** Older condition snapshots store consultation parties as a comma-separated string. */
+export function getConsultationParties(
+  value?: string[] | string | null,
+): string[] {
+  const parties = typeof value === "string" ? value.split(",") : (value ?? []);
+  return parties.map((party) => party.trim()).filter(Boolean);
+}

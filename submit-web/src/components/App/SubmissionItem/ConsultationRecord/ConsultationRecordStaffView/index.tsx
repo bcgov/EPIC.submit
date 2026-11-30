@@ -1,3 +1,4 @@
+import { getConsultationParties } from "@/models/Condition";
 import { useMemo } from "react";
 import { Navigate, useParams } from "@tanstack/react-router";
 import { useGetAccountProjectForStaff } from "@/hooks/api/useProjects";
@@ -60,9 +61,9 @@ export const ConsultationRecordStaffView = () => {
     }).queryKey,
   );
 
-  const partiesList =
-    submissionPackage?.meta?.main_condition?.condition_attributes
-      ?.parties_required_to_be_consulted || [];
+  const partiesList = getConsultationParties(
+    submissionPackage?.meta?.main_condition?.condition_attributes?.parties_required_to_be_consulted,
+  );
 
   if (!accountProject) return <Navigate to="/error" />;
 

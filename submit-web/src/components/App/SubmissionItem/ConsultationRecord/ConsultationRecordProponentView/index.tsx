@@ -1,3 +1,4 @@
+import { getConsultationParties } from "@/models/Condition";
 import { S3_FOLDER } from "@/models/documentUploadConfig";
 import { Grid } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
@@ -74,22 +75,9 @@ export const ConsultationRecordProponentView = () => {
     },
   ];
 
-  const partiesList = useMemo(() => {
-    const parties =
-      submissionPackage?.meta?.main_condition?.condition_attributes
-        ?.parties_required_to_be_consulted;
-    if (!parties) return [];
-
-    if (parties instanceof String) {
-      return parties.split(",");
-    }
-
-    if (Array.isArray(parties)) {
-      return parties;
-    }
-
-    return [];
-  }, [submissionPackage]);
+  const partiesList = getConsultationParties(
+    submissionPackage?.meta?.main_condition?.condition_attributes?.parties_required_to_be_consulted,
+  );
 
   const formSubmission = submissionItem?.submissions?.find(
     (submission) => submission.type === SUBMISSION_TYPE.FORM,

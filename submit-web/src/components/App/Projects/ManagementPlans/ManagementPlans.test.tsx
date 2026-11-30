@@ -268,6 +268,34 @@ describe("Creating a selected requirement", () => {
     ).toBeNull();
   });
 
+  it("shows every consultation party from a legacy string on the creation screen", async () => {
+    const legacyCondition = {
+      ...requirement.main_condition,
+      condition_attributes: {
+        ...requirement.main_condition.condition_attributes,
+        parties_required_to_be_consulted: " Nation A, Nation B ",
+      },
+    };
+    vi.mocked(submitRequest).mockResolvedValue({
+      groups: [
+        active,
+        {
+          ...pending,
+          rows: [{ ...requirement, main_condition: legacyCondition }],
+        },
+        completed,
+      ],
+    });
+    mount(form);
+    const parties = within(await screen.findByRole("list")).getAllByRole(
+      "listitem",
+    );
+    expect(parties.map((party) => party.textContent)).toEqual([
+      "Nation A",
+      "Nation B",
+    ]);
+  });
+
   it("cancels without creating a package", async () => {
     mount(form);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));

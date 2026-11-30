@@ -1,3 +1,4 @@
+import { getConsultationParties } from "@/models/Condition";
 import { useState } from "react";
 import {
   Alert,
@@ -45,7 +46,7 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
     row.plan_name === selection.plan_name;
   const requirement = pending?.rows?.find(matchesSelection);
   const attributes = requirement?.main_condition.condition_attributes;
-  const parties = attributes?.parties_required_to_be_consulted;
+  const parties = getConsultationParties(attributes?.parties_required_to_be_consulted);
   const backToProject = () =>
     navigate({
       to: "/proponent/projects/$projectId",
@@ -128,7 +129,7 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
               <Typography sx={{ fontWeight: "bold" }}>
                 Consultation Required
               </Typography>
-              {Array.isArray(parties) && parties.length > 0 && (
+              {parties.length > 0 && (
                 <>
                   <Typography sx={{ fontWeight: "bold" }}>
                     List of parties to be consulted:
