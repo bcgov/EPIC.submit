@@ -76,8 +76,8 @@ class ProjectService:
         AccountProjectModel.add_projects_bulk(projects_to_add)
         return projects
 
-    @classmethod
-    def get_all_account_projects_paginated(cls, search_options: AccountProjectSearchOptions,
+    @staticmethod
+    def get_all_account_projects_paginated(search_options: AccountProjectSearchOptions,
                                            page: int = 1, page_size: int = 10, is_proponent: bool = True,
                                            search_info=None):
         """Get projects with pagination."""
