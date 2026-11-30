@@ -1,6 +1,7 @@
-import { Table, TableBody, TableContainer } from "@mui/material";
+import { Table, TableBody, TableContainer, Typography } from "@mui/material";
 import { visuallyHidden } from "@mui/utils";
 import { Link } from "@tanstack/react-router";
+import { BCDesignTokens } from "epic.theme";
 import { ConditionBadge } from "@/components/Shared/ConditionBadge";
 import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
 import { PlanRequirement } from "@/models/ManagementPlan";
@@ -25,7 +26,17 @@ export function NotStartedTable({
 }: Props) {
   return (
     <TableContainer>
-      <Table aria-label="Not started plans" sx={separatedRowsTableSx}>
+      <Table
+        aria-label="Not started plans"
+        sx={{
+          ...separatedRowsTableSx,
+          "& > thead > tr > th:first-child": {
+            boxSizing: "border-box",
+            minWidth: "96px",
+            whiteSpace: "nowrap",
+          },
+        }}
+      >
         <TableHead isManagementPlan />
         <TableBody>
           {requirements.map(
@@ -34,18 +45,31 @@ export function NotStartedTable({
                 <Cell>
                   <ConditionBadge conditionNumber={condition_number} />
                 </Cell>
-                <Cell>
-                  {canStart ? (
-                    <Link
-                      to="/proponent/projects/$projectId/new-submission"
-                      params={{ projectId: String(accountProjectId) }}
-                      search={{ plan: { type, condition_number, plan_name } }}
-                    >
-                      {plan_name}
-                    </Link>
-                  ) : (
-                    plan_name
-                  )}
+                <Cell sx={{ width: isStaff ? "35%" : "50%" }}>
+                  <Typography
+                    component="span"
+                    sx={{
+                      fontSize: "1rem",
+                      fontWeight: "bold",
+                      color: BCDesignTokens.themeBlue90,
+                      "& a": {
+                        color: "inherit",
+                        textDecoration: "none",
+                      },
+                    }}
+                  >
+                    {canStart ? (
+                      <Link
+                        to="/proponent/projects/$projectId/new-submission"
+                        params={{ projectId: String(accountProjectId) }}
+                        search={{ plan: { type, condition_number, plan_name } }}
+                      >
+                        {plan_name}
+                      </Link>
+                    ) : (
+                      plan_name
+                    )}
+                  </Typography>
                 </Cell>
                 {isStaff ? (
                   <>
