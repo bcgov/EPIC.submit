@@ -5,6 +5,18 @@ export function canCreateProjectPackage(projectId: number, roles?: Role[]) {
   return roles?.some(role => role.account_project_id === projectId && role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE)) ?? false;
 }
 
+/** Not Started is searchable only on approved projects with project-wide submission access. */
+export function canFilterNotStarted(
+  projects: { id: number; project: { has_approved_condition?: boolean } }[] = [],
+  roles: Pick<Role, "account_project_id" | "role_name">[] = [],
+) {
+  return projects.some(({ id, project }) =>
+    project.has_approved_condition && roles.some(role =>
+      role.account_project_id === id &&
+      role.role_name !== USER_MANAGEMENT_ROLE.SPECIFIC_SUBMISSION_CONTRIBUTOR),
+  );
+}
+
 // Management roles that can see the read-only Reports & Recurring Submissions
 // section. Collaborator - Specific Submissions is intentionally excluded.
 const REPORTS_SECTION_ROLES: USER_MANAGEMENT_ROLE[] = [

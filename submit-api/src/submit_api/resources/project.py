@@ -35,6 +35,7 @@ from submit_api.services import authorization
 from submit_api.services.management_plan_listing import list_management_plans
 from submit_api.services.package_service import PackageService
 from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
+from submit_api.services.project_search import ProjectSearchInfo
 from submit_api.services.project_service import ProjectService
 from submit_api.services.report_package_sync_service import ReportPackageSyncService
 from submit_api.utils.util import allowedorigins, cors_preflight
@@ -80,9 +81,6 @@ class AccountProjects(Resource):
         """Get paginated account projects."""
         is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
         args = request.args
-        search_text = args.get('search_text')
-        submitted_on_start = args.get('submitted_on_start')
-        submitted_on_end = args.get('submitted_on_end')
         raw_statuses = args.getlist("status[]")
         status = []
         for _status in raw_statuses:
@@ -95,15 +93,21 @@ class AccountProjects(Resource):
         page_size = int(args.get('page_size', DEFAULT_PAGE_SIZE))  # Default to 10 items per page
 
         search_options = AccountProjectSearchOptions(
-            search_text=search_text,
-            submitted_on_start=submitted_on_start,
-            submitted_on_end=submitted_on_end,
+            search_text=args.get("search_text"),
+            submitted_on_start=args.get("submitted_on_start"),
+            submitted_on_end=args.get("submitted_on_end"),
             status=status,
         )
 
-        # Fetch paginated projects
+        info = ProjectSearchInfo()
+        project_ids = args.getlist("project_ids[]")
+        if project_ids:
+            if len(project_ids) > page_size or any(len(i) > 10 or not i.isascii() or not i.isdecimal()
+                                                   for i in project_ids):
+                abort(400, "Invalid project page.")
+            info.page_ids = [int(i) for i in project_ids]
         account_projects, total_projects = ProjectService.get_all_account_projects_paginated(
-            search_options, page, page_size, is_proponent=not is_staff
+            search_options, page, page_size, is_proponent=not is_staff, search_info=info,
         )
 
         # Calculate next cursor (if applicable)
@@ -113,6 +117,8 @@ class AccountProjects(Resource):
             "projects": account_projects,
             "next_cursor": next_cursor,
             "total": total_projects,
+            "search_incomplete": info.incomplete,
+            **({"matching_ids": info.matching_ids} if args.get("include_matches") and not project_ids else {}),
         }, HTTPStatus.OK
 
 
@@ -151,7 +157,10 @@ class ProjectsByAccount(Resource):
             submitted_on_end=submitted_on_end,
             status=status,
         )
-        projects = ProjectService.get_projects_by_account_id(account_id, search_options)
+        info = ProjectSearchInfo()
+        projects = ProjectService.get_projects_by_account_id(account_id, search_options, search_info=info)
+        if args.get("include_search_info"):
+            return {"projects": projects, "search_incomplete": info.incomplete}, HTTPStatus.OK
         return projects, HTTPStatus.OK
 
     @staticmethod

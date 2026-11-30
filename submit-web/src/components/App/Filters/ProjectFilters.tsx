@@ -5,7 +5,7 @@ import {
 } from "@/models/Package";
 import { USER_TYPE } from "@/models/User";
 import FilterAltOffOutlinedIcon from "@mui/icons-material/FilterAltOffOutlined";
-import { Box, Grid, Typography } from "@mui/material";
+import { Box, Chip, Grid, Typography } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import PackageStatusChip from "../PackageStatusChip";
 import DateSubmittedFromFilter from "./DateSubmittedFromFilter";
@@ -17,9 +17,11 @@ import StatusFilter from "./StatusFilter";
 function ProjectFilters({
   userType,
   hideStatusFilter,
+  showNotStarted = true,
 }: {
   userType: string;
   hideStatusFilter: boolean;
+  showNotStarted?: boolean;
 }) {
   const { resetFilters } = useProjectFilters();
   const isProponent = userType === USER_TYPE.PROPONENT;
@@ -31,16 +33,15 @@ function ProjectFilters({
       </Grid>
       {!hideStatusFilter && (
         <Grid size={3.5}>
-          <StatusFilter<PackageStatusFilterValue>
+          <StatusFilter<PackageStatusFilterValue | "NOT_STARTED">
             label="Post-Decision Submission Status"
-            roleFilters={
-              isProponent
-                ? PROPONENT_PACKAGE_STATUS_FILTERS
-                : EAO_PACKAGE_STATUS_FILTERS
-            }
-            renderChip={(value, label) => (
-              <PackageStatusChip status={value} label={label} />
-            )}
+            roleFilters={{
+              ...(isProponent ? PROPONENT_PACKAGE_STATUS_FILTERS : EAO_PACKAGE_STATUS_FILTERS),
+              ...(showNotStarted && { NOT_STARTED: { value: "NOT_STARTED", label: "Not Started" } }),
+            }}
+            renderChip={(value, label) => value === "NOT_STARTED"
+              ? <Chip size="small" label="Not Started" />
+              : <PackageStatusChip status={value} label={label} />}
           />
         </Grid>
       )}

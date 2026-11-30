@@ -1,4 +1,3 @@
-import { useProjectFilters } from "@/components/App/Filters/projectFilterStore";
 import { AccountProject } from "@/models/Project";
 import { Box, Stack } from "@mui/material";
 import { Project } from "./Project";
@@ -9,8 +8,6 @@ type ProjectsParams = {
   accountProjects?: AccountProject[];
 };
 export const Projects = ({ accountProjects }: ProjectsParams) => {
-  const { filters } = useProjectFilters();
-  const filtered = Object.values(filters).some((value) => value.length > 0);
   if (!accountProjects) return <Navigate to={"/error"} />;
   return (
     <Box
@@ -20,7 +17,6 @@ export const Projects = ({ accountProjects }: ProjectsParams) => {
         <Project
           key={accountProject.id}
           accountProject={accountProject}
-          filtered={filtered}
         />
       ))}
     </Box>

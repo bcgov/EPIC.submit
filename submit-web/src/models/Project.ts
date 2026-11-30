@@ -1,3 +1,4 @@
+import type { ManagementPlanGroup } from "./ManagementPlan";
 import { SubmissionPackage } from "./Package";
 import { Proponent } from "./Proponent";
 import { TrackWork } from "./TrackWork";
@@ -31,6 +32,7 @@ export type AccountProject = {
   account_id: number;
   project: Project;
   packages: SubmissionPackage[];
+  management_plan_groups?: ManagementPlanGroup[];
   account_project_works?: AccountProjectWork[];
 };
 

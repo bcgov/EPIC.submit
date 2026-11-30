@@ -1,6 +1,7 @@
 import { AccountProject, Project } from "@/models/Project";
 import { submitRequest } from "@/utils/axiosUtils";
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { AccountStoreState, useAccount } from "@/store/accountStore";
 import { Options } from "./types";
 import { defaultUseQueryOptions, QUERY_KEY } from "./constants";
 
@@ -61,9 +62,9 @@ const getAccountProjectsByAccountId = ({
   // Initialize URL with base path and account ID
   const url = `/projects/accounts/${accountId}`;
 
-  return submitRequest<AccountProject[]>({
+  return submitRequest<{projects: AccountProject[]; search_incomplete: boolean}>({
     url,
-    params: searchOptions,
+    params: { ...searchOptions, include_search_info: true },
   });
 };
 
@@ -97,9 +98,9 @@ export const getAccountProjectsByAccountQueryOptions = ({
   accountId,
   searchOptions,
   customQueryOptions = {},
-}: UseGetProjectsByAccountParams) =>
+}: UseGetProjectsByAccountParams, viewer?: Pick<AccountStoreState, "userId" | "userManagementRoles">) =>
   queryOptions({
-    queryKey: [QUERY_KEY.ACCOUNT_PROJECTS, accountId, searchOptions],
+    queryKey: [QUERY_KEY.ACCOUNT_PROJECTS, accountId, searchOptions, viewer],
     queryFn: () =>
       getAccountProjectsByAccountId({
         accountId: accountId as number,
@@ -115,11 +116,12 @@ export const useGetAccountProjectsByAccount = ({
   accountId,
   searchOptions,
 }: UseGetProjectsByAccountParams) => {
-  const options = getAccountProjectsByAccountQueryOptions({
-    accountId,
-    searchOptions,
-  });
-  return useQuery(options);
+  const { userId, userManagementRoles } = useAccount();
+  const query = useQuery(getAccountProjectsByAccountQueryOptions(
+    { accountId, searchOptions },
+    { userId, userManagementRoles },
+  ));
+  return { ...query, data: query.data?.projects, searchIncomplete: query.data?.search_incomplete };
 };
 
 type GetAccountProjectsByIdParams = {
@@ -198,20 +200,26 @@ export const useGetAccountProjectForStaff = ({
 };
 
 type GetProjectsByParams = {
+  projectIds?: number[];
+  includeMatches?: boolean;
   searchOptions?: Record<string, string | number | string[]>;
   page?: number;
   pageSize?: number;
 };
 
-type AccountProjectPage = {
+export type AccountProjectPage = {
+  matching_ids?: number[];
+  search_incomplete?: boolean;
   projects: AccountProject[];
-  next_cursor: number;
+  next_cursor: number | null;
   total: number;
 };
 export const getAccountProjects = ({
   searchOptions,
   page,
   pageSize,
+  projectIds,
+  includeMatches,
 }: GetProjectsByParams) => {
   const url = "/projects";
 
@@ -221,6 +229,8 @@ export const getAccountProjects = ({
       ...searchOptions,
       page: page,
       page_size: pageSize,
+      ...(includeMatches && { include_matches: true }),
+      ...(projectIds && { project_ids: projectIds }),
     },
   });
 };

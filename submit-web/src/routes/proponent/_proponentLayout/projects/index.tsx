@@ -7,7 +7,8 @@ import { useGetAccountProjectsByAccount } from "@/hooks/api/useProjects";
 import { expandStatusFilters } from "@/models/Submission";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
-import { Grid } from "@mui/material";
+import { canFilterNotStarted } from "@/components/Shared/PermissionGate/utils";
+import { Alert, Grid } from "@mui/material";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { Else, If, Then } from "react-if";
@@ -18,10 +19,11 @@ export const Route = createFileRoute("/proponent/_proponentLayout/projects/")({
 });
 
 export function ProjectsPage() {
-  const { accountId } = useAccount();
-  const { filters } = useProjectFilters();
+  const { accountId, userManagementRoles } = useAccount();
+  const { filters, setFilters } = useProjectFilters();
   const {
     data: projectsData,
+    searchIncomplete,
     isPending: isProjectsLoading,
     isError: isProjectsError,
   } = useGetAccountProjectsByAccount({
@@ -46,6 +48,14 @@ export function ProjectsPage() {
     [unfilteredProjectsData],
   );
 
+  const showNotStarted = canFilterNotStarted(unfilteredProjectsData, userManagementRoles);
+
+  useEffect(() => {
+    if (unfilteredProjectsData && userManagementRoles && !showNotStarted && filters.status.includes("NOT_STARTED")) {
+      setFilters({ status: filters.status.filter(status => status !== "NOT_STARTED") });
+    }
+  }, [filters.status, setFilters, showNotStarted, unfilteredProjectsData, userManagementRoles]);
+
   useEffect(() => {
     if (isProjectsError) {
       notify.error("Failed to load projects");
@@ -62,7 +72,9 @@ export function ProjectsPage() {
         <ProjectFilters
           userType={USER_TYPE.PROPONENT}
           hideStatusFilter={!hasApprovedConditionProject}
+          showNotStarted={showNotStarted}
         />
+        {searchIncomplete && <Alert severity="warning">Some approved conditions could not be searched.</Alert>}
         <If condition={isProjectsLoading}>
           <Then>
             <ProjectsSkeleton />

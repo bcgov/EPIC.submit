@@ -20,6 +20,7 @@ from .db import db
 class NonCanonicalPackageStatus(enum.Enum):
     """Enum for non-canonical package statuses."""
 
+    NOT_STARTED = "NOT_STARTED"
     UPDATED = "UPDATED"
     UPDATE_REQUESTED = "UPDATE_REQUESTED"
     REVISION_REQUESTED = "REVISION_REQUESTED"

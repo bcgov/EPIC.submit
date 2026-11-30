@@ -144,7 +144,7 @@ describe("account projects by account", () => {
   });
 
   it("requests account projects with search params", async () => {
-    mockSubmitRequest.mockResolvedValue([]);
+    mockSubmitRequest.mockResolvedValue({ projects: [], search_incomplete: true });
     const { wrapper } = createWrapper();
 
     const { result } = renderHook(
@@ -161,7 +161,7 @@ describe("account projects by account", () => {
     });
     expect(mockSubmitRequest).toHaveBeenCalledWith({
       url: "/projects/accounts/4",
-      params: { q: "x" },
+      params: { q: "x", include_search_info: true },
     });
   });
 

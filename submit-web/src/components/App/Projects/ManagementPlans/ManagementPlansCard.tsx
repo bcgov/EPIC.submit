@@ -12,7 +12,9 @@ import { ReactNode, useId, useState } from "react";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
 import { useManagementPlans } from "@/hooks/api/useManagementPlans";
-import { managementPlansTitle } from "@/models/ManagementPlan";
+import { useQueryClient } from "@tanstack/react-query";
+import { QUERY_KEY } from "@/hooks/api/constants";
+import { ManagementPlanGroup, managementPlansTitle } from "@/models/ManagementPlan";
 import { canCreateProjectPackage } from "@/components/Shared/PermissionGate/utils";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
@@ -66,18 +68,26 @@ function PlanGroup({
 
 export function ManagementPlansCard({
   accountProjectId,
-  visiblePackageIds,
+  searchGroups,
 }: {
   accountProjectId: number;
-  visiblePackageIds?: Set<number>;
+  searchGroups?: ManagementPlanGroup[];
 }) {
   const { userType, userId, userManagementRoles } = useAccount();
-  const plans = useManagementPlans(accountProjectId);
+  const client = useQueryClient();
+  const plans = useManagementPlans(accountProjectId, !searchGroups);
+  const groups = searchGroups ?? plans.data?.groups;
   const proponent = userType === USER_TYPE.PROPONENT;
   const canStart =
     proponent && canCreateProjectPackage(accountProjectId, userManagementRoles);
   const preference = `management-plans:${userType}:${userId}:${accountProjectId}`;
-  const retry = <Button onClick={() => plans.refetch()}>Retry</Button>;
+  const retry = (
+    <Button onClick={() => searchGroups
+      ? client.invalidateQueries({ queryKey: [QUERY_KEY.ACCOUNT_PROJECTS] })
+      : plans.refetch()}>
+      Retry
+    </Button>
+  );
 
   return (
     <Box sx={{ borderRadius: 1, boxShadow: 1, mb: 1, p: 2 }}>
@@ -92,15 +102,15 @@ export function ManagementPlansCard({
         </Typography>
       )}
       <Box sx={{ mt: 2 }}>
-        {plans.isPending && (
+        {!searchGroups && plans.isPending && (
           <CircularProgress size={24} aria-label="Loading management plans" />
         )}
-        {plans.isError && (
+        {!searchGroups && plans.isError && (
           <Alert severity="error" action={retry}>
             Could not load management plans.
           </Alert>
         )}
-        {plans.data?.groups.map((group) => {
+        {groups?.map((group) => {
           const storageKey = `${preference}:${group.group}`;
           if (group.group === "not_started") {
             return (
@@ -133,10 +143,7 @@ export function ManagementPlansCard({
               </PlanGroup>
             );
           }
-          // Preserve the package filters already applied by the Projects endpoint.
-          const packages = visiblePackageIds
-            ? group.rows.filter((pkg) => visiblePackageIds.has(pkg.id))
-            : group.rows;
+          const packages = group.rows;
           if (group.group === "active") {
             return (
               <Box key={group.group}>

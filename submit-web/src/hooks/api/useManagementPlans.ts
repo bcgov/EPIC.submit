@@ -8,7 +8,7 @@ import { QUERY_KEY } from "./constants";
 const endpoint = (accountProjectId: number) =>
   `/projects/${accountProjectId}/management-plans`;
 
-export function useManagementPlans(accountProjectId: number) {
+export function useManagementPlans(accountProjectId: number, enabled = true) {
   const { userId, userType, roles, userManagementRoles } = useAccount();
   const projectRoles = userManagementRoles?.filter(
     (role) => role.account_project_id === accountProjectId,
@@ -26,6 +26,7 @@ export function useManagementPlans(accountProjectId: number) {
       submitRequest<{ groups: ManagementPlanGroup[] }>({
         url: endpoint(accountProjectId),
       }),
+    enabled,
     retry: false,
   });
 }

@@ -20,10 +20,9 @@ import { useMemo } from "react";
 
 type ProjectParam = {
   accountProject: AccountProject;
-  filtered?: boolean;
 };
 
-export const Project = ({ accountProject, filtered }: ProjectParam) => {
+export const Project = ({ accountProject }: ProjectParam) => {
   const navigate = useNavigate();
   const { userType, userManagementRoles, roles } = useAccount();
 
@@ -108,11 +107,7 @@ export const Project = ({ accountProject, filtered }: ProjectParam) => {
         (is_proponent || checkIfMPT(roles)) && (
           <ManagementPlansCard
             accountProjectId={accountProject.id}
-            visiblePackageIds={
-              filtered
-                ? new Set(accountProject.packages.map((pkg) => pkg.id))
-                : undefined
-            }
+            searchGroups={accountProject.management_plan_groups}
           />
         )}
       {showReportsSection && (

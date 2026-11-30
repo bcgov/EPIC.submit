@@ -31,10 +31,8 @@ export const SearchFilter = ({
 
   // Sync internal state if controlled value changes externally
   useEffect(() => {
-    if (controlledValue !== undefined) {
-      setSearchText(controlledValue);
-    }
-  }, [controlledValue]);
+    setSearchText(initialValue);
+  }, [initialValue]);
 
   const triggerApply = (val: string) => {
     if (onApply) {

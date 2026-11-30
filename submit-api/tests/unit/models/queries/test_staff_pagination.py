@@ -364,8 +364,7 @@ def test_proponent_path_does_not_use_staff_batch_loop(
     mock_get_full.return_value = [_make_project_dict("ProponentProject", has_packages=True)]
     mock_filter_packages.return_value = [_make_project_dict("ProponentProject", has_packages=True)]
 
-    search_options = Mock()
-    search_options.status = []
+    search_options = None
 
     result, total = ProjectQueries.get_filtered_account_projects_paginated(
         search_options=search_options,

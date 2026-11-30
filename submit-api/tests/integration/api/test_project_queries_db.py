@@ -1,6 +1,7 @@
 """Database-backed tests for ProjectQueries visibility, search and pagination."""
 from unittest.mock import patch
 
+from werkzeug.exceptions import BadGateway
 from faker import Faker
 import pytest
 
@@ -10,6 +11,7 @@ from submit_api.models.account_project_search_options import AccountProjectSearc
 from submit_api.models.package import NonCanonicalPackageStatus, PackageStatus
 from submit_api.models.queries.account_project import ProjectQueries
 from submit_api.models.user import UserType
+from submit_api.services.project_search import ProjectSearchInfo
 from submit_api.utils.roles import EpicSubmitRole
 from tests.utilities.factory_utils import (
     create_proponent_with_role, factory_account_model, factory_account_project_model, factory_package_model,
@@ -220,9 +222,13 @@ def test_proponent_date_filters(session, world):
     inside = AccountProjectSearchOptions(None, None, "2026-01-01", "2026-12-31")
     outside = AccountProjectSearchOptions(None, None, "2027-01-01", None)
 
-    _, inside_total = ProjectQueries.get_filtered_account_projects_paginated(inside, is_proponent=True, user=user)
+    world["project"].has_approved_condition = True
+    inside_cards, inside_total = ProjectQueries.get_filtered_account_projects_paginated(
+        inside, is_proponent=True, user=user)
     _, outside_total = ProjectQueries.get_filtered_account_projects_paginated(outside, is_proponent=True, user=user)
 
+    assert _package_names(inside_cards, world["account_project"].id) == {"MP Package"}
+    assert inside_cards[0]["management_plan_groups"][1]["rows"] == []
     assert inside_total == 1
     assert outside_total == 0
 
@@ -288,3 +294,127 @@ def test_computed_status_filter_without_statuses_returns_input(session):
     """No requested statuses leaves the projects untouched."""
     projects = [{"id": 1, "packages": []}]
     assert ProjectQueries._filter_packages_by_computed_status(projects, None) is projects
+
+
+def test_requirement_search_counts_projects_before_paging(session, world):
+    """Two pages of plan-only matches share the certificate reads and have stable counts."""
+    projects = [world["project"], world["empty_account_project"].project]
+    for project in projects:
+        project.has_approved_condition = True
+        project.epic_guid = fake.uuid4()
+    user, _ = _staff(session)
+    options = AccountProjectSearchOptions("WATER", [NonCanonicalPackageStatus.NOT_STARTED], None, None)
+    rows = [
+        {"condition_number": n, "plan_name": name, "condition_attributes": {"requires_management_plan": "true"}}
+        for n, name in [(11, "Water quality"), (3, "Water flow"), (1, "Air quality")]
+    ]
+    with _roles(EpicSubmitRole.MP_VIEW), patch(
+        "submit_api.services.condition_api_client.ConditionApiClient.get_project_conditions", return_value=rows
+    ) as fetch:
+        for page, project in enumerate(projects, start=1):
+            cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, page, 1, False, user)
+            assert total == 2
+            assert [card["project_id"] for card in cards] == [project.id]
+            group = cards[0]["management_plan_groups"][1]
+            assert group["count"] == 2
+            assert [row["condition_number"] for row in group["rows"]] == [3, 11]
+            assert cards[0]["packages"] == []
+        assert fetch.call_count == 2
+
+
+def test_specific_collaborator_cannot_search_certificate(session, world):
+    """A specific-submission grant cannot discover an unstarted plan by name."""
+    world["project"].has_approved_condition = True
+    user, _, role = create_proponent_with_role(
+        session, auth_guid=fake.uuid4(), account_id=world["account"].id,
+        role_name=RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value, account_project_id=world["account_project"].id)
+    role.original_package_ids = [world["mp_package"].id]
+    options = AccountProjectSearchOptions("Water", None, None, None)
+    with patch("submit_api.services.condition_api_client.ConditionApiClient.get_project_conditions") as fetch:
+        cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, user=user)
+    assert (cards, total) == ([], 0)
+    fetch.assert_not_called()
+
+
+def test_project_name_match_keeps_all_plans_for_admin(session, world):
+    """Searching by project name shows both its existing packages and its outstanding requirements."""
+    project = world["project"]
+    project.has_approved_condition = True
+    project.epic_guid = fake.uuid4()
+    user, _, _ = create_proponent_with_role(
+        session, auth_guid=fake.uuid4(), account_id=world["account"].id,
+        account_project_id=world["account_project"].id)
+    options = AccountProjectSearchOptions(project.name, None, None, None)
+    condition = {"condition_number": 6, "plan_name": "Monitoring", "condition_attributes": {
+        "requires_iem_terms_of_engagement": "true"}}
+    with patch("submit_api.services.condition_api_client.ConditionApiClient.get_project_conditions",
+               return_value=[condition]):
+        cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, user=user)
+    assert total == 1
+    assert _package_names(cards, world["account_project"].id) == {"MP Package", "Work Package"}
+    group = cards[0]["management_plan_groups"][1]
+    assert group["count"] == 1
+    assert group["rows"][0]["plan_name"] == "Monitoring"
+
+
+def test_certificate_outage_only_counts_confirmed_projects(session, world):
+    """Unrelated failures do not consume a page slot; matching projects keep their inline error."""
+    user, _ = _staff(session)
+    for project in (world["project"], world["empty_account_project"].project):
+        project.has_approved_condition = True
+        project.epic_guid = fake.uuid4()
+    with _roles(EpicSubmitRole.MP_VIEW), patch(
+        "submit_api.services.condition_api_client.ConditionApiClient.get_project_conditions",
+        side_effect=BadGateway("Conditions unavailable"),
+    ):
+        for text, expected in [("Unrelated", 0), ("MP Package", 1), (world["project"].name, 1)]:
+            info = ProjectSearchInfo()
+            options = AccountProjectSearchOptions(text, None, None, None)
+            cards, total = ProjectQueries.get_filtered_account_projects_paginated(
+                options, 1, 1, False, user, search_info=info)
+            assert info.incomplete
+            assert total == len(cards) == len(info.matching_ids) == expected
+            if expected:
+                assert cards[0]["id"] == world["account_project"].id
+                assert cards[0]["management_plan_groups"][1]["rows"] is None
+
+
+@pytest.mark.parametrize("staff", [True, False])
+def test_search_started_iem_by_display_or_raw_name(session, world, staff):
+    """Staff and proponent search accept either spelling of a displayed IEM name."""
+    project = world["account_project"]
+    pkg = factory_package_model(account_project=project, name="Monitoring Terms", package_type_id=2)
+    pkg.meta.json = {"main_condition": {"condition_number": 30}}
+    session.flush()
+    if staff:
+        user, _ = _staff(session)
+    else:
+        user, _, _ = create_proponent_with_role(
+            session, auth_guid=fake.uuid4(), account_id=world["account"].id, account_project_id=project.id)
+    with _roles(EpicSubmitRole.MP_VIEW):
+        for text in ("30 - monitoring terms", "monitoring terms"):
+            options = AccountProjectSearchOptions(text, None, None, None)
+            cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, 1, 1, not staff, user)
+            assert total == 1
+            assert _package_names(cards, project.id) == {"Monitoring Terms"}
+
+
+def test_staff_serializes_only_current_page_and_rechecks_continuation(session, world):
+    """The next page examines only its IDs, even if the client supplies an inaccessible package."""
+    user, _ = _staff(session)
+    options = AccountProjectSearchOptions("e", None, None, None)
+    info = ProjectSearchInfo()
+    with _roles(EpicSubmitRole.MP_VIEW), patch.object(
+        ProjectQueries, "get_full_account_projects", wraps=ProjectQueries.get_full_account_projects
+    ) as serialize:
+        cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, 1, 1, False, user, info)
+        assert total == 2
+        assert len(serialize.call_args.args[1]) == len(cards) == 1
+        info = ProjectSearchInfo(page_ids=info.matching_ids[1:])
+        cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, 1, 1, False, user, info)
+        assert total == 1
+        assert [card["id"] for card in cards] == info.page_ids
+        info.page_ids = [world["account_project"].id]
+        options.search_text = "Work Package"
+        cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, 1, 1, False, user, info)
+        assert (cards, total) == ([], 0)

@@ -14,7 +14,7 @@
 """Model to handle all complex queries related to Account Project."""
 
 from sqlalchemy import or_
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 from submit_api.auth import jwt
 from submit_api.enums.role import RoleEnum
 from submit_api.utils.roles import EpicSubmitRole
@@ -27,6 +27,10 @@ from submit_api.models.staff_user_work import StaffUserWork
 from submit_api.models.user import UserType
 from submit_api.schemas.project import AccountProjectSchema, StaffAccountProjectSchema
 from submit_api.utils.token_info import TokenInfo
+from submit_api.services.management_plan_listing import allowed_originals, management_plan_groups
+from submit_api.services.project_search import (
+    ProjectMatch, ProjectSearchInfo, matching_requirements, package_access_row, package_matches, search_certificates,
+)
 from submit_api.services.package_service import PackageService
 from submit_api.utils.constants import MP_VIEW_VISIBLE_PACKAGE_TYPES
 
@@ -139,11 +143,16 @@ class ProjectQueries:
             page: int = None,
             page_size: int = None,
             is_proponent: bool = True,
-            user: User = None
+            user: User = None,
+            search_info=None,
     ) -> tuple:
         """Main method to orchestrate filtered and paginated retrieval of AccountProjects."""
         if user is None:
             user = User.get_by_guid(TokenInfo.get_username())
+
+        if search_options and (search_options.search_text or search_options.status
+                               or search_options.submitted_on_start or search_options.submitted_on_end):
+            return cls._search_projects(search_options, user, page, page_size, search_info or ProjectSearchInfo())
 
         # Staff path: pre-compute full visible list, then slice for requested page
         if not is_proponent and page and page_size:
@@ -151,18 +160,14 @@ class ProjectQueries:
             visible_projects = cls._get_staff_visible_projects(
                 search_options, is_proponent, user
             )
-            total = len(visible_projects)
-            start = (page - 1) * page_size
-            end = start + page_size
-            page_projects = visible_projects[start:end]
-            return page_projects, total
+            return cls._project_page(visible_projects, page, page_size)
 
-        # Proponent path: existing behavior (unchanged)
+        # Unfiltered proponent listing.
         account_project_query = cls._filter_by_search_criteria(search_options)
         ordered_query = (
             account_project_query
             .add_columns(Project.name)
-            .order_by(Project.name)
+            .order_by(Project.name, AccountProject.id)
             .distinct()
         )
 
@@ -178,16 +183,95 @@ class ProjectQueries:
         account_projects_list = cls.get_full_account_projects(is_proponent, account_projects)
         account_projects_list = cls._filter_packages_by_user_access(account_projects_list, user)
 
-        # Status is filtered on calculated/display status, not the raw
-        # DB column, so the SQL query intentionally skips the status filter here.
-        if search_options and search_options.status:
-            account_projects_list = cls._filter_packages_by_computed_status(
-                account_projects_list, search_options.status
-            )
-            # Recompute total post-filter
-            total = len(account_projects_list)
-
         return account_projects_list, total
+
+    @classmethod
+    def _search_candidates(cls, options, user, page_ids):
+        """Load package identity and access fields without serializing cards or calculating statuses."""
+        proponent = user.type == UserType.PROPONENT
+        query = AccountProject.query.join(Project)
+        if proponent:
+            query = query.filter(AccountProject.id.in_(cls.get_accessible_account_project_ids_for_user(user)))
+        if page_ids is not None:
+            # Continuations are hints from the client. Recheck permissions and matches below.
+            query = query.filter(AccountProject.id.in_(page_ids))
+        dated_ids = None
+        if options.submitted_on_start or options.submitted_on_end:
+            dated = Package.query.filter(Package.account_project_id.in_(query.with_entities(AccountProject.id)))
+            dated = filter_by_submitted_date(dated, options.submitted_on_start, options.submitted_on_end)
+            query = query.filter(AccountProject.id.in_(dated.with_entities(Package.account_project_id)))
+            dated_ids = {row.id for row in dated.with_entities(Package.id)}
+
+        packages = selectinload(AccountProject.packages)
+        projects = query.options(
+            packages.lazyload("*"), packages.joinedload(Package.type),
+            packages.joinedload(Package.version).lazyload("*"),
+            packages.joinedload(Package.meta), packages.joinedload(Package.account_project_work).lazyload("*"),
+        ).order_by(Project.name, AccountProject.id).all()
+        return projects, dated_ids
+
+    @classmethod
+    def _search_projects(cls, options, user, page, page_size, info):
+        """Resolve matches first. Only serialize full cards for the requested page."""
+        projects, dated_ids = cls._search_candidates(options, user, info.page_ids)
+        by_id = {project.id: project for project in projects}
+        access_rows = [{"id": p.id, "packages": [package_access_row(pkg) for pkg in p.latest_packages]}
+                       for p in projects]
+        visible = cls._filter_packages_by_user_access(access_rows, user)
+        matches = cls._matching_rows(visible, by_id, user, options, dated_ids, info)
+        info.matching_ids = list(matches)
+        ids, total = cls._project_page(info.matching_ids, page, page_size)
+        cards = cls.get_full_account_projects(user.type == UserType.PROPONENT, [by_id[i] for i in ids])
+        cards = cls._filter_packages_by_user_access(cards, user)
+        for card in cards:
+            match = matches[card["id"]]
+            card["packages"] = [pkg for pkg in card["packages"] if pkg["id"] in match.package_ids]
+            if match.show_plans:
+                card["management_plan_groups"] = management_plan_groups(card["packages"], match.pending)
+        return cards, total
+
+    @staticmethod
+    def _matching_rows(visible, by_id, user, options, dated_ids, info):
+        text = (options.search_text or "").strip().casefold()
+        statuses = {status.value for status in options.status or []}
+        can_view_plans = user.type == UserType.PROPONENT or jwt.contains_role(
+            [EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.MP_VIEW.value])
+        plan_projects = {row["id"] for row in visible
+                         if can_view_plans and by_id[row["id"]].project.has_approved_condition}
+        pending_projects = {i for i in plan_projects if allowed_originals(i, user) is None}
+        certificates = {}
+        if dated_ids is None and (not statuses or "NOT_STARTED" in statuses):
+            certificates = search_certificates(by_id[i].project.epic_guid for i in pending_projects)
+
+        matches = {}
+        for row in visible:
+            project = by_id[row["id"]]
+            project_match = text in project.project.name.casefold()
+            row_text = "" if project_match else text
+            accessible = {pkg["id"] for pkg in row["packages"]}
+            package_ids = {pkg.id for pkg in project.latest_packages if pkg.id in accessible
+                           and package_matches(pkg, row_text, statuses, dated_ids, user.type)}
+            pending = None
+            if project.id in pending_projects:
+                pending = {"group": "not_started", "rows": [], "count": 0}
+                if certificates:
+                    pending = matching_requirements(project, certificates[project.project.epic_guid], row_text)
+                    if pending["rows"] is None:
+                        info.incomplete = True
+            project_only = project_match and not statuses and dated_ids is None
+            show_plans = project.id in plan_projects
+            show_empty_card = project_only and (show_plans or not project.packages)
+            if package_ids or (pending and pending["rows"]) or show_empty_card:
+                matches[project.id] = ProjectMatch(package_ids, show_plans, pending)
+        return matches
+
+    @staticmethod
+    def _project_page(matches, page, page_size):
+        """Page a list after visibility and row filters have determined its total."""
+        if page and page_size:
+            start = (page - 1) * page_size
+            return matches[start:start + page_size], len(matches)
+        return matches, len(matches)
 
     @classmethod
     def _get_staff_visible_projects(
@@ -212,7 +296,7 @@ class ProjectQueries:
             ordered_query = (
                 query
                 .add_columns(Project.name)
-                .order_by(Project.name)
+                .order_by(Project.name, AccountProject.id)
                 .distinct()
             )
             batch_results = ordered_query.offset(offset).limit(BATCH_SIZE).all()
@@ -331,13 +415,9 @@ class ProjectQueries:
                     allowed_packages.extend(work_related_packages)
                 # W_VIEW users can access work related packages for works they are assigned to
                 if has_w_view and not has_gis_extended_edit:
-                    staff_user_works = StaffUserWork.find_by_staff_user_id(staff_user.id)
-                    work_ids = [
-                        staff_user_work.work_id for staff_user_work in staff_user_works
-                    ]
                     allowed_packages.extend([
                         package for package in work_related_packages
-                        if package.get("account_project_work").get("work_id") in work_ids
+                        if package.get("account_project_work").get("work_id") in accessible_work_ids
                     ])
                 # MP_VIEW users can access management plan related packages
                 if has_mp_view:
@@ -354,46 +434,29 @@ class ProjectQueries:
             if not user.account_user or not user.account_user.roles:
                 return []
 
-            active_roles = user.account_user.roles
-            if not active_roles:
-                return []
-
-            accessible_project_ids = cls.get_accessible_account_project_ids_for_user(user)
-            if len(accessible_project_ids) == 0:
-                return []
-            account_project_list = [
-                account_project for account_project in account_project_list
-                if account_project.get("id") in accessible_project_ids
-            ]
-
-            # If any role grants full project access, return all packages
-            full_access_roles = [
-                RoleEnum.SUBMISSION_ADMIN.value,
-                RoleEnum.PROJECT_ADMIN.value,
-                RoleEnum.ACCOUNT_PRIMARY_ADMIN.value
-            ]
-            if any(r.role.role_name in full_access_roles for r in active_roles):
-                return account_project_list
-
-            # Build a mapping of account_project_id -> allowed original_package_ids
-            project_allowed_packages = {}
-            for role in active_roles:
-                if role.original_package_ids and role.account_project_id:
-                    project_allowed_packages.setdefault(role.account_project_id, set()).update(
-                        role.original_package_ids
-                    )
-
-            if project_allowed_packages:
-                for account_project in account_project_list:
-                    allowed_ids = project_allowed_packages.get(account_project.get("id"), set())
-                    account_project["packages"] = [
-                        package for package in account_project.get("packages")
-                        if package.get("version").get("original_package_id") in allowed_ids
-                    ]
-            else:
-                account_project_list = []
+            return cls._proponent_visible_projects(account_project_list, user)
         # return account_project_query
         return account_project_list
+
+    @classmethod
+    def _proponent_visible_projects(cls, projects, user):
+        """Resolve a user's package grants separately for each project."""
+        accessible_ids = set(cls.get_accessible_account_project_ids_for_user(user))
+        visible = []
+        for project in projects:
+            if project["id"] not in accessible_ids:
+                continue
+            roles = [role for role in user.account_user.roles if role.account_project_id == project["id"]]
+            if all(role.role.role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value for role in roles):
+                allowed = {original for role in roles for original in role.original_package_ids or []}
+                if not allowed:
+                    continue
+                project["packages"] = [
+                    pkg for pkg in project["packages"]
+                    if (pkg.get("version") or {}).get("original_package_id", pkg.get("id")) in allowed
+                ]
+            visible.append(project)
+        return visible
 
     @classmethod
     def _filter_packages_by_computed_status(cls, account_project_list, requested_statuses):

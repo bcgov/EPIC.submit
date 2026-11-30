@@ -39,8 +39,13 @@ class PlanKey:
 
 def get_requirements(project):
     """Index the approved MP and IEM rows for this project's certificate."""
+    return get_certificate_requirements(project.epic_guid)
+
+
+def get_certificate_requirements(epic_guid):
+    """Index the public certificate without needing a database session."""
     requirements = defaultdict(list)
-    for condition in ConditionApiClient.get_project_conditions(project.epic_guid):
+    for condition in ConditionApiClient.get_project_conditions(epic_guid):
         if not isinstance(condition, dict):
             raise BadGateway("Conditions returned an invalid condition.")
         attributes = condition.get("condition_attributes") or {}

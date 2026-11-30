@@ -25,7 +25,7 @@ class ProjectService:
 
     @classmethod
     def get_projects_by_account_id(cls, account_id, search_options: AccountProjectSearchOptions = None,
-                                   is_proponent=True):
+                                   is_proponent=True, search_info=None):
         """Get projects by account id."""
         guid = TokenInfo.get_username()
         user = UserModel.get_by_guid(guid)
@@ -40,7 +40,7 @@ class ProjectService:
             raise PermissionDeniedError("User does not belong to this account")
 
         projects, _ = ProjectQueries.get_filtered_account_projects_paginated(
-            search_options, None, None, is_proponent, user
+            search_options, None, None, is_proponent, user, search_info=search_info
         )
         return projects
 
@@ -78,7 +78,8 @@ class ProjectService:
 
     @classmethod
     def get_all_account_projects_paginated(cls, search_options: AccountProjectSearchOptions,
-                                           page: int = 1, page_size: int = 10, is_proponent: bool = True):
+                                           page: int = 1, page_size: int = 10, is_proponent: bool = True,
+                                           search_info=None):
         """Get projects with pagination."""
         return ProjectQueries.get_filtered_account_projects_paginated(
-            search_options, page, page_size, is_proponent)
+            search_options, page, page_size, is_proponent, search_info=search_info)

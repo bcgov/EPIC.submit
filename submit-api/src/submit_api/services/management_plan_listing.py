@@ -15,32 +15,41 @@ from submit_api.utils.roles import EpicSubmitRole
 
 def list_management_plans(account_project, user):
     """Group visible packages and approved requirements, scoped to this project."""
-    is_staff = user.type == UserType.STAFF
-    allowed_originals = _allowed_originals(account_project.id, user)
-    schema = StaffAccountProjectPackageSchema() if is_staff else AccountProjectPackageSchema()
-    active, completed = [], []
-    started = defaultdict(list)
-    originals = {package.id: package for package in account_project.packages}
+    allowed = allowed_originals(account_project.id, user)
+    schema = StaffAccountProjectPackageSchema() if user.type == UserType.STAFF else AccountProjectPackageSchema()
+    packages = []
     for package in account_project.latest_packages:
-        if package.type.name not in MANAGEMENT_PLAN_RELATED_TYPES:
-            continue
         original_id = package.version.original_package_id if package.version else package.id
-        if allowed_originals is not None and original_id not in allowed_originals:
-            continue
-        # Show the latest version, but keep the identity of the package that started the plan.
-        key = PlanKey.from_package(originals.get(original_id, package))
-        started[key].append(package)
-        group = completed if package.completed_on else active
-        group.append(schema.dump(package))
+        if package.type.name in MANAGEMENT_PLAN_RELATED_TYPES and (allowed is None or original_id in allowed):
+            packages.append(schema.dump(package))
 
+    pending = None
+    if allowed is None:
+        try:
+            pending = not_started_group(account_project, get_requirements(account_project.project))
+        except BadGateway as exc:
+            pending = unavailable_group(exc.description)
+    return management_plan_groups(packages, pending)
+
+
+def management_plan_groups(packages, pending):
+    """Use the same group order and counts on filtered and unfiltered cards."""
+    plans = [pkg for pkg in packages if pkg["type"]["name"] in MANAGEMENT_PLAN_RELATED_TYPES]
+    active = [pkg for pkg in plans if not pkg.get("completed_on")]
+    completed = [pkg for pkg in plans if pkg.get("completed_on")]
     groups = [{"group": "active", "rows": active, "count": len(active)}]
-    if allowed_originals is None:
-        groups.append(_not_started_group(account_project.project, started))
+    if pending is not None:
+        groups.append(pending)
     groups.append({"group": "review_completed", "rows": completed, "count": len(completed)})
     return groups
 
 
-def _allowed_originals(account_project_id, user):
+def unavailable_group(message):
+    """Keep certificate outages distinct from an empty group."""
+    return {"group": "not_started", "rows": None, "count": None, "error": message}
+
+
+def allowed_originals(account_project_id, user):
     """A specific-submission collaborator sees only assigned package families."""
     if user.type == UserType.STAFF:
         if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]):
@@ -57,13 +66,14 @@ def _allowed_originals(account_project_id, user):
     return None
 
 
-def _not_started_group(project, started):
-    """A requirement stays visible here until its main condition has a package."""
-    try:
-        requirements = get_requirements(project)
-    except BadGateway as exc:
-        # Existing packages can still be opened when Conditions is unavailable.
-        return {"group": "not_started", "rows": None, "count": None, "error": exc.description}
+def not_started_group(account_project, requirements):
+    """Match every started plan, including packages hidden by the current search."""
+    originals = {pkg.id: pkg for pkg in account_project.packages}
+    started = defaultdict(list)
+    for pkg in account_project.latest_packages:
+        if pkg.type.name in MANAGEMENT_PLAN_RELATED_TYPES:
+            original = originals.get(pkg.version.original_package_id, pkg) if pkg.version else pkg
+            started[PlanKey.from_package(original)].append(pkg)
 
     rows, warnings, started_plans = [], [], []
     for key, matches in requirements.items():

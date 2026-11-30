@@ -94,6 +94,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Management plan project cards", () => {
+  it("uses the search result count without fetching the unfiltered card", () => {
+    mount(
+      <ManagementPlansCard
+        accountProjectId={project.id}
+        searchGroups={[{ group: "not_started", rows: [], count: 0 }]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Not Started, 0 plans" })).toBeVisible();
+    expect(submitRequest).not.toHaveBeenCalled();
+  });
+
   it("links the selected requirement and remembers the proponent's collapsed group", async () => {
     const { unmount } = mount(card);
     const toggle = await screen.findByRole("button", {
