@@ -54,7 +54,7 @@ services:
 
       # External services (DEV)
       EPIC_DOCUMENT_API_URL: https://epic-document-api-c8b80a-dev.apps.gold.devops.gov.bc.ca/api
-      CONDITION_API_BASE_URL: https://condition-api-c8b80a-dev.apps.gold.devops.gov.bc.ca
+      CONDITION_API_URL: https://condition-api-c8b80a-dev.apps.gold.devops.gov.bc.ca/api
 
       # Site config
       SITE_URL: http://localhost:5173
@@ -63,7 +63,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/ops/healthz', timeout=4).close()"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/ops/healthz"]
       interval: 10s
       timeout: 5s
       retries: 10
