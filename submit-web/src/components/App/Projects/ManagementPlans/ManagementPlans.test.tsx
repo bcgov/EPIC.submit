@@ -27,6 +27,16 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     <a href={JSON.stringify(search)}>{children}</a>
   ),
 }));
+vi.mock("@/utils/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/utils/config")>();
+  return {
+    ...actual,
+    AppConfig: {
+      ...actual.AppConfig,
+      supportMpEmail: "EAO.ManagementPlanSupport@gov.bc.ca",
+    },
+  };
+});
 vi.mock("@/utils/axiosUtils", () => ({
   submitRequest: vi.fn(),
   conditionLibraryRequest: vi.fn(),
@@ -256,7 +266,7 @@ describe("Creating a selected requirement", () => {
   const form = (
     <NewManagementPlan accountProject={project} selection={selection} />
   );
-  it("opens the existing package when another administrator starts the selected plan", async () => {
+  it("goes straight to the existing package when the selected plan has already started", async () => {
     vi.mocked(submitRequest).mockResolvedValue({
       groups: [
         active,
@@ -273,13 +283,43 @@ describe("Creating a selected requirement", () => {
       ],
     });
     mount(form);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "View Submission" }),
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: "/proponent/projects/12/submission-packages/42",
+        replace: true,
+      }),
     );
-    expect(navigate).toHaveBeenCalledWith({
-      to: "/proponent/projects/12/submission-packages/42",
-    });
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Loading selected plan")).toBeVisible();
+    expect(screen.queryByText(/no longer available/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "View Submission" })).toBeNull();
+    expect(screen.queryByText(/already been created/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create Submission" }),
+    ).toBeNull();
     expect(submitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the user who to contact when the information is incorrect", async () => {
+    mount(form);
+    expect(screen.queryByText(/If the information displayed is incorrect/))
+      .toBeNull();
+    fireEvent.click(
+      await screen.findByRole("radio", {
+        name: "No, this information is incorrect",
+      }),
+    );
+    expect(
+      screen.getByText(
+        (_, node) =>
+          node?.getAttribute("role") === "alert" &&
+          node.textContent ===
+            "If the information displayed is incorrect, please contact the EAO at EAO.ManagementPlanSupport@gov.bc.ca",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "EAO.ManagementPlanSupport@gov.bc.ca" }),
+    ).toHaveAttribute("href", "mailto:EAO.ManagementPlanSupport@gov.bc.ca");
   });
 
   it("offers a way back when the selected requirement was removed", async () => {
@@ -370,6 +410,7 @@ describe("Creating a selected requirement", () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
         to: "/proponent/projects/12/submission-packages/42",
+        replace: true,
       }),
     );
     expect(submitRequest).toHaveBeenCalledWith({

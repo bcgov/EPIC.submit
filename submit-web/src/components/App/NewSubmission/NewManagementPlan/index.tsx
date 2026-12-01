@@ -1,5 +1,5 @@
 import { getConsultationParties } from "@/models/Condition";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -45,6 +45,11 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
     row.condition_number === selection.condition_number &&
     row.plan_name === selection.plan_name;
   const requirement = pending?.rows?.find(matchesSelection);
+  // A plan with a package always opens that package, never the creation screen.
+  const startedPackageId =
+    pending && pending.rows !== null
+      ? pending.started_plans?.find(matchesSelection)?.package_id
+      : undefined;
   const attributes = requirement?.main_condition.condition_attributes;
   const parties = getConsultationParties(attributes?.parties_required_to_be_consulted);
   const backToProject = () =>
@@ -52,17 +57,26 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
       to: "/proponent/projects/$projectId",
       params: { projectId: String(id) },
     });
-  const openPackage = (packageId: number) =>
-    navigate({
-      to: `/proponent/projects/${id}/submission-packages/${packageId}`,
-    });
+  // Replace history so Back from the package returns to the project card.
+  const openPackage = useCallback(
+    (packageId: number) =>
+      navigate({
+        to: `/proponent/projects/${id}/submission-packages/${packageId}`,
+        replace: true,
+      }),
+    [id, navigate],
+  );
   const submit = () =>
     start.mutate(
       { ...selection, supporting_condition_numbers: supporting },
       { onSuccess: (pkg) => openPackage(pkg.id) },
     );
 
-  if (listing.isPending)
+  useEffect(() => {
+    if (startedPackageId !== undefined) openPackage(startedPackageId);
+  }, [startedPackageId, openPackage]);
+
+  if (listing.isPending || startedPackageId !== undefined)
     return <CircularProgress aria-label="Loading selected plan" />;
   if (listing.isError || (pending && pending.rows === null)) {
     return (
@@ -74,20 +88,6 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
       </Alert>
     );
   }
-  const started = pending?.started_plans?.find(matchesSelection);
-  if (started)
-    return (
-      <Alert
-        severity="info"
-        action={
-          <Button onClick={() => openPackage(started.package_id)}>
-            View Submission
-          </Button>
-        }
-      >
-        This submission package has already been created.
-      </Alert>
-    );
   if (!requirement)
     return (
       <Alert
@@ -163,11 +163,11 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
             </RadioGroup>
             {!correct && (
               <Alert severity="warning">
-                Please contact the EAO at{" "}
+                If the information displayed is incorrect, please contact the
+                EAO at{" "}
                 <Link href={`mailto:${AppConfig.supportMpEmail}`}>
                   {AppConfig.supportMpEmail}
                 </Link>
-                .
               </Alert>
             )}
           </FormControl>
