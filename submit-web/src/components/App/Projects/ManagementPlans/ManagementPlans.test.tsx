@@ -181,14 +181,14 @@ describe("Management plan project cards", () => {
       "",
       "-Not started",
     ]);
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: "IEM Terms" })).toBeNull();
   });
 
   it("displays a plan as text for a proponent without create permission", async () => {
     useAccount.setState({ userManagementRoles: [] });
     mount(card);
     expect(await screen.findByText("IEM Terms")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: "IEM Terms" })).toBeNull();
   });
 
   it("omits the group when the API restricts the user to assigned packages", async () => {
@@ -219,6 +219,36 @@ describe("Management plan project cards", () => {
     expect(
       await screen.findByRole("link", { name: "IEM Terms" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("responsibility statement", () => {
+  const statement =
+    /every management plan your certificate requires is listed here/;
+
+  it("shows the statement to a proponent below the hint", () => {
+    mount(<ManagementPlansCard accountProjectId={project.id} searchGroups={[]} />);
+    const hint = screen.getByText(/Select a submission name below/);
+    const line = screen.getByText(statement);
+    expect(
+      hint.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("shows the statement to staff, who have no hint", () => {
+    useAccount.setState({ userType: USER_TYPE.STAFF });
+    mount(<ManagementPlansCard accountProjectId={project.id} searchGroups={[]} />);
+    expect(screen.queryByText(/Select a submission name below/)).toBeNull();
+    expect(screen.getByText(statement)).toBeInTheDocument();
+  });
+
+  it("still shows the statement when the plans fail to load", async () => {
+    vi.mocked(submitRequest).mockRejectedValue(new Error("boom"));
+    mount(card);
+    expect(
+      await screen.findByText("Could not load management plans."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(statement)).toBeInTheDocument();
   });
 });
 

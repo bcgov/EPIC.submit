@@ -8,6 +8,7 @@ import { groupReportsByPhase, buildGroupCountAriaLabel } from "./reportsGrouping
 import { ReportsTable } from "./ReportsTable";
 import { ReportsAudience } from "./reportStatus";
 import { GroupHeader } from "../GroupHeader";
+import { ResponsibilityStatement } from "../ResponsibilityStatement";
 import { CardInnerBox } from "@/components/App/Projects/ProjectSubmissionsCard";
 import {
   useIsPhaseExpanded,
@@ -109,12 +110,14 @@ export const ReportsRecurringCard = ({
           display: "flex",
           justifyContent: "space-between",
           pt: BCDesignTokens.layoutPaddingMedium,
-          pb: BCDesignTokens.layoutPaddingLarge
         }}>
         <SubmissionTitle
           customTitle="Reports & Recurring Submissions"
           customStatus={PROJECT_STATUS.POST_DECISION}
         />
+      </Box>
+      <Box sx={{ mt: 1, pb: BCDesignTokens.layoutPaddingLarge }}>
+        <ResponsibilityStatement items="report and recurring submission" />
       </Box>
 
       {!hasObligations && (

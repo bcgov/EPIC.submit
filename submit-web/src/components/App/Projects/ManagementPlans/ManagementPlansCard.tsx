@@ -21,6 +21,7 @@ import { useAccount } from "@/store/accountStore";
 import { GroupHeader } from "../GroupHeader";
 import ProjectTable from "../ProjectTable";
 import { NotStartedTable } from "./NotStartedTable";
+import { ResponsibilityStatement } from "../ResponsibilityStatement";
 
 function PlanGroup({
   title,
@@ -101,6 +102,9 @@ export function ManagementPlansCard({
           submit your documents.
         </Typography>
       )}
+      <Box sx={{ mt: 1 }}>
+        <ResponsibilityStatement items="management plan" />
+      </Box>
       <Box sx={{ mt: 2 }}>
         {!searchGroups && plans.isPending && (
           <CircularProgress size={24} aria-label="Loading management plans" />

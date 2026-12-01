@@ -45,6 +45,32 @@ const makeReportPackage = (
   }) as unknown as SubmissionPackage;
 
 describe("ReportsRecurringCard", () => {
+  const statement =
+    /every report and recurring submission your certificate requires is listed here/;
+
+  it("shows the responsibility statement above the empty state", () => {
+    render(<ReportsRecurringCard projectId={1} reportPackages={[]} />);
+    const line = screen.getByText(statement);
+    const empty = screen.getByText(REPORTS_EMPTY_STATE_MESSAGE);
+    expect(
+      line.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it.each(["proponent", "staff"] as const)(
+    "shows the responsibility statement to %s when obligations are listed",
+    (audience) => {
+      render(
+        <ReportsRecurringCard
+          projectId={1}
+          audience={audience}
+          reportPackages={[makeReportPackage(1, ALL_PHASES, 7)]}
+        />,
+      );
+      expect(screen.getByText(statement)).toBeInTheDocument();
+    },
+  );
+
   it("shows the empty state when there are no obligations", () => {
     render(<ReportsRecurringCard projectId={1} reportPackages={[]} />);
     expect(screen.getByText(REPORTS_EMPTY_STATE_MESSAGE)).toBeInTheDocument();
