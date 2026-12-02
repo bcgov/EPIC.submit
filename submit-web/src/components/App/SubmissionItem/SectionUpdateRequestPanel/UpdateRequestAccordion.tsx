@@ -12,6 +12,7 @@ import BorderColorIcon from '@mui/icons-material/BorderColor';
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { BCDesignTokens } from "epic.theme";
 import { UPDATE_REQUEST_STATUS } from "@/models/UpdateRequest";
+import { getSubmissionItemLabel } from "@/utils";
 
 interface UpdateRequestAccordionProps {
   itemTypeName: string;
@@ -114,7 +115,7 @@ export const UpdateRequestAccordion: React.FC<UpdateRequestAccordionProps> = ({
                 overflowWrap: "anywhere",
               }}
             >
-              {itemTypeName}
+              {getSubmissionItemLabel(itemTypeName)}
             </Typography>
           </Box>
         </Box>

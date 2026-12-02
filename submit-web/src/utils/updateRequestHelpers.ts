@@ -1,6 +1,7 @@
 import { SubmissionPackage } from "@/models/Package";
 import { UPDATE_REQUEST_STATUS } from "@/models/UpdateRequest";
 import { DocumentChangeState } from "@/hooks/useDocumentChangeTracking";
+import { getSubmissionItemLabel } from "@/utils";
 
 export type UnaddressedSection = {
   itemTypeId: number;
@@ -55,10 +56,10 @@ export const formatUnaddressedSectionsMessage = (
   }
 
   if (sections.length === 1) {
-    return `We noticed ${sections[0].itemTypeName} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
+    return `We noticed ${getSubmissionItemLabel(sections[0].itemTypeName)} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
   }
 
-  const sectionNames = sections.map((s) => s.itemTypeName);
+  const sectionNames = sections.map((s) => getSubmissionItemLabel(s.itemTypeName));
   const lastSection = sectionNames.pop();
   const otherSections = sectionNames.join(", ");
 

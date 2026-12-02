@@ -57,11 +57,12 @@ export const IPDUpdateForm = () => {
               color: BCDesignTokens.typographyColorPrimary,
             }}
           >
-            Supporting Documents
+            Supporting Documents for the Initial Project Description
           </Typography>
           <DocumentsTable
             destination={S3_FOLDER.IPD_SUPPORTING_DOCUMENTS}
             setIsPendingUpload={setIsPendingUpload}
+            header="Supporting Documents"
 
           />
         </Box>

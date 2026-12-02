@@ -140,10 +140,10 @@ export const AdditionalInformationProponentView = () => {
     () => [
       {
         name: "uploadDocuments",
-        label: "your documents",
+        label: "your files/documents",
+        tableHeader: "your documents",
         destination: S3_FOLDER.UPLOAD_DOCUMENTS,
-        description:
-          "Must be unlocked PDF document (i.e., not password protected).",
+        description: "Must not be password protected.",
       },
     ],
     [],
@@ -159,7 +159,7 @@ export const AdditionalInformationProponentView = () => {
             <Grid size={12}>
               <GenericDocumentUploadSection
                 sections={documentUploadSections}
-                title="Upload Documents"
+                title="File/Document Upload"
               />
             </Grid>
             <SubmissionActionButtons

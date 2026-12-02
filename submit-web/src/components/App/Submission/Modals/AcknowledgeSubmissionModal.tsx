@@ -3,6 +3,7 @@ import WarningBox from "@/components/Shared/Layouts/WarningBox";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
 import { BCDesignTokens } from "epic.theme";
 import ConfirmationModal from "@/components/Shared/Modals/ConfirmationModal";
+import { getSubmissionItemLabel } from "@/utils";
 
 type AcknowledgeSubmissionModalProps = {
   onConfirm: () => void;
@@ -53,7 +54,7 @@ const AcknowledgeSubmissionModal = ({
                           key={index}
                           sx={{ display: "list-item", p: 0, fontWeight: 700 }}
                         >
-                          {sectionName}
+                          {getSubmissionItemLabel(sectionName)}
                         </ListItem>
                       ))}
                     </List>

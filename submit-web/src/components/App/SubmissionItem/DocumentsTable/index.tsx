@@ -33,6 +33,8 @@ type DocumentsTableProps = Readonly<{
   isGeoSpatial?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
+  /** Primary-row label; falls back to the item type label. */
+  header?: string;
 }>;
 export default function DocumentsTable({
   destination,
@@ -40,6 +42,7 @@ export default function DocumentsTable({
   isGeoSpatial = false,
   onDocumentClick,
   onUploadComplete,
+  header,
 }: DocumentsTableProps) {
   const folder = destination.value;
   const { submissionId: submissionItemId, projectId } = useParams({
@@ -115,7 +118,7 @@ export default function DocumentsTable({
               <Typography sx={{
                 fontWeight: "bold"
               }}>
-                {getSubmissionItemLabel(submissionItem.type.name)}
+                {header ?? getSubmissionItemLabel(submissionItem.type.name)}
               </Typography>
             </SubmitPrimaryRowTableCell>
             <SubmitPrimaryRowTableCell colSpan={2} />

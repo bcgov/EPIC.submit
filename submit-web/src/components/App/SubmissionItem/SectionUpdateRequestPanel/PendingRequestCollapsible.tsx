@@ -12,6 +12,7 @@ import {
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { PendingRequest } from "./types";
 import { BCDesignTokens } from "epic.theme";
+import { getSubmissionItemLabel } from "@/utils";
 
 interface PendingRequestCollapsibleProps {
   request: PendingRequest;
@@ -74,7 +75,7 @@ export const PendingRequestCollapsible: React.FC<
         }}
       >
         <Typography component="span" variant="h6" sx={{ fontWeight: 600 }}>
-          {request.itemTypeName}
+          {getSubmissionItemLabel(request.itemTypeName)}
         </Typography>
 
       </AccordionSummary>
@@ -104,7 +105,7 @@ export const PendingRequestCollapsible: React.FC<
             fullWidth
             value={request.reason}
             onChange={(e) => onUpdateNote(e.target.value)}
-            placeholder={`Describe what needs to be updated or added for ${request.itemTypeName}...`}
+            placeholder={`Describe what needs to be updated or added for ${getSubmissionItemLabel(request.itemTypeName)}...`}
             variant="outlined"
             error={hasError}
             helperText={hasError ? "Please enter a note before sending your update request" : ""}

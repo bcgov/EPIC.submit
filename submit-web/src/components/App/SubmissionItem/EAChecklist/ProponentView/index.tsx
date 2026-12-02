@@ -140,7 +140,8 @@ export const EarlyEngagementChecklistProponentView = () => {
     () => [
       {
         name: "uploadDocuments",
-        label: "your documents",
+        label: "your Early Engagement Checklist",
+        tableHeader: "Early Engagement Checklist",
         destination: S3_FOLDER.UPLOAD_DOCUMENTS,
         description:
           "Must be unlocked PDF document (i.e., not password protected).",
@@ -162,7 +163,7 @@ export const EarlyEngagementChecklistProponentView = () => {
             <Grid size={12}>
               <GenericDocumentUploadSection
                 sections={documentUploadSections}
-                title="Upload Documents"
+                title="Document Upload"
               />
             </Grid>
             <SubmissionActionButtons

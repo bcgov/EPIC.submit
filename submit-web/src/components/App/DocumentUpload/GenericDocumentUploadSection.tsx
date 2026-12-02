@@ -32,6 +32,8 @@ import { Accept } from "react-dropzone";
 export interface UploadSectionConfig {
   name: string;
   label: string;
+  /** Table header; falls back to `label`. */
+  tableHeader?: string;
   destination: UploadDestination;
   maxFiles?: number;
   maxFilesErrorMessage?: string;
@@ -249,7 +251,7 @@ export const GenericDocumentUploadSection: React.FC<
               my: BCDesignTokens.layoutMarginLarge
             }}>
               <DocumentTable
-                header={section.label}
+                header={section.tableHeader ?? section.label}
                 documents={sectionDocuments}
                 pendingDocuments={pendingSectionDocuments}
                 folder={getSubmissionFolderName({

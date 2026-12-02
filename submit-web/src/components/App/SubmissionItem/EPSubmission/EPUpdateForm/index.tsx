@@ -62,6 +62,7 @@ export const EngagementPlanUpdateForm = () => {
           <DocumentsTable
             destination={S3_FOLDER.ENGAGEMENT_PLAN_SUPPORTING_DOCUMENTS}
             setIsPendingUpload={setIsPendingUpload}
+            header="Supporting Documents"
 
           />
         </Box>
