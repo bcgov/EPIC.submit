@@ -20,6 +20,7 @@ import { useMounted } from "@/hooks/common";
 import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useStaffSubmissionPage } from "@/hooks/useStaffSubmissionPage";
 import { useUpdateRequests } from "@/hooks/useUpdateRequests";
+import { useSendRequestsWithWarning } from "@/hooks/useSendRequestsWithWarning";
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
@@ -99,6 +100,13 @@ export default function SubmissionPage() {
     submissionPackage,
     accountProjectId,
     queryClient,
+  });
+
+  const handleSendRequestsClick = useSendRequestsWithWarning({
+    submissionPackage,
+    sendRequests: handleSendRequests,
+    openModal: setOpenModal,
+    closeModal: setCloseModal,
   });
 
   const managementPlanName = useManagementPlanName(submissionPackage);
@@ -280,7 +288,7 @@ export default function SubmissionPage() {
                   previousRequests={previousUpdateRequests}
                   onRemoveFlag={handleRemoveRequest}
                   onUpdateNote={handleUpdateNote}
-                  onSendRequests={handleSendRequests}
+                  onSendRequests={handleSendRequestsClick}
                   onAcceptUpdate={handleAcceptUpdate}
                   onWithdrawUpdate={
                     canWithdrawUpdate ? handleWithdrawUpdate : undefined

@@ -41,6 +41,7 @@ import { useDocumentChangeTracking } from "@/hooks/useDocumentChangeTracking";
 import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useSubmissionBannerState } from "@/hooks/useSubmissionBannerState";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
+import { useWithdrawAvailability } from "@/hooks/useWithdrawAvailability";
 import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES } from "@/models/Package";
 import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import { SUBMISSION_TYPE } from "@/models/Submission";
@@ -429,31 +430,9 @@ export default function SubmissionPage() {
     isRevisionRequired,
   });
 
-  const isWithdrawDisabled = useMemo(() => {
-    // Disable if versioning is not enabled
-    if (!submissionPackage?.type?.versioning_enabled) return true;
-
-    if (!submissionPackage?.submitted_on) return true;
-
-    // Disable if already withdrawn
-    if (isPackageWithdrawn) return true;
-
-    // Disable if in terminal states
-    if (
-      submissionPackage.status.includes(PACKAGE_STATUS.APPROVED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.ACCEPTED.value)
-    ) {
-      return true;
-    }
-
-    // Enable if in submitted or acknowledged status
-    const isInWithdrawableStatus =
-      submissionPackage.status.includes(PACKAGE_STATUS.SUBMITTED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.ACKNOWLEDGED.value);
-
-    return !isInWithdrawableStatus;
-  }, [submissionPackage, isPackageWithdrawn]);
+  // The backend decides whether the package can be withdrawn (same rules as the
+  // withdraw endpoint), so the button is disabled instead of failing on click.
+  const { isWithdrawDisabled } = useWithdrawAvailability(submissionPackage);
 
   if (!accountProject || !submissionPackage) {
     return <Navigate to="/error" />;

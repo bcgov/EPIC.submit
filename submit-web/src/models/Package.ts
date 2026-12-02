@@ -335,4 +335,6 @@ export type SubmissionPackage = {
   all_update_requests: Array<UpdateRequest>;
   version: PackageVersion;
   enforceable?: boolean;
+  // Computed by the backend with the same rules the withdraw endpoint enforces.
+  can_withdraw?: boolean;
 };

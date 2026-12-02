@@ -191,6 +191,13 @@ class PackageSchema(Schema):
         ProjectReportSchema, data_key="project_report", allow_none=True)
     project_report_id = fields.Int(data_key="project_report_id", allow_none=True)
     last_submitted_on = fields.Method('get_last_submitted_on', data_key="last_submitted_on")
+    can_withdraw = fields.Method('get_can_withdraw', data_key="can_withdraw")
+
+    def get_can_withdraw(self, obj):
+        """Return whether the package can be withdrawn, using the withdraw endpoint's own rules."""
+        # Lazy import to avoid circular dependency
+        from submit_api.services.package_service import PackageService  # pylint: disable=import-outside-toplevel
+        return PackageService.can_withdraw(obj)
 
     def get_submitted_by(self, obj):
         """Get submitted by."""

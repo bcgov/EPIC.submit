@@ -35,6 +35,7 @@ def _package(approval_type=PackageApprovalType.A):
     package.id = 1
     package.type.approval_type = approval_type
     package.items = []
+    package.update_requests = []
     package.status = []
     return package
 

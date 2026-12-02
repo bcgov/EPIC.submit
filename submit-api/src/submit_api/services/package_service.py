@@ -210,7 +210,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 has_revision_required = True
 
             for submission in item.submissions:
-                if submission.is_updated and submission.status.value == 'SUBMITTED':
+                if PackageService._is_unverified_change(submission):
                     has_updated_submission = True
                     break
 
@@ -218,6 +218,40 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 break
 
         return has_revision_required, has_updated_submission
+
+    @staticmethod
+    def _is_unverified_change(submission):
+        """Return True when a submission is a changed document that staff have not verified yet.
+
+        Replaced (inactive), deleted and virus-rejected documents cannot be verified, so
+        they never hold the "Updated" overlay.
+        """
+        if not (submission.is_updated and submission.status.value == 'SUBMITTED'):
+            return False
+        if submission.active is False or submission.deleted is True:
+            return False
+        return not is_virus_rejected(submission)
+
+    @staticmethod
+    def _resolve_updated_overlay(package, has_updated_submission, has_open_update_request):
+        """Decide whether the "Updated" overlay applies once update requests are considered.
+
+        Work-related packages (EA workflows):
+        - An open update request takes priority, so "Update Requested" shows instead of "Updated".
+        - A request the proponent has answered (pending review) keeps "Updated" showing until
+          staff accept it, even when every changed document is already verified.
+        Other packages (Management Plans, IEM) keep the original behaviour.
+        """
+        if not package.account_project_work_id:
+            return has_updated_submission
+        if has_open_update_request:
+            return False
+        has_pending_review_request = any(
+            ur.active and ur.status == UpdateRequestStatus.PENDING_REVIEW.value
+            and ur.type == UpdateRequestType.UPDATE
+            for ur in package.update_requests
+        )
+        return has_updated_submission or has_pending_review_request
 
     @staticmethod
     def _add_noncanonical_statuses(new_status, has_open_update_request, has_updated_submission,
@@ -402,6 +436,10 @@ class PackageService:  # pylint: disable=too-many-public-methods
         # A REVIEW-type open request also signals revision required (for the new version package)
         if has_open_review_request:
             has_revision_required = True
+
+        has_updated_submission = PackageService._resolve_updated_overlay(
+            package, has_updated_submission, has_open_update_request
+        )
 
         PackageService._add_noncanonical_statuses(
             new_status, has_open_update_request, has_updated_submission,
@@ -1247,6 +1285,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
                             submission.status = SubmissionStatus.ACKNOWLEDGED
                             session.add(submission)
 
+            cls._clear_updated_on_acknowledge(package, session)
+
             if package.type.approval_type == PackageApprovalType.C:
                 package.status = [PackageStatus.ACKNOWLEDGED.value, PackageStatus.READY_FOR_APPROVAL.value]
             else:
@@ -1319,7 +1359,19 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def _reset_is_updated_for_accepted_request(package, accepted_request, session):
-        """Reset is_updated on submissions whose item types have no remaining OPEN update requests."""
+        """Reset is_updated on the sections an accepted update request applies to.
+
+        Work-related packages clear only the sections named in the accepted request; changed
+        documents elsewhere stay flagged until staff verify them. Other packages (Management
+        Plans, IEM) have no document verification, so they also clear every section that has no
+        remaining open update request.
+        """
+        if package.account_project_work_id:
+            PackageService._reset_is_updated_for_item_types(
+                package, set(accepted_request.submission_item_types or []), session
+            )
+            return
+
         # Subquery: item type IDs that have an OPEN update request for this package
         open_item_type_subquery = (
             session.query(func.unnest(UpdateRequestModel.submission_item_types).label('type_id'))
@@ -1350,17 +1402,41 @@ class PackageService:  # pylint: disable=too-many-public-methods
         # Combine: items without open request + the accepted request's item types
         types_to_reset = {row[0] for row in items_without_open_request}
         types_to_reset.update(accepted_request.submission_item_types or [])
+        PackageService._reset_is_updated_for_item_types(package, types_to_reset, session)
 
-        if not types_to_reset:
+    @staticmethod
+    def _reset_is_updated_for_item_types(package, item_type_ids, session):
+        """Reset is_updated to False for the package's submissions in the given item types."""
+        if not item_type_ids:
             return
 
-        # Reset is_updated to False for all matching submissions
         session.query(Submission).filter(
             Submission.item_id == ItemModel.id,
             ItemModel.package_id == package.id,
-            ItemModel.type_id.in_(types_to_reset),
+            ItemModel.type_id.in_(item_type_ids),
             Submission.is_updated.is_(True),
         ).update({Submission.is_updated: False}, synchronize_session='fetch')
+
+    @staticmethod
+    def _clear_updated_on_acknowledge(package, session):
+        """Clear the "Updated" state once a work-related package is acknowledged.
+
+        Staff acknowledging the package have reviewed every change, so the changed-document
+        flags are cleared and any answered (pending review) update request is accepted.
+        """
+        if not package.account_project_work_id:
+            return
+        for item in package.items:
+            for submission in item.submissions:
+                if submission.is_updated:
+                    submission.is_updated = False
+                    session.add(submission)
+        for update_request in package.update_requests:
+            if (update_request.active and update_request.type == UpdateRequestType.UPDATE
+                    and update_request.status == UpdateRequestStatus.PENDING_REVIEW.value):
+                update_request.status = UpdateRequestStatus.ACCEPTED.value
+                update_request.active = False
+                session.add(update_request)
 
     @classmethod
     def approve_package(cls, package_id, decision_date=None):
@@ -1498,11 +1574,28 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if not package:
             raise ResourceNotFoundError("Package not found")
 
-        if not package.type.versioning_enabled:
-            raise BadRequestError("Cannot withdraw a package that does not have versioning enabled")
+        reason = cls.get_withdraw_blocker(package)
+        if reason:
+            raise BadRequestError(reason)
 
-        if not package.submitted_on:
-            raise BadRequestError("Cannot withdraw a package that has not been submitted")
+    @classmethod
+    def can_withdraw(cls, package):
+        """Return True when the package can be withdrawn (same rules as the withdraw endpoint)."""
+        return cls.get_withdraw_blocker(package) is None
+
+    @classmethod
+    def get_withdraw_blocker(cls, package):
+        """Return why a package cannot be withdrawn, or None when it can.
+
+        Single source of truth for the withdraw endpoint validation and the ``can_withdraw``
+        flag the proponent UI uses to enable the Withdraw button.
+        """
+        package_type = getattr(package, "type", None)
+        if not package_type or not package_type.versioning_enabled:
+            return "Cannot withdraw a package that does not have versioning enabled"
+
+        if not getattr(package, "submitted_on", None):
+            return "Cannot withdraw a package that has not been submitted"
 
         # Check if package is in a withdrawable status
         # Proponents see SUBMITTED for: SUBMITTED, INTERNAL_VERIFICATION, VERIFIED,
@@ -1517,23 +1610,20 @@ class PackageService:  # pylint: disable=too-many-public-methods
             PackageStatus.READY_FOR_APPROVAL
         ]
 
+        terminal_reasons = (
+            (PackageStatus.APPROVED, "Cannot withdraw an approved package"),
+            (PackageStatus.NOT_APPROVED, "Cannot withdraw a package that has not been approved"),
+            (PackageStatus.ACCEPTED, "Cannot withdraw an accepted package"),
+            (PackageStatus.WITHDRAWN, "Package has already been withdrawn"),
+        )
+        for terminal_status, reason in terminal_reasons:
+            if terminal_status in package.status:
+                return reason
+
         if not any(status in package.status for status in withdrawable_statuses):
-            raise BadRequestError(
-                "Package can only be withdrawn when it is in Submitted or Acknowledged status"
-            )
+            return "Package can only be withdrawn when it is in Submitted or Acknowledged status"
 
-        # Cannot withdraw if already in terminal states
-        if PackageStatus.APPROVED in package.status:
-            raise BadRequestError("Cannot withdraw an approved package")
-
-        if PackageStatus.NOT_APPROVED in package.status:
-            raise BadRequestError("Cannot withdraw a package that has not been approved")
-
-        if PackageStatus.ACCEPTED in package.status:
-            raise BadRequestError("Cannot withdraw an accepted package")
-
-        if PackageStatus.WITHDRAWN in package.status:
-            raise BadRequestError("Package has already been withdrawn")
+        return None
 
     @classmethod
     def start_review(cls, package_id, _session=None):

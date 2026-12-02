@@ -78,6 +78,57 @@ def test_get_package_by_id_success(client, session, jwt):
     assert response.json["status"] == [s.value for s in package.status]
 
 
+def test_get_package_can_withdraw_false_when_not_submitted(client, session, jwt):
+    """A package that was never submitted reports can_withdraw false."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=account_project)
+
+    response = client.get(f"/api/packages/{package.id}", headers=headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json["can_withdraw"] is False
+
+
+def test_get_package_can_withdraw_true_when_acknowledged(client, session, jwt):
+    """A submitted, acknowledged package reports can_withdraw true."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=account_project, status=["ACKNOWLEDGED"])
+    package.submitted_on = Faker().date_time_this_year()
+    session.add(package)
+    session.commit()
+
+    response = client.get(f"/api/packages/{package.id}", headers=headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json["can_withdraw"] is True
+
+
+def test_get_package_requires_authentication(client, session):
+    """An unauthenticated request is rejected."""
+    response = client.get("/api/packages/1")
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+def test_get_unknown_package_returns_not_found(client, session, jwt):
+    """A package that does not exist returns 404."""
+    headers, _ = setup_authenticated_proponent(session, jwt)
+
+    response = client.get("/api/packages/999999", headers=headers)
+
+    assert response.status_code in (HTTPStatus.NOT_FOUND, HTTPStatus.FORBIDDEN)
+
+
+def test_withdraw_package_not_submitted_returns_bad_request(client, session, jwt):
+    """Withdrawing a package that is not withdrawable is rejected with 400."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=account_project)
+
+    response = client.post(f"/api/packages/{package.id}/withdraw", headers=headers)
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+
+
 def assert_package_response_valid(response_json, account_project_id, expected_payload):
     """Assert key fields in the package creation response against the expected payload."""
     # Top-level fields

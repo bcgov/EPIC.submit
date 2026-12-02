@@ -50,6 +50,7 @@ def test_acknowledge_leaves_pending_documents_pending(mock_get, _mock_auth, _moc
     package.type.approval_type = PackageApprovalType.B
     package.type.versioning_enabled = False
     package.items = [item]
+    package.update_requests = []
     package.status = []
     mock_get.return_value = package
 
@@ -71,6 +72,7 @@ def test_acknowledge_records_history(mock_get, _mock_auth, _mock_email, mock_log
     package.type.approval_type = PackageApprovalType.B
     package.type.versioning_enabled = True
     package.items = []
+    package.update_requests = []
     package.version.original_package_id = 3
     package.version.version = 2
     mock_get.return_value = package

@@ -1,6 +1,6 @@
 import { Box, Button, IconButton, TableRow, Typography, Tooltip } from "@mui/material";
 import { Submission, SUBMISSION_STATUS } from "@/models/Submission";
-import { SubmissionItem, SUBMISSION_ITEM_TYPE } from "@/models/SubmissionItem";
+import { SubmissionItem } from "@/models/SubmissionItem";
 import {
   SubmitTableCell,
   SubmitTableRow,
@@ -53,8 +53,6 @@ export default function DocumentRow({
   const packageType = propsPackageType || submissionPackage?.type;
   const name = submitted_document?.name || "";
   const isVirusRejected = submitted_document?.is_virus_rejected ?? false;
-
-  const isEAChecklist = submissionItem.type.name === SUBMISSION_ITEM_TYPE.EARLY_ENGAGEMENT_CHECKLIST;
 
   // Check if this is a GIS document (item type name "Geospatial Information")
   const isGISDocument = submissionItem.type.name === GIS_ITEM_TYPE_NAME;
@@ -110,11 +108,13 @@ export default function DocumentRow({
     packageType,
   });
 
-  // A virus-rejected document is never verified (SUBMIT-1086).
+  // A virus-rejected document is never verified (SUBMIT-1086). Documents in
+  // optional sections (e.g. the Early Engagement Checklist) are verified like
+  // any other: the package only reaches Ready for Acknowledgement once every
+  // submitted document is verified.
   const showVerifyButton =
     staff &&
     !isVirusRejected &&
-    !isEAChecklist &&
     (submissionPackage?.account_project_work || isAdditionalInfo) &&
     (documentSubmission.status === SUBMISSION_STATUS.SUBMITTED ||
       (documentSubmission.status === SUBMISSION_STATUS.PENDING && isNewVersion));

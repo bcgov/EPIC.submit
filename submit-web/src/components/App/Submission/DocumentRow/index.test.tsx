@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import DocumentRow from "./index";
 import { SUBMISSION_STATUS, Submission } from "@/models/Submission";
-import { SubmissionItem } from "@/models/SubmissionItem";
+import { SubmissionItem, SUBMISSION_ITEM_TYPE } from "@/models/SubmissionItem";
 import { SubmissionPackage } from "@/models/Package";
 
 // ── Module mocks ────────────────────────────────────────────────────────────
@@ -91,13 +91,21 @@ const submissionPackage = {
   account_project_work: { id: 7 },
 } as unknown as SubmissionPackage;
 
-const renderRow = (documentSubmission: Submission) =>
+const checklistItem = {
+  id: 11,
+  type: { name: SUBMISSION_ITEM_TYPE.EARLY_ENGAGEMENT_CHECKLIST },
+} as unknown as SubmissionItem;
+
+const renderRow = (
+  documentSubmission: Submission,
+  item: SubmissionItem = submissionItem,
+) =>
   render(
     <table>
       <tbody>
         <DocumentRow
           documentSubmission={documentSubmission}
-          submissionItem={submissionItem}
+          submissionItem={item}
           submissionPackage={submissionPackage}
           staff
         />
@@ -129,6 +137,27 @@ describe("DocumentRow Verify button", () => {
     renderRow(makeSubmission(false));
 
     expect(screen.getByRole("button", { name: "Verify" })).toBeInTheDocument();
+  });
+
+  it("offers Verify for a document in the optional Early Engagement Checklist section", () => {
+    renderRow(makeSubmission(false), checklistItem);
+
+    expect(screen.getByRole("button", { name: "Verify" })).toBeInTheDocument();
+  });
+
+  it("offers Undo Verification for a verified checklist document", () => {
+    mockUseDocumentRow.mockReturnValue({
+      ...mockUseDocumentRow(),
+      showUndoVerificationButton: true,
+    });
+
+    renderRow(
+      { ...makeSubmission(false), status: SUBMISSION_STATUS.VERIFIED },
+      checklistItem,
+    );
+
+    expect(screen.getByText("Undo Verification")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
   });
 
   it("does not offer Verify for a document the virus scan rejected", () => {
