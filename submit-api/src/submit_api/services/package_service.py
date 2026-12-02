@@ -50,7 +50,10 @@ from submit_api.utils.constants import (
     SUBMISSION_ACKNOWLEDGED_CONFIRMATION_EMAIL_TEMPLATE,
     SUBMISSION_WITHDRAWN_CONFIRMATION_EMAIL_TEMPLATE,
 )
-from submit_api.utils.submission_validation import missing_main_document_message
+from submit_api.utils.submission_validation import (
+    MISSING_PACKAGE_FILE_MESSAGE,
+    MISSING_SECTION_FILE_MESSAGE,
+)
 from submit_api.utils.token_info import TokenInfo
 from submit_api.services.management_plan_requirements import PlanKey, prepare_package
 from submit_api.services.package_version_service import PackageVersionService
@@ -789,9 +792,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         document_submissions = cls._get_document_submissions_from_package(package)
         if not document_submissions:
             current_app.logger.info(f"Package {package.id} has no documents")
-            raise BadRequestError(
-                "You must have at least one file uploaded to be able to submit your package."
-            )
+            raise BadRequestError(MISSING_PACKAGE_FILE_MESSAGE)
 
     @classmethod
     def _validate_required_main_documents(cls, package):
@@ -808,7 +809,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 for submission in item.submissions
             )
             if not has_main_document:
-                raise BadRequestError(missing_main_document_message(item.type.name))
+                raise BadRequestError(MISSING_SECTION_FILE_MESSAGE)
 
     @staticmethod
     def _validate_has_new_documents(package):

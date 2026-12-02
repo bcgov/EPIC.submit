@@ -13,6 +13,7 @@ from submit_api.models.submission import (
     SUPPORTING_DOCUMENT_SORT_ORDER,
 )
 from submit_api.models.submitted_form import SubmittedForm
+from submit_api.utils.submission_validation import MISSING_SECTION_FILE_MESSAGE
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import setup_authenticated_proponent
 
@@ -237,10 +238,7 @@ def test_submit_and_withdraw_package(client, rollback_safe_session, jwt):
     assert Submission.query.filter_by(
         item_id=consultation_item["id"], type=SubmissionType.FORM
     ).count() == 0
-    assert (
-        "section/document name:  Consultation Record(s)"
-        in supporting_only_response.json["message"]
-    )
+    assert supporting_only_response.json["message"] == MISSING_SECTION_FILE_MESSAGE
 
     consultation_main_doc_response = client.post(
         f"/api/submissions/items/{consultation_item['id']}",
@@ -284,10 +282,7 @@ def test_submit_and_withdraw_package(client, rollback_safe_session, jwt):
     assert Submission.query.filter_by(
         item_id=management_item["id"], type=SubmissionType.FORM
     ).count() == 0
-    assert (
-        "section/document name:  Management Plan"
-        in supporting_only_response.json["message"]
-    )
+    assert supporting_only_response.json["message"] == MISSING_SECTION_FILE_MESSAGE
 
     management_main_doc_response = client.post(
         f"/api/submissions/items/{management_item['id']}",

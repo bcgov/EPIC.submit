@@ -5,6 +5,10 @@ import {
   orderDocumentsBySortOrder,
 } from "./utils";
 import {
+  MISSING_PACKAGE_FILE_MESSAGE,
+  MISSING_SECTION_FILE_MESSAGE,
+} from "./messages";
+import {
   SUBMISSION_SORT_ORDER,
   SUBMISSION_TYPE,
   type Submission,
@@ -85,8 +89,8 @@ describe("isSubmissionItemReadyToSubmit", () => {
         submissionItem: item,
       }),
     ).toBe(false);
-    expect(getMissingMainDocumentMessage(item)).toContain(
-      "section/document name:  IPD",
+    expect(getMissingMainDocumentMessage(item)).toBe(
+      MISSING_SECTION_FILE_MESSAGE,
     );
   });
 
@@ -123,7 +127,16 @@ describe("isSubmissionItemReadyToSubmit", () => {
     expect(getMissingMainDocumentMessage(item)).toBeUndefined();
   });
 
-  it("uses the requested section label when the main file is missing", () => {
+  it("uses the standard missing-file wording", () => {
+    expect(MISSING_SECTION_FILE_MESSAGE).toBe(
+      "Upload at least one file to this section before you submit your package.",
+    );
+    expect(MISSING_PACKAGE_FILE_MESSAGE).toBe(
+      "Upload at least one file before you submit your package.",
+    );
+  });
+
+  it("names no section when the main file is missing", () => {
     const item = {
       ...makeItem(),
       type: {
@@ -134,10 +147,9 @@ describe("isSubmissionItemReadyToSubmit", () => {
       submissions: [],
     };
 
-    expect(getMissingMainDocumentMessage(item)).toBe(
-      "You must have at least one file uploaded in this section " +
-        "(section/document name:  GIS) to be able to submit your package",
-    );
+    const message = getMissingMainDocumentMessage(item);
+    expect(message).toBe(MISSING_SECTION_FILE_MESSAGE);
+    expect(message).not.toMatch(/GIS|Geospatial/);
   });
 
   it("does not require a main document for an optional document section", () => {

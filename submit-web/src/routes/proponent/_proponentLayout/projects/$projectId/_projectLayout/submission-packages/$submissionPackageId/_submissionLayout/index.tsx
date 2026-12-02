@@ -8,6 +8,7 @@ import { EnforceableBanner } from "@/components/App/Submission/EnforceableBanner
 import { useEnforceableBanner } from "@/components/App/Submission/EnforceableBanner/useEnforceableBanner";
 import { InfoBox } from "@/components/App/Submission/InfoBox";
 import ItemsTable from "@/components/App/Submission/ItemsTable";
+import { MISSING_PACKAGE_FILE_MESSAGE } from "@/components/App/Submission/messages";
 import { UnaddressedSectionsModal } from "@/components/App/Submission/Modals/UnaddressedSectionsModal";
 import WithdrawSubmissionModal from "@/components/App/Submission/Modals/WithdrawSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
@@ -223,9 +224,7 @@ export default function SubmissionPage() {
 
       if (totalDocuments === 0) {
         setIsValidating(true);
-        notify.error(
-          "You must have at least one file uploaded to be able to submit your package.",
-        );
+        notify.error(MISSING_PACKAGE_FILE_MESSAGE);
         return;
       }
     }
@@ -572,8 +571,7 @@ export default function SubmissionPage() {
                     variant="body2"
                     sx={{ color: BCDesignTokens.typographyColorDanger, mt: 1 }}
                   >
-                    You must have at least one file uploaded to be able to
-                    submit your package.
+                    {MISSING_PACKAGE_FILE_MESSAGE}
                   </Typography>
                 </When>
               </Box>

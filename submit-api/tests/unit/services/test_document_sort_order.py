@@ -8,7 +8,10 @@ import pytest
 from submit_api.exceptions import BadRequestError
 from submit_api.models.submission import SubmissionStatus
 from submit_api.services.submission import submission_creator_factory as factory
-from submit_api.utils.submission_validation import missing_main_document_message
+from submit_api.utils.submission_validation import (
+    MISSING_PACKAGE_FILE_MESSAGE,
+    MISSING_SECTION_FILE_MESSAGE,
+)
 
 
 @pytest.fixture
@@ -78,17 +81,13 @@ def test_move_onto_existing_document_keeps_target_priority(creator, monkeypatch,
     assert source.deleted
 
 
-@pytest.mark.parametrize('name,label', [
-    ('Initial Project Description', 'IPD'),
-    ('Geospatial Information', 'GIS'),
-    ('Engagement Plan', 'Engagement Plan'),
-    ('Management Plan', 'Management Plan'),
-])
-def test_shared_validation_message(name, label):
-    """Package and item validation retain the requested section wording."""
-    assert missing_main_document_message(name) == (
-        'You must have at least one file uploaded in this section '
-        f'(section/document name:  {label}) to be able to submit your package'
+def test_standard_missing_file_messages():
+    """Missing-file messages name no section and use no acronym."""
+    assert MISSING_SECTION_FILE_MESSAGE == (
+        'Upload at least one file to this section before you submit your package.'
+    )
+    assert MISSING_PACKAGE_FILE_MESSAGE == (
+        'Upload at least one file before you submit your package.'
     )
 
 

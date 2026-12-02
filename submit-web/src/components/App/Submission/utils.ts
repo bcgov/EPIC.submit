@@ -6,16 +6,9 @@ import {
   Submission,
   SubmissionItemStatus,
 } from "@/models/Submission";
+import { MISSING_SECTION_FILE_MESSAGE } from "./messages";
 
 export { orderDocumentsBySortOrder } from "@/utils/submissionDocuments";
-
-const sectionDocumentLabels: Record<string, string> = {
-  "Initial Project Description": "IPD",
-  "Geospatial Information": "GIS",
-};
-
-const getSectionDocumentLabel = (name: string) =>
-  sectionDocumentLabels[name] ?? name;
 
 export const getMissingMainDocumentMessage = (
   item: {
@@ -38,7 +31,7 @@ export const getMissingMainDocumentMessage = (
   );
   if (hasMainDocument) return undefined;
 
-  return `You must have at least one file uploaded in this section (section/document name:  ${getSectionDocumentLabel(item.type.name)}) to be able to submit your package`;
+  return MISSING_SECTION_FILE_MESSAGE;
 };
 
 export const isSubmissionItemReadyToSubmit = ({

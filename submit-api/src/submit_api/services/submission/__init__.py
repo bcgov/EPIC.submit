@@ -31,7 +31,7 @@ from submit_api.services.geo import GeoService
 from submit_api.services.item_service import ItemService
 from submit_api.services.submission.submission_creator_factory import (
     DocumentSubmissionCreator, FormSubmissionCreator, SubmissionCreatorFactory)
-from submit_api.utils.submission_validation import missing_main_document_message
+from submit_api.utils.submission_validation import MISSING_SECTION_FILE_MESSAGE
 from submit_api.utils.constants import BC_TIMEZONE
 from submit_api.utils.token_info import TokenInfo
 
@@ -394,7 +394,7 @@ class SubmissionService:
         ).first() is not None
 
         if not has_main_document_submission:
-            raise BadRequestError(missing_main_document_message(item.type.name))
+            raise BadRequestError(MISSING_SECTION_FILE_MESSAGE)
 
     @classmethod
     def delete_submission(cls, submission_id):

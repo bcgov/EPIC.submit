@@ -7,6 +7,7 @@ Tests cover:
 - Failed consultation check (existing update request satisfies rule)
 - Terminal state blocking (approved, rejected, not approved)
 """
+import re
 from unittest.mock import Mock, patch, MagicMock
 
 import pytest
@@ -19,6 +20,10 @@ from submit_api.models.package import PackageStatus
 from submit_api.models.submission import MAIN_DOCUMENT_SORT_ORDER, SubmissionStatus, SubmissionType
 from submit_api.models.update_request import UpdateRequestStatus, UpdateRequestType
 from submit_api.services.package_service import PackageService
+from submit_api.utils.submission_validation import (
+    MISSING_PACKAGE_FILE_MESSAGE,
+    MISSING_SECTION_FILE_MESSAGE,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -399,7 +404,7 @@ class TestValidateCompleteness:
         """Package without any documents blocks submission."""
         mock_get_docs.return_value = []
         package = _make_package()
-        with pytest.raises(BadRequestError, match="at least one file"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_PACKAGE_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
@@ -412,7 +417,7 @@ class TestValidateCompleteness:
         item = _make_item(submissions=[])  # No submissions
         mock_get_required.return_value = [item]
         package = _make_package()
-        with pytest.raises(BadRequestError, match="at least one file uploaded in this section"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_SECTION_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
@@ -427,7 +432,7 @@ class TestValidateCompleteness:
         )
         mock_get_required.return_value = [item]
         package = _make_package()
-        with pytest.raises(BadRequestError, match="at least one file uploaded in this section"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_SECTION_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
@@ -444,7 +449,7 @@ class TestValidateCompleteness:
         mock_get_required.return_value = [item]
         mock_get_docs.return_value = [supporting_submission]
 
-        with pytest.raises(BadRequestError, match="section/document name:  IPD"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_SECTION_FILE_MESSAGE)):
             PackageService._validate_completeness(_make_package())
 
     @patch.object(PackageService, "_get_required_items")
@@ -458,7 +463,7 @@ class TestValidateCompleteness:
         item = _make_item(submissions=[form_sub])
         mock_get_required.return_value = [item]
         package = _make_package()
-        with pytest.raises(BadRequestError, match="at least one file uploaded in this section"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_SECTION_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
@@ -491,7 +496,7 @@ class TestNewVersionAfterFailedReview:
         """Fresh package version with no documents blocks."""
         mock_get_docs.return_value = []
         package = _make_package(submitted_on=None)
-        with pytest.raises(BadRequestError, match="at least one file"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_PACKAGE_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
@@ -504,7 +509,7 @@ class TestNewVersionAfterFailedReview:
         item = _make_item(submissions=[])  # Required item with no docs
         mock_get_required.return_value = [item]
         package = _make_package(submitted_on=None)
-        with pytest.raises(BadRequestError, match="at least one file uploaded in this section"):
+        with pytest.raises(BadRequestError, match=re.escape(MISSING_SECTION_FILE_MESSAGE)):
             PackageService._validate_completeness(package)
 
     @patch.object(PackageService, "_get_required_items")
