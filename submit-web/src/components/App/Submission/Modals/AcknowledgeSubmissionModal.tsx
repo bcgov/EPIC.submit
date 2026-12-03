@@ -4,12 +4,14 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
 import { BCDesignTokens } from "epic.theme";
 import ConfirmationModal from "@/components/Shared/Modals/ConfirmationModal";
 import { getSubmissionItemLabel } from "@/utils";
+import { SubmissionPackageApprovalType } from "@/models/Package";
 
 type AcknowledgeSubmissionModalProps = {
   onConfirm: () => void;
   onCancel: () => void;
   hasOpenUpdateRequests: boolean;
   openRequestSectionNames: string[];
+  approvalType?: SubmissionPackageApprovalType;
 };
 
 const AcknowledgeSubmissionModal = ({
@@ -17,7 +19,10 @@ const AcknowledgeSubmissionModal = ({
   onCancel,
   hasOpenUpdateRequests,
   openRequestSectionNames,
+  approvalType,
 }: AcknowledgeSubmissionModalProps) => {
+  const isTypeA = approvalType === SubmissionPackageApprovalType.A;
+
   return (
     <ConfirmationModal
       title="Acknowledge Submission"
@@ -73,13 +78,15 @@ const AcknowledgeSubmissionModal = ({
                 the proponent will no longer be able to submit additional
                 documents.
               </Typography>
-              <Typography variant="body1">
-                If you need to allow the proponent to resubmit some documents,
-                you can send an Update Request before or after acknowledging the
-                submission. When an Update Request is open, the submission
-                package will remain open for the proponent to resubmit
-                documents.
-              </Typography>
+              {!isTypeA && (
+                <Typography variant="body1">
+                  If you need to allow the proponent to resubmit some documents,
+                  you can send an Update Request before or after acknowledging
+                  the submission. When an Update Request is open, the submission
+                  package will remain open for the proponent to resubmit
+                  documents.
+                </Typography>
+              )}
             </>
           )}
         </Box>

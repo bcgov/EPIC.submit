@@ -139,6 +139,7 @@ export default function SubmissionPage() {
         onCancel={() => setCloseModal()}
         hasOpenUpdateRequests={sentUpdateRequests.length > 0}
         openRequestSectionNames={openRequestSectionNames}
+        approvalType={submissionPackage?.type.approval_type}
       />,
     );
   };
