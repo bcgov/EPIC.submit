@@ -31,7 +31,7 @@ const statusStyles: Record<UserPackageStatus, StyleProps> = {
   },
   INACTIVE: {
     theme: "warning",
-    label: "Inactive User",
+    label: "Deactivated",
   },
 };
 

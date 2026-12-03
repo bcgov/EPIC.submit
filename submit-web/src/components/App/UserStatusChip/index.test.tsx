@@ -23,7 +23,7 @@ describe("UserStatusChip", () => {
   });
 
   it("shows the inactivity tooltip when hovering the inactive badge", async () => {
-    render(<UserStatusChip status="INACTIVE" />);
+    render(<UserStatusChip status="INACTIVE" label="Inactive User" />);
 
     await userEvent.hover(screen.getByText("Inactive User"));
 

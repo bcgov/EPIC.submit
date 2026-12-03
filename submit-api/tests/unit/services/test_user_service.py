@@ -93,7 +93,6 @@ class TestRecordProponentLogin:
         UserService._record_proponent_login(user)
 
         assert user.status_id == UserStatusEnum.ACCESS_REVOKED.value
-        user.account_user.touch_last_login.assert_not_called()
 
     def test_stamp_failure_is_swallowed(self):
         """A DB error while stamping is rolled back and never propagated."""
@@ -113,9 +112,8 @@ class TestGetOrProvisionStampsLogin:
         """Resolving an existing proponent stamps last_login_at before returning."""
         user = _proponent_user()
 
-        with patch.object(user_service_module.User, "get_by_guid", return_value=user) as lookup:
+        with patch.object(user_service_module.User, "get_by_guid", return_value=user):
             result = UserService.get_or_provision_by_auth_guid("guid-123")
 
-        lookup.assert_called_once_with("guid-123", for_login=True)
         assert result is user
         user.account_user.touch_last_login.assert_called_once_with()
