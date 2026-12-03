@@ -12,6 +12,7 @@ import {
   getAccount,
   getAccountQueryOptions,
 } from "./useAccounts";
+import { useAccount } from "@/store/accountStore";
 import { QUERY_KEY } from "./constants";
 
 vi.mock("@/utils/axiosUtils", () => ({
@@ -231,6 +232,27 @@ describe("getAccount", () => {
   it("returns an empty object without a guid", async () => {
     await expect(getAccount()).resolves.toEqual({});
     expect(mockSubmitRequest).not.toHaveBeenCalled();
+  });
+
+  it("clears a previous 403 when the Entity account lookup succeeds", async () => {
+    mockSubmitRequest
+      .mockRejectedValueOnce({ status: 403 })
+      .mockResolvedValueOnce({ id: 10, account_user: { account: { id: 20, proponent_id: 30 } } });
+
+    const { setAccount } = useAccount.getState();
+    try {
+      setAccount(await getAccount("guid"));
+      expect(useAccount.getState().error?.status).toBe(403);
+
+      setAccount(await getAccount("guid"));
+      expect(useAccount.getState()).toMatchObject({
+        error: undefined,
+        userType: "PROPONENT",
+        accountId: 20,
+      });
+    } finally {
+      useAccount.setState(useAccount.getInitialState(), true);
+    }
   });
 
   it("maps a proponent account user with de-duplicated permissions", async () => {
