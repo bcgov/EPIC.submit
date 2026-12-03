@@ -50,6 +50,8 @@ class AccountUser(BaseModel):
     terms_of_service_version_id = Column(db.Integer, db.ForeignKey('account_terms_of_service.version'), nullable=True)
     terms_of_service_accepted_date = db.Column(db.DateTime, default=datetime.now(UTC), nullable=True)
     company_name = Column(db.String(255), nullable=True)
+    inactivity_tracking_started_at = Column(db.DateTime, nullable=False,
+                                            server_default=db.text("timezone('UTC', CURRENT_TIMESTAMP)"))
     last_login_at = Column(db.DateTime, nullable=True)
 
     terms_of_service = db.relationship(

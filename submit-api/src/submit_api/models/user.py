@@ -48,9 +48,13 @@ class User(BaseModel):
         return account_user.persist(session)
 
     @classmethod
-    def get_by_guid(cls, _guid):
+    def get_by_guid(cls, _guid, *, for_login=False):
         """Get user by guid."""
-        return cls.query.filter(cls.auth_guid == _guid).first()
+        query = cls.query.filter(cls.auth_guid == _guid)
+        if for_login:
+            # Serialize login with the inactivity job and manual access changes.
+            query = query.populate_existing().with_for_update(of=cls)
+        return query.first()
 
     @classmethod
     def get_status_name_by_id(cls, user_id: int) -> str | None:

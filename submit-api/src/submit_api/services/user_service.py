@@ -24,7 +24,7 @@ class UserService:
     @classmethod
     def get_or_provision_by_auth_guid(cls, _guid, token_info=None):
         """Get user by auth guid, or auto-provision staff user if they have valid roles."""
-        user = User.get_by_guid(_guid)
+        user = User.get_by_guid(_guid, for_login=True)
 
         if not user and token_info:
             # Check if user has staff roles in their token
@@ -70,6 +70,8 @@ class UserService:
         rolled back and logged rather than propagated.
         """
         if not (user and user.type == UserType.PROPONENT and user.account_user):
+            return
+        if user.status_id == UserStatusEnum.ACCESS_REVOKED.value:
             return
         try:
             if user.status_id == UserStatusEnum.INACTIVE.value:
