@@ -51,9 +51,12 @@ export function NotStartedTable({
                     sx={{
                       fontSize: "1rem",
                       fontWeight: "bold",
-                      color: BCDesignTokens.themeBlue90,
+                      color: canStart
+                        ? BCDesignTokens.themeBlue90
+                        : BCDesignTokens.typographyColorPrimary,
                       "& a": {
                         color: "inherit",
+                        fontWeight: "inherit",
                         textDecoration: "none",
                       },
                     }}

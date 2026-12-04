@@ -2,7 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Collapse,
   Typography,
@@ -18,6 +17,7 @@ import { ManagementPlanGroup, managementPlansTitle } from "@/models/ManagementPl
 import { canCreateProjectPackage } from "@/components/Shared/PermissionGate/utils";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
+import { CountBadge } from "../CountBadge";
 import { GroupHeader } from "../GroupHeader";
 import ProjectTable from "../ProjectTable";
 import { NotStartedTable } from "./NotStartedTable";
@@ -186,7 +186,7 @@ export function ManagementPlansCard({
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     Active Submissions
                   </Typography>
-                  <Chip size="small" label={packages.length} />
+                  <CountBadge count={packages.length} />
                 </Box>
                 <ProjectTable isManagementPlan submissionPackages={packages} />
               </Box>

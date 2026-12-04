@@ -1,4 +1,4 @@
-import { Box, Chip, Collapse, Typography } from "@mui/material";
+import { Box, Collapse, Typography } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { useState } from "react";
 import { SubmissionPackage } from "@/models/Package";
@@ -8,6 +8,7 @@ import { ALL_PHASES, REPORTS_EMPTY_STATE_MESSAGE } from "./constants";
 import { groupReportsByPhase, buildGroupCountAriaLabel } from "./reportsGrouping";
 import { ReportsTable } from "./ReportsTable";
 import { ReportsAudience } from "./reportStatus";
+import { CountBadge } from "../CountBadge";
 import { GroupHeader } from "../GroupHeader";
 import { ResponsibilityStatement } from "../ResponsibilityStatement";
 import { SortToggle } from "../SortToggle";
@@ -38,17 +39,7 @@ const AllPhasesHeader = ({ count }: { count: number }) => (
     <Typography variant="body2" sx={{ fontWeight: 600 }}>
       {ALL_PHASES}
     </Typography>
-    <Chip
-      label={count}
-      size="small"
-      sx={{
-        backgroundColor: BCDesignTokens.themeBlue20,
-        border: `1px solid ${BCDesignTokens.themePrimaryBlue}`,
-        borderRadius: "10px",
-        fontWeight: 600,
-        height: "22px",
-      }}
-    />
+    <CountBadge count={count} />
   </Box>
 );
 
