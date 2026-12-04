@@ -1,22 +1,15 @@
 import { PageGrid } from "@/components/Shared/PageGrid";
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
 import { BannerConfigurationForm } from "@/components/App/Configurations/BannerConfigurationForm";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 import { Grid, Typography } from "@mui/material";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
+// Access is enforced by the configurations layout route (full_access only).
 export const Route = createFileRoute("/staff/_staffLayout/configurations/")({
   component: Configurations,
   head: () => ({
     meta: [{ title: "Configurations", path: "/staff/configurations" }],
   }),
-  beforeLoad: ({ context: { account } }) => {
-    if (!account.isLoading) {
-      if (!account?.roles?.includes(EPIC_SUBMIT_ROLE.full_access)) {
-        return redirect({ to: "/unauthorized" });
-      }
-    }
-  },
 });
 
 function Configurations() {
