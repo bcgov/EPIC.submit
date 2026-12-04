@@ -33,6 +33,7 @@ from .geo import API as GEO_UPLOAD_API
 from .internal_document import API as INTERNAL_DOCUMENT_API
 from .invitation import API as INVITATION_API
 from .item import API as ITEM_API
+from .item_type import API as ITEM_TYPE_API
 from .ops import API as OPS_API
 from .package import API as PACKAGE_API
 from .package_type import API as PACKAGE_TYPE_API
@@ -43,6 +44,7 @@ from .staff_user_work import API as STAFF_USER_WORK_API
 from .submission import API as SUBMISSION_API
 from .submission_item_note import API as SUBMISSION_ITEM_NOTE_API
 from .submitted_document import API as SUBMITTED_DOCUMENT_API
+from .track_phase import API as TRACK_PHASE_API
 from .user import API as USER_API
 from .work import API as WORK_API
 
@@ -100,6 +102,8 @@ STAFF_API = Api(
 )
 
 STAFF_API.add_namespace(PACKAGE_TYPE_API)
+STAFF_API.add_namespace(ITEM_TYPE_API)
+STAFF_API.add_namespace(TRACK_PHASE_API)
 
 GEO_API = Api(
     GEO_API_BLUEPRINT,

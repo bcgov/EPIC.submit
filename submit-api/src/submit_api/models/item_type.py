@@ -8,6 +8,7 @@ from __future__ import annotations
 import enum
 
 from sqlalchemy import Column, Enum
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from .base_model import BaseModel
@@ -47,6 +48,10 @@ class ItemType(BaseModel):
     id = Column(db.Integer, primary_key=True, autoincrement=True)
     name = Column(db.String(255), nullable=False, unique=True)
     submission_method = Column(Enum(SubmissionMethod), nullable=False)
+    upload_config = Column(
+        JSONB, nullable=True,
+        comment="Upload layout for DOCUMENT_UPLOAD item types; null keeps the built-in layout"
+    )
     package_types = relationship('PackageType', secondary='package_item_types', back_populates='item_types')
 
     @classmethod

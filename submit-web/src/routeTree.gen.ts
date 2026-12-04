@@ -31,6 +31,7 @@ import { Route as ProponentAccountRegistrationCreateAccountRouteImport } from '.
 import { Route as ProponentAccountRegistrationConfirmProjectsRouteImport } from './routes/proponent/account-registration/confirm-projects'
 import { Route as ProponentAccountRegistrationCompletedRouteImport } from './routes/proponent/account-registration/completed'
 import { Route as ProponentProponentLayoutProfileRouteImport } from './routes/proponent/_proponentLayout/profile'
+import { Route as StaffStaffLayoutConfigurationsRouteRouteImport } from './routes/staff/_staffLayout/configurations/route'
 import { Route as StaffStaffLayoutProponentsIndexRouteImport } from './routes/staff/_staffLayout/proponents/index'
 import { Route as StaffStaffLayoutProjectsIndexRouteImport } from './routes/staff/_staffLayout/projects/index'
 import { Route as StaffStaffLayoutDocumentsIndexRouteImport } from './routes/staff/_staffLayout/documents/index'
@@ -39,11 +40,15 @@ import { Route as ProponentProponentLayoutUserManagementIndexRouteImport } from 
 import { Route as ProponentProponentLayoutProjectsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/index'
 import { Route as ProponentProponentLayoutDocumentsIndexRouteImport } from './routes/proponent/_proponentLayout/documents/index'
 import { Route as StaffStaffLayoutProponentsProponentIdRouteImport } from './routes/staff/_staffLayout/proponents/$proponentId'
+import { Route as StaffStaffLayoutConfigurationsPhasesRouteImport } from './routes/staff/_staffLayout/configurations/phases'
 import { Route as ProponentProponentLayoutUserManagementUserDetailsRouteImport } from './routes/proponent/_proponentLayout/user-management/user-details'
 import { Route as ProponentProponentLayoutUserManagementProfileRouteImport } from './routes/proponent/_proponentLayout/user-management/profile'
 import { Route as ProponentProponentLayoutUserManagementNewUserRouteImport } from './routes/proponent/_proponentLayout/user-management/new-user'
 import { Route as ProponentProponentLayoutUserManagementEditProfileRouteImport } from './routes/proponent/_proponentLayout/user-management/edit-profile'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport } from './routes/staff/_staffLayout/configurations/package-types/index'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesNewRouteImport } from './routes/staff/_staffLayout/configurations/package-types/new'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport } from './routes/staff/_staffLayout/configurations/package-types/$packageTypeId'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/index'
@@ -185,6 +190,12 @@ const ProponentProponentLayoutProfileRoute =
     path: '/profile',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
+const StaffStaffLayoutConfigurationsRouteRoute =
+  StaffStaffLayoutConfigurationsRouteRouteImport.update({
+    id: '/configurations',
+    path: '/configurations',
+    getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
 const StaffStaffLayoutProponentsIndexRoute =
   StaffStaffLayoutProponentsIndexRouteImport.update({
     id: '/proponents/',
@@ -205,9 +216,9 @@ const StaffStaffLayoutDocumentsIndexRoute =
   } as any)
 const StaffStaffLayoutConfigurationsIndexRoute =
   StaffStaffLayoutConfigurationsIndexRouteImport.update({
-    id: '/configurations/',
-    path: '/configurations/',
-    getParentRoute: () => StaffStaffLayoutRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
   } as any)
 const ProponentProponentLayoutUserManagementIndexRoute =
   ProponentProponentLayoutUserManagementIndexRouteImport.update({
@@ -233,6 +244,12 @@ const StaffStaffLayoutProponentsProponentIdRoute =
     path: '/proponents/$proponentId',
     getParentRoute: () => StaffStaffLayoutRoute,
   } as any)
+const StaffStaffLayoutConfigurationsPhasesRoute =
+  StaffStaffLayoutConfigurationsPhasesRouteImport.update({
+    id: '/phases',
+    path: '/phases',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
 const ProponentProponentLayoutUserManagementUserDetailsRoute =
   ProponentProponentLayoutUserManagementUserDetailsRouteImport.update({
     id: '/user-management/user-details',
@@ -257,11 +274,29 @@ const ProponentProponentLayoutUserManagementEditProfileRoute =
     path: '/user-management/edit-profile',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
+const StaffStaffLayoutConfigurationsPackageTypesIndexRoute =
+  StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport.update({
+    id: '/package-types/',
+    path: '/package-types/',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
 const StaffStaffLayoutProjectsProjectIdProjectLayoutRoute =
   StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport.update({
     id: '/projects/$projectId/_projectLayout',
     path: '/projects/$projectId',
     getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
+const StaffStaffLayoutConfigurationsPackageTypesNewRoute =
+  StaffStaffLayoutConfigurationsPackageTypesNewRouteImport.update({
+    id: '/package-types/new',
+    path: '/package-types/new',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
+const StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute =
+  StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport.update({
+    id: '/package-types/$packageTypeId',
+    path: '/package-types/$packageTypeId',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
   } as any)
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport.update({
@@ -423,6 +458,7 @@ export interface FileRoutesByFullPath {
   '/oidc-callback/': typeof OidcCallbackIndexRoute
   '/proponent/': typeof ProponentIndexRoute
   '/staff/': typeof StaffIndexRoute
+  '/staff/configurations': typeof StaffStaffLayoutConfigurationsRouteRouteWithChildren
   '/proponent/profile': typeof ProponentProponentLayoutProfileRoute
   '/proponent/account-registration/completed': typeof ProponentAccountRegistrationCompletedRoute
   '/proponent/account-registration/confirm-projects': typeof ProponentAccountRegistrationConfirmProjectsRoute
@@ -435,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/proponent/user-management/new-user': typeof ProponentProponentLayoutUserManagementNewUserRoute
   '/proponent/user-management/profile': typeof ProponentProponentLayoutUserManagementProfileRoute
   '/proponent/user-management/user-details': typeof ProponentProponentLayoutUserManagementUserDetailsRoute
+  '/staff/configurations/phases': typeof StaffStaffLayoutConfigurationsPhasesRoute
   '/staff/proponents/$proponentId': typeof StaffStaffLayoutProponentsProponentIdRoute
   '/proponent/documents/': typeof ProponentProponentLayoutDocumentsIndexRoute
   '/proponent/projects/': typeof ProponentProponentLayoutProjectsIndexRoute
@@ -444,7 +481,10 @@ export interface FileRoutesByFullPath {
   '/staff/projects/': typeof StaffStaffLayoutProjectsIndexRoute
   '/staff/proponents/': typeof StaffStaffLayoutProponentsIndexRoute
   '/proponent/projects/$projectId': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteWithChildren
+  '/staff/configurations/package-types/$packageTypeId': typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute
+  '/staff/configurations/package-types/new': typeof StaffStaffLayoutConfigurationsPackageTypesNewRoute
   '/staff/projects/$projectId': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRouteWithChildren
+  '/staff/configurations/package-types/': typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
   '/proponent/projects/$projectId/new-submission': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
   '/proponent/projects/$projectId/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/projects/$projectId/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
@@ -485,6 +525,7 @@ export interface FileRoutesByTo {
   '/proponent/user-management/new-user': typeof ProponentProponentLayoutUserManagementNewUserRoute
   '/proponent/user-management/profile': typeof ProponentProponentLayoutUserManagementProfileRoute
   '/proponent/user-management/user-details': typeof ProponentProponentLayoutUserManagementUserDetailsRoute
+  '/staff/configurations/phases': typeof StaffStaffLayoutConfigurationsPhasesRoute
   '/staff/proponents/$proponentId': typeof StaffStaffLayoutProponentsProponentIdRoute
   '/proponent/documents': typeof ProponentProponentLayoutDocumentsIndexRoute
   '/proponent/projects': typeof ProponentProponentLayoutProjectsIndexRoute
@@ -493,6 +534,9 @@ export interface FileRoutesByTo {
   '/staff/documents': typeof StaffStaffLayoutDocumentsIndexRoute
   '/staff/projects': typeof StaffStaffLayoutProjectsIndexRoute
   '/staff/proponents': typeof StaffStaffLayoutProponentsIndexRoute
+  '/staff/configurations/package-types/$packageTypeId': typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute
+  '/staff/configurations/package-types/new': typeof StaffStaffLayoutConfigurationsPackageTypesNewRoute
+  '/staff/configurations/package-types': typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
   '/proponent/projects/$projectId/new-submission': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
   '/proponent/projects/$projectId': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/projects/$projectId': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
@@ -521,6 +565,7 @@ export interface FileRoutesById {
   '/oidc-callback/': typeof OidcCallbackIndexRoute
   '/proponent/': typeof ProponentIndexRoute
   '/staff/': typeof StaffIndexRoute
+  '/staff/_staffLayout/configurations': typeof StaffStaffLayoutConfigurationsRouteRouteWithChildren
   '/proponent/_proponentLayout/profile': typeof ProponentProponentLayoutProfileRoute
   '/proponent/account-registration/completed': typeof ProponentAccountRegistrationCompletedRoute
   '/proponent/account-registration/confirm-projects': typeof ProponentAccountRegistrationConfirmProjectsRoute
@@ -533,6 +578,7 @@ export interface FileRoutesById {
   '/proponent/_proponentLayout/user-management/new-user': typeof ProponentProponentLayoutUserManagementNewUserRoute
   '/proponent/_proponentLayout/user-management/profile': typeof ProponentProponentLayoutUserManagementProfileRoute
   '/proponent/_proponentLayout/user-management/user-details': typeof ProponentProponentLayoutUserManagementUserDetailsRoute
+  '/staff/_staffLayout/configurations/phases': typeof StaffStaffLayoutConfigurationsPhasesRoute
   '/staff/_staffLayout/proponents/$proponentId': typeof StaffStaffLayoutProponentsProponentIdRoute
   '/proponent/_proponentLayout/documents/': typeof ProponentProponentLayoutDocumentsIndexRoute
   '/proponent/_proponentLayout/projects/': typeof ProponentProponentLayoutProjectsIndexRoute
@@ -542,7 +588,10 @@ export interface FileRoutesById {
   '/staff/_staffLayout/projects/': typeof StaffStaffLayoutProjectsIndexRoute
   '/staff/_staffLayout/proponents/': typeof StaffStaffLayoutProponentsIndexRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteWithChildren
+  '/staff/_staffLayout/configurations/package-types/$packageTypeId': typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute
+  '/staff/_staffLayout/configurations/package-types/new': typeof StaffStaffLayoutConfigurationsPackageTypesNewRoute
   '/staff/_staffLayout/projects/$projectId/_projectLayout': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRouteWithChildren
+  '/staff/_staffLayout/configurations/package-types/': typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/_staffLayout/projects/$projectId/_projectLayout/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
@@ -576,6 +625,7 @@ export interface FileRouteTypes {
     | '/oidc-callback/'
     | '/proponent/'
     | '/staff/'
+    | '/staff/configurations'
     | '/proponent/profile'
     | '/proponent/account-registration/completed'
     | '/proponent/account-registration/confirm-projects'
@@ -588,6 +638,7 @@ export interface FileRouteTypes {
     | '/proponent/user-management/new-user'
     | '/proponent/user-management/profile'
     | '/proponent/user-management/user-details'
+    | '/staff/configurations/phases'
     | '/staff/proponents/$proponentId'
     | '/proponent/documents/'
     | '/proponent/projects/'
@@ -597,7 +648,10 @@ export interface FileRouteTypes {
     | '/staff/projects/'
     | '/staff/proponents/'
     | '/proponent/projects/$projectId'
+    | '/staff/configurations/package-types/$packageTypeId'
+    | '/staff/configurations/package-types/new'
     | '/staff/projects/$projectId'
+    | '/staff/configurations/package-types/'
     | '/proponent/projects/$projectId/new-submission'
     | '/proponent/projects/$projectId/'
     | '/staff/projects/$projectId/'
@@ -638,6 +692,7 @@ export interface FileRouteTypes {
     | '/proponent/user-management/new-user'
     | '/proponent/user-management/profile'
     | '/proponent/user-management/user-details'
+    | '/staff/configurations/phases'
     | '/staff/proponents/$proponentId'
     | '/proponent/documents'
     | '/proponent/projects'
@@ -646,6 +701,9 @@ export interface FileRouteTypes {
     | '/staff/documents'
     | '/staff/projects'
     | '/staff/proponents'
+    | '/staff/configurations/package-types/$packageTypeId'
+    | '/staff/configurations/package-types/new'
+    | '/staff/configurations/package-types'
     | '/proponent/projects/$projectId/new-submission'
     | '/proponent/projects/$projectId'
     | '/staff/projects/$projectId'
@@ -673,6 +731,7 @@ export interface FileRouteTypes {
     | '/oidc-callback/'
     | '/proponent/'
     | '/staff/'
+    | '/staff/_staffLayout/configurations'
     | '/proponent/_proponentLayout/profile'
     | '/proponent/account-registration/completed'
     | '/proponent/account-registration/confirm-projects'
@@ -685,6 +744,7 @@ export interface FileRouteTypes {
     | '/proponent/_proponentLayout/user-management/new-user'
     | '/proponent/_proponentLayout/user-management/profile'
     | '/proponent/_proponentLayout/user-management/user-details'
+    | '/staff/_staffLayout/configurations/phases'
     | '/staff/_staffLayout/proponents/$proponentId'
     | '/proponent/_proponentLayout/documents/'
     | '/proponent/_proponentLayout/projects/'
@@ -694,7 +754,10 @@ export interface FileRouteTypes {
     | '/staff/_staffLayout/projects/'
     | '/staff/_staffLayout/proponents/'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout'
+    | '/staff/_staffLayout/configurations/package-types/$packageTypeId'
+    | '/staff/_staffLayout/configurations/package-types/new'
     | '/staff/_staffLayout/projects/$projectId/_projectLayout'
+    | '/staff/_staffLayout/configurations/package-types/'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/'
     | '/staff/_staffLayout/projects/$projectId/_projectLayout/'
@@ -878,6 +941,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutProfileRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
+    '/staff/_staffLayout/configurations': {
+      id: '/staff/_staffLayout/configurations'
+      path: '/configurations'
+      fullPath: '/staff/configurations'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsRouteRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
+    }
     '/staff/_staffLayout/proponents/': {
       id: '/staff/_staffLayout/proponents/'
       path: '/proponents'
@@ -901,10 +971,10 @@ declare module '@tanstack/react-router' {
     }
     '/staff/_staffLayout/configurations/': {
       id: '/staff/_staffLayout/configurations/'
-      path: '/configurations'
+      path: '/'
       fullPath: '/staff/configurations/'
       preLoaderRoute: typeof StaffStaffLayoutConfigurationsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
     }
     '/proponent/_proponentLayout/user-management/': {
       id: '/proponent/_proponentLayout/user-management/'
@@ -934,6 +1004,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProponentsProponentIdRouteImport
       parentRoute: typeof StaffStaffLayoutRoute
     }
+    '/staff/_staffLayout/configurations/phases': {
+      id: '/staff/_staffLayout/configurations/phases'
+      path: '/phases'
+      fullPath: '/staff/configurations/phases'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPhasesRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
+    }
     '/proponent/_proponentLayout/user-management/user-details': {
       id: '/proponent/_proponentLayout/user-management/user-details'
       path: '/user-management/user-details'
@@ -962,12 +1039,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutUserManagementEditProfileRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
+    '/staff/_staffLayout/configurations/package-types/': {
+      id: '/staff/_staffLayout/configurations/package-types/'
+      path: '/package-types'
+      fullPath: '/staff/configurations/package-types/'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
+    }
     '/staff/_staffLayout/projects/$projectId/_projectLayout': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout'
       path: '/projects/$projectId'
       fullPath: '/staff/projects/$projectId'
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport
       parentRoute: typeof StaffStaffLayoutRoute
+    }
+    '/staff/_staffLayout/configurations/package-types/new': {
+      id: '/staff/_staffLayout/configurations/package-types/new'
+      path: '/package-types/new'
+      fullPath: '/staff/configurations/package-types/new'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesNewRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
+    }
+    '/staff/_staffLayout/configurations/package-types/$packageTypeId': {
+      id: '/staff/_staffLayout/configurations/package-types/$packageTypeId'
+      path: '/package-types/$packageTypeId'
+      fullPath: '/staff/configurations/package-types/$packageTypeId'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
     }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout'
@@ -1222,6 +1320,33 @@ const ProponentProponentLayoutRouteWithChildren =
     ProponentProponentLayoutRouteChildren,
   )
 
+interface StaffStaffLayoutConfigurationsRouteRouteChildren {
+  StaffStaffLayoutConfigurationsPhasesRoute: typeof StaffStaffLayoutConfigurationsPhasesRoute
+  StaffStaffLayoutConfigurationsIndexRoute: typeof StaffStaffLayoutConfigurationsIndexRoute
+  StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute: typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute
+  StaffStaffLayoutConfigurationsPackageTypesNewRoute: typeof StaffStaffLayoutConfigurationsPackageTypesNewRoute
+  StaffStaffLayoutConfigurationsPackageTypesIndexRoute: typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
+}
+
+const StaffStaffLayoutConfigurationsRouteRouteChildren: StaffStaffLayoutConfigurationsRouteRouteChildren =
+  {
+    StaffStaffLayoutConfigurationsPhasesRoute:
+      StaffStaffLayoutConfigurationsPhasesRoute,
+    StaffStaffLayoutConfigurationsIndexRoute:
+      StaffStaffLayoutConfigurationsIndexRoute,
+    StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute:
+      StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute,
+    StaffStaffLayoutConfigurationsPackageTypesNewRoute:
+      StaffStaffLayoutConfigurationsPackageTypesNewRoute,
+    StaffStaffLayoutConfigurationsPackageTypesIndexRoute:
+      StaffStaffLayoutConfigurationsPackageTypesIndexRoute,
+  }
+
+const StaffStaffLayoutConfigurationsRouteRouteWithChildren =
+  StaffStaffLayoutConfigurationsRouteRoute._addFileChildren(
+    StaffStaffLayoutConfigurationsRouteRouteChildren,
+  )
+
 interface StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteChildren {
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute
@@ -1283,8 +1408,8 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutRouteWithChildren =
   )
 
 interface StaffStaffLayoutRouteChildren {
+  StaffStaffLayoutConfigurationsRouteRoute: typeof StaffStaffLayoutConfigurationsRouteRouteWithChildren
   StaffStaffLayoutProponentsProponentIdRoute: typeof StaffStaffLayoutProponentsProponentIdRoute
-  StaffStaffLayoutConfigurationsIndexRoute: typeof StaffStaffLayoutConfigurationsIndexRoute
   StaffStaffLayoutDocumentsIndexRoute: typeof StaffStaffLayoutDocumentsIndexRoute
   StaffStaffLayoutProjectsIndexRoute: typeof StaffStaffLayoutProjectsIndexRoute
   StaffStaffLayoutProponentsIndexRoute: typeof StaffStaffLayoutProponentsIndexRoute
@@ -1292,10 +1417,10 @@ interface StaffStaffLayoutRouteChildren {
 }
 
 const StaffStaffLayoutRouteChildren: StaffStaffLayoutRouteChildren = {
+  StaffStaffLayoutConfigurationsRouteRoute:
+    StaffStaffLayoutConfigurationsRouteRouteWithChildren,
   StaffStaffLayoutProponentsProponentIdRoute:
     StaffStaffLayoutProponentsProponentIdRoute,
-  StaffStaffLayoutConfigurationsIndexRoute:
-    StaffStaffLayoutConfigurationsIndexRoute,
   StaffStaffLayoutDocumentsIndexRoute: StaffStaffLayoutDocumentsIndexRoute,
   StaffStaffLayoutProjectsIndexRoute: StaffStaffLayoutProjectsIndexRoute,
   StaffStaffLayoutProponentsIndexRoute: StaffStaffLayoutProponentsIndexRoute,

@@ -33,4 +33,8 @@ export const QUERY_KEY = Object.freeze({
   BANNER_CONFIGURATIONS: "banner-configurations",
   ACTIVE_BANNER_CONFIGURATION: "banner-configurations/active",
   NON_WORK_PACKAGE_MAPS: "non-work-package-maps",
+  ADMIN_PACKAGE_TYPES: "admin-package-types",
+  ADMIN_ITEM_TYPES: "admin-item-types",
+  PACKAGE_TYPE_LOOKUPS: "package-type-lookups",
+  ADMIN_PHASES: "admin-phases",
 });
