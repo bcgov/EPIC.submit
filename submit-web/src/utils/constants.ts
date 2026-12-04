@@ -18,13 +18,20 @@ export const ACCESS_REVOKED_ERROR_CODE = "ACCESS_REVOKED";
 // Route a revoked user is redirected to.
 export const NEED_ACCESS_PATH = "/need-access";
 
-export const DEFAULT_ACCEPTED_FILE_TYPES = [
+export const DEFAULT_ACCEPTED_FILE_TYPES: readonly string[] = [
   "pdf",
   "doc",
   "docx",
   "xls",
   "xlsx",
 ];
+
+export const PDF_ONLY_FILE_TYPES: readonly string[] = ["pdf"];
+
+export const PDF_ONLY_UPLOAD_HELPER_TEXT =
+  "Must be unlocked PDF document (i.e., not password protected).";
+export const NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT =
+  "Must not be password protected.";
 
 // Default maximum upload size for documents (in MB).
 export const DEFAULT_MAX_FILE_SIZE_MB = 500;

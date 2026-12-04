@@ -28,6 +28,10 @@ import { useGetSubmissionPackage } from "@/hooks/api/usePackages";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { isAxiosError } from "axios";
 import SubmissionActionButtons from "@/components/App/SubmissionItem/SubmissionActionButtons";
+import {
+  NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
+  PDF_ONLY_UPLOAD_HELPER_TEXT,
+} from "@/utils/constants";
 
 export const IPDSubmissionProponentView = () => {
   const {
@@ -145,13 +149,13 @@ export const IPDSubmissionProponentView = () => {
         name: "ipd",
         label: "Initial Project Description",
         destination: S3_FOLDER.IPDS,
+        description: PDF_ONLY_UPLOAD_HELPER_TEXT,
       },
       {
         name: "supportingIpd",
         label: "Supporting Documents",
         destination: S3_FOLDER.IPD_SUPPORTING_DOCUMENTS,
-        description:
-          "Must be unlocked PDF document (i.e., not password protected).",
+        description: NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
       },
     ],
     [],

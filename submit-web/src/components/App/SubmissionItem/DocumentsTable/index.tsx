@@ -142,6 +142,7 @@ export default function DocumentsTable({
               isGeoSpatial={isGeoSpatial}
               onDocumentClick={onDocumentClick}
               onUploadComplete={onUploadComplete}
+              acceptedFileTypes={destination.acceptedFileTypes}
             />
           ))}
         </TableBody>

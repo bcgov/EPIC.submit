@@ -7,6 +7,7 @@ import { saveObject } from "@/hooks/api/useObjectStorage";
 import { createDocumentSubmission } from "@/hooks/api/useSubmissions";
 import { Submission } from "@/models/Submission";
 import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants";
+import { getFileButtonRules } from "@/utils/acceptedFileTypes";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
@@ -32,6 +33,7 @@ export const AddDocumentActionButton = ({
   });
   const [isAddingDocument, setIsAddingDocument] = useState(false);
   const queryClient = useQueryClient();
+  const fileRules = getFileButtonRules(destination.acceptedFileTypes);
 
   const createDocument = async (files: FileList | null) => {
     if (!files || files.length === 0) {
@@ -41,6 +43,13 @@ export const AddDocumentActionButton = ({
     const ext = fileToUpload.name.split(".").pop()?.toLowerCase();
     if (isGeoSpatial && ext !== "zip" && ext !== "shp") {
       notify.error("Only .zip and .shp files are allowed for geospatial data.");
+      return;
+    }
+    const fileTypeError = isGeoSpatial
+      ? null
+      : fileRules.fileTypeError(fileToUpload.name);
+    if (fileTypeError) {
+      notify.error(fileTypeError);
       return;
     }
     if (isGeoSpatial && fileToUpload.size > GEO_MAX_FILE_SIZE_BYTES) {
@@ -95,7 +104,7 @@ export const AddDocumentActionButton = ({
     <FileUploadButton
       onChange={createDocument}
       loading={isAddingDocument}
-      accept={isGeoSpatial ? ".zip,.shp" : undefined}
+      accept={isGeoSpatial ? ".zip,.shp" : fileRules.accept}
     >
       {isGeoSpatial ? "+ Add a New Geospatial File" : "+ Add a New Document"}
     </FileUploadButton>

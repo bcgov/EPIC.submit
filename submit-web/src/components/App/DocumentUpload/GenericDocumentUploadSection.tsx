@@ -21,13 +21,15 @@ import { useFileStore } from "@/store/fileStore";
 import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { getSubmissionFolderName } from "@/components/Shared/Table/utils";
 import {
-  DEFAULT_ACCEPTED_FILE_TYPES,
   DEFAULT_MAX_FILE_SIZE_MB,
-  EXTENSION_TO_MIME_TYPE_MAP,
   GEO_MAX_FILE_SIZE_BYTES,
   GEO_MAX_FILE_SIZE_MB,
+  PDF_ONLY_UPLOAD_HELPER_TEXT,
 } from "@/utils/constants";
-import { Accept } from "react-dropzone";
+import {
+  buildDropzoneAccept,
+  getAcceptedFileTypes,
+} from "@/utils/acceptedFileTypes";
 
 export interface UploadSectionConfig {
   name: string;
@@ -38,7 +40,7 @@ export interface UploadSectionConfig {
   maxFiles?: number;
   maxFilesErrorMessage?: string;
   description?: string;
-  acceptedFileTypes?: string[];
+  acceptedFileTypes?: readonly string[];
   acceptedFileTypesCriteria?: string;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
@@ -100,36 +102,14 @@ export const GenericDocumentUploadSection: React.FC<
     [accountProject],
   );
 
-  const acceptedFileTypes = useMemo(() => {
-    const acceptedFileTypes = sections
-      .map((section) => section.acceptedFileTypes || [])
-      .flat();
-    return acceptedFileTypes.length > 0
-      ? acceptedFileTypes
-      : DEFAULT_ACCEPTED_FILE_TYPES;
-  }, [sections]);
-
-  const fileUploadAccept = useMemo(() => {
-    const acceptObj: Accept = {};
-
-    acceptedFileTypes.forEach((ext) => {
-      const cleanExt = ext.replace(/^\./, "").toLowerCase(); // remove leading dot if any
-      const mimeTypes = EXTENSION_TO_MIME_TYPE_MAP[cleanExt] || [
-        "application/octet-stream",
-      ]; // fallback
-
-      mimeTypes.forEach((mime) => {
-        if (!acceptObj[mime]) {
-          acceptObj[mime] = [];
-        }
-        if (!acceptObj[mime].includes(`.${cleanExt}`)) {
-          acceptObj[mime].push(`.${cleanExt}`);
-        }
-      });
-    });
-
-    return acceptObj;
-  }, [acceptedFileTypes]);
+  const sectionFileTypes = useMemo(
+    () =>
+      sections.map((section) => {
+        const fileTypes = getAcceptedFileTypes(section);
+        return { fileTypes, accept: buildDropzoneAccept(fileTypes) };
+      }),
+    [sections],
+  );
 
   if (!submissionItemId) {
     notify.error("Failed to load submission item");
@@ -146,7 +126,8 @@ export const GenericDocumentUploadSection: React.FC<
       <Grid size={12}>
         <BarBlueTitle title={title} bold={false} />
       </Grid>
-      {sections.map((section) => {
+      {sections.map((section, index) => {
+        const { fileTypes, accept } = sectionFileTypes[index];
         const sectionDocuments = files?.filter(
           (submission) =>
             submission.submitted_document?.folder === section.destination.value,
@@ -213,7 +194,7 @@ export const GenericDocumentUploadSection: React.FC<
                     }}
                   >
                     {section.acceptedFileTypesCriteria ||
-                      "Must be unlocked PDF document (i.e., not password protected)."}
+                      PDF_ONLY_UPLOAD_HELPER_TEXT}
                   </Typography>
                   <Typography
                     variant="body2"
@@ -235,7 +216,7 @@ export const GenericDocumentUploadSection: React.FC<
               maxFiles={section.maxFiles}
               maxFilesErrorMessage={section.maxFilesErrorMessage}
               maxSize={sectionMaxSize}
-              accept={fileUploadAccept}
+              accept={accept}
             />
             <Typography
               variant="body2"
@@ -243,7 +224,7 @@ export const GenericDocumentUploadSection: React.FC<
                 color: EAOColors.ProponentDark,
               }}
             >
-              Accepted file types: {acceptedFileTypes.join(", ")}. Max file
+              Accepted file types: {fileTypes.join(", ")}. Max file
               size: {sectionMaxSizeMb} MB.
             </Typography>
 

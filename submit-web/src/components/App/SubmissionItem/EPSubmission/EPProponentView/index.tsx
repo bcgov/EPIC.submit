@@ -31,6 +31,10 @@ import { useGetSubmissionPackage } from "@/hooks/api/usePackages";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { isAxiosError } from "axios";
 import SubmissionActionButtons from "@/components/App/SubmissionItem/SubmissionActionButtons";
+import {
+  NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
+  PDF_ONLY_UPLOAD_HELPER_TEXT,
+} from "@/utils/constants";
 
 export const EngagementPlanProponentView = () => {
   const {
@@ -149,13 +153,13 @@ export const EngagementPlanProponentView = () => {
         name: "engagementPlan",
         label: "Engagement Plan",
         destination: S3_FOLDER.ENGAGEMENT_PLANS,
+        description: PDF_ONLY_UPLOAD_HELPER_TEXT,
       },
       {
         name: "supportingEngagementPlan",
         label: "Supporting Documents for the Engagement Plan",
         destination: S3_FOLDER.ENGAGEMENT_PLAN_SUPPORTING_DOCUMENTS,
-        description:
-          "Must be unlocked PDF document (i.e., not password protected).",
+        description: NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
       },
     ],
     [],
