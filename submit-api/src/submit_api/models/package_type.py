@@ -11,6 +11,7 @@ from .base_model import BaseModel
 from .db import db
 from .track_phase import TrackPhase
 from ..enums.package_type import PackageApprovalType
+from ..exceptions import BadRequestError
 
 
 class PackageType(BaseModel):
@@ -18,6 +19,9 @@ class PackageType(BaseModel):
 
     A package type is submittable while a work's current phase is its start phase or its end phase.
     Phase-less package types (e.g. Management Plan) leave both columns null.
+
+    The name is not unique. A package type is identified by name + start phase + end phase, and same-name
+    package types must not share a phase. Never identify a package type by id across environments.
     """
 
     __tablename__ = 'package_types'
@@ -79,8 +83,61 @@ class PackageType(BaseModel):
 
     @classmethod
     def find_by_name(cls, name: str):
-        """Return model by name."""
+        """Return the first model with this name.
+
+        Names are not unique: the same name can appear on several rows with different phase ranges, and
+        this returns an arbitrary one of them. Use ``find_unique_by_name`` when only one row may exist, or
+        ``find_by_name_and_phases`` / ``find_for_work_phase`` when the phases are known.
+        """
         return cls.query.filter_by(name=name).first()
+
+    @classmethod
+    def find_all_by_name(cls, name: str) -> list[PackageType]:
+        """Return every package type with this name, ordered by id."""
+        return cls.query.filter_by(name=name).order_by(cls.id).all()
+
+    @classmethod
+    def find_unique_by_name(cls, name: str):
+        """Return the only package type with this name, or None when there is none.
+
+        Raises BadRequestError when several rows share the name, so callers never create data on an
+        arbitrarily chosen row.
+        """
+        matches = cls.find_all_by_name(name)
+        if len(matches) > 1:
+            raise BadRequestError(
+                f"Package type '{name}' is ambiguous: {len(matches)} package types share this name. "
+                "Specify the phase range."
+            )
+        return matches[0] if matches else None
+
+    @classmethod
+    def find_for_work_phase(cls, name: str, phase_id: int | None) -> list[PackageType]:
+        """Return the package types with this name whose start or end phase is phase_id."""
+        if phase_id is None:
+            return []
+        return cls.query.filter(
+            cls.name == name, or_(cls.start_phase_id == phase_id, cls.end_phase_id == phase_id)
+        ).order_by(cls.id).all()
+
+    @classmethod
+    def find_overlapping(
+        cls, name: str, start_phase_id: int | None, end_phase_id: int | None, exclude_id: int | None = None
+    ) -> list[PackageType]:
+        """Return same-name package types that share the start or end phase with the given pair.
+
+        An exact duplicate of the pair is included. Phase-less pairs have no phases to share, so they
+        never overlap anything.
+        """
+        phase_ids = {phase_id for phase_id in (start_phase_id, end_phase_id) if phase_id is not None}
+        if not phase_ids:
+            return []
+        query = cls.query.filter(
+            cls.name == name, or_(cls.start_phase_id.in_(phase_ids), cls.end_phase_id.in_(phase_ids))
+        )
+        if exclude_id is not None:
+            query = query.filter(cls.id != exclude_id)
+        return query.order_by(cls.id).all()
 
     @classmethod
     def find_by_name_and_phases(cls, name: str, start_phase_id: int | None, end_phase_id: int | None):

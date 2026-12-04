@@ -1,7 +1,8 @@
 """Service for package management."""
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 
 from submit_api.enums.package_type import PackageApprovalType
+from submit_api.exceptions import ResourceExistsError
 from submit_api.models import PackageType, TrackPhase, ItemType, PackageItemType
 from submit_api.models.db import db
 from submit_api.models.item_type import SubmissionMethod
@@ -18,6 +19,22 @@ class PackageTypeService:
     def get_email_sender_for_package_type(package_type: str) -> str:
         """Get the email sender for the package type."""
         return SUBMISSION_PACKAGE_TYPE_EMAIL_SENDER_MAP.get(package_type, None)
+
+    @staticmethod
+    def ensure_no_phase_overlap(
+        name: str, start_phase_id: Optional[int], end_phase_id: Optional[int], exclude_id: Optional[int] = None
+    ) -> None:
+        """Refuse a package type that shares a start or end phase with another package type of the same name.
+
+        Same-name package types are told apart by their phases, so their phases must never overlap.
+        ``exclude_id`` is the package type being updated, which may share phases with itself.
+        """
+        overlapping = PackageType.find_overlapping(name, start_phase_id, end_phase_id, exclude_id)
+        if overlapping:
+            raise ResourceExistsError(
+                f"A '{name}' package type already uses one of these phases. "
+                "Package types with the same name cannot share a phase."
+            )
 
     @staticmethod
     def _process_item_types(
@@ -147,16 +164,21 @@ class PackageTypeService:
         start_phase_id = start_phase.id if start_phase else None
         end_phase_id = end_phase.id if end_phase else None
 
-        # Process item types - create new ones or validate existing ones
-        processed_item_types, created_item_types = PackageTypeService._process_item_types(
-            data['item_types']
-        )
-
         # Check if package type already exists for this phase (or no phase)
         existing_package_type = PackageType.find_by_name_and_phases(
             data['package_type_name'],
             start_phase_id,
             end_phase_id
+        )
+        # An exact match is an update; sharing only one phase with a same-name package type is refused
+        PackageTypeService.ensure_no_phase_overlap(
+            data['package_type_name'], start_phase_id, end_phase_id,
+            exclude_id=existing_package_type.id if existing_package_type else None
+        )
+
+        # Process item types - create new ones or validate existing ones
+        processed_item_types, created_item_types = PackageTypeService._process_item_types(
+            data['item_types']
         )
 
         if existing_package_type:

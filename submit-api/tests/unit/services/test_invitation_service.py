@@ -413,6 +413,7 @@ class TestCreateDefaultPackageIfNeeded:
         account_project_id_arg, request_data = mock_package_service.create_first_package.call_args.args
         assert account_project_id_arg == 7
         assert request_data["type"] == "IPD"
+        assert request_data["type_id"] == 3
         assert request_data["name"] == "Initial Project Description & Engagement Plan"
         assert request_data["account_project_work_id"] == 20
 

@@ -146,6 +146,43 @@ class TestPackageTypeCreate:
         assert [(item['id'], item['is_required']) for item in detail['item_types']] == [
             (first.id, True), (second.id, False)]
 
+    def test_same_name_package_type_sharing_a_phase_is_a_conflict(self, client, session, admin_headers):
+        """A second same-name package type may not reuse the start or end phase of the first."""
+        start, middle, end = _phases(session, count=3)
+        name = _unique('IPD')
+        _package_type(session, [], start, middle, name=name)
+
+        response = client.post(
+            PACKAGE_TYPES_URL,
+            json={
+                'package_type_name': name, 'package_type_title': 'IPD',
+                'ea_act_name': middle.ea_act_name, 'work_type_name': middle.work_type_name,
+                'phase_name': middle.name, 'end_phase_name': end.name, 'item_types': [{'id': _item_type(session).id}],
+            },
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert PackageType.find_overlapping(name, end.id, end.id) == []
+
+    def test_same_name_package_type_on_free_phases_is_created(self, client, session, admin_headers):
+        """Same-name package types on separate phases are allowed."""
+        first_start, first_end, second_start, second_end = _phases(session, count=4)
+        name = _unique('IPD')
+        _package_type(session, [], first_start, first_end, name=name)
+
+        response = client.post(
+            PACKAGE_TYPES_URL,
+            json={
+                'package_type_name': name, 'package_type_title': 'IPD',
+                'ea_act_name': second_start.ea_act_name, 'work_type_name': second_start.work_type_name,
+                'phase_name': second_start.name, 'end_phase_name': second_end.name,
+                'item_types': [{'id': _item_type(session).id}],
+            },
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.get_json()['created'] is True
+
 
 class TestPackageTypeReads:
     """Listing, detail and lookups."""

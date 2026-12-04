@@ -1,6 +1,7 @@
 import { AccountProject } from "@/models/Project";
 import { SubmissionPackageType } from "@/models/Package";
 import { TrackPhase } from "@/models/TrackPhase";
+import { getPackageTypeKey } from "@/utils/packageTypeKey";
 import { create } from "zustand";
 
 interface NewSubmissionState {
@@ -13,6 +14,8 @@ interface NewSubmissionState {
   // Computed/derived properties
   mappedPackages: {
     value: SubmissionPackageType;
+    // Name + start + end phase of the package's type; the name alone is not unique.
+    typeKey: string;
     label: string;
     id: number;
   }[];
@@ -50,6 +53,7 @@ export const useNewSubmissionStore = create<NewSubmissionState>((set) => ({
         ?.filter((pkg) => pkg.account_project_work?.id === workId)
         ?.map((pkg) => ({
           value: pkg.type.name as SubmissionPackageType,
+          typeKey: getPackageTypeKey(pkg.type),
           label: pkg.name,
           id: pkg.id,
         }))

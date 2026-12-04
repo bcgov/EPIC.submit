@@ -92,6 +92,10 @@ class PackageTypeTransferService:
         package_type = PackageType.find_by_name_and_phases(
             config['name'], start_phase.id if start_phase else None, end_phase.id if end_phase else None
         )
+        PackageTypeService.ensure_no_phase_overlap(
+            config['name'], start_phase.id if start_phase else None, end_phase.id if end_phase else None,
+            exclude_id=package_type.id if package_type else None
+        )
         warnings: list[str] = []
         created = package_type is None
         if created:

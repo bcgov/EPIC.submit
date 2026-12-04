@@ -2,12 +2,13 @@ import { useEffect, useState, useMemo } from "react";
 import { Button, Divider, Grid, ListSubheader, MenuItem, TextField, Typography } from "@mui/material";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useNewSubmissionStore } from "@/store/newSubmissionStore";
-import { SubmissionPackageType } from "@/models/Package";
+import { PackageType, SubmissionPackageType } from "@/models/Package";
 import { AdditionalInformationForm } from "./AdditionalInformationForm";
 import { FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { useGetPackageTypesByPhaseId } from "@/hooks/api/usePackageTypes";
+import { getPackageTypeKey } from "@/utils/packageTypeKey";
 
 const additionalInfoSchema = yup.object().shape({
   name: yup.string().required("Please enter the name of your submission"),
@@ -59,16 +60,17 @@ export const NewWorkPackageSubmissionForm = ({
   // Map package types from API to dropdown options
   // Show existing packages (including mandatory ones) and available non-mandatory package types
   const packages = useMemo(() => {
-    // Create a map of package type names to existing packages (can have multiple per type)
+    // Create a map of package type identities (name + phases) to existing packages (can have multiple per type)
     const existingPackagesByType = new Map<string, typeof mappedPackages>();
     mappedPackages.forEach((pkg) => {
-      const existing = existingPackagesByType.get(pkg.value) || [];
-      existingPackagesByType.set(pkg.value, [...existing, pkg]);
+      const existing = existingPackagesByType.get(pkg.typeKey) || [];
+      existingPackagesByType.set(pkg.typeKey, [...existing, pkg]);
     });
 
     const packageOptions: Array<{
       value: string;
       packageType: SubmissionPackageType;
+      pkgType: PackageType;
       label: string;
       id: number | null;
       isExisting: boolean;
@@ -77,7 +79,8 @@ export const NewWorkPackageSubmissionForm = ({
 
     // Build list from package types
     package_types.forEach((pkgType) => {
-      const existingPackages = existingPackagesByType.get(pkgType.name) || [];
+      const existingPackages =
+        existingPackagesByType.get(getPackageTypeKey(pkgType)) || [];
 
       // If mandatory and doesn't exist, skip it (can't be created from UI)
       // if (pkgType.mandatory && existingPackages.length === 0) {
@@ -101,6 +104,7 @@ export const NewWorkPackageSubmissionForm = ({
         packageOptions.push({
           value: `existing-${existingPkg.id}`,
           packageType: pkgType.name as SubmissionPackageType,
+          pkgType,
           label: displayLabel,
           id: existingPkg.id,
           isExisting: true,
@@ -111,8 +115,9 @@ export const NewWorkPackageSubmissionForm = ({
       // For non-mandatory types, add option to create new (after existing packages)
       // if (!pkgType.mandatory) {
         packageOptions.push({
-          value: `new-${pkgType.name}`,
+          value: `new-${getPackageTypeKey(pkgType)}`,
           packageType: pkgType.name as SubmissionPackageType,
+          pkgType,
           label: pkgType.title || pkgType.name,
           id: null,
           isExisting: false,
@@ -136,6 +141,9 @@ export const NewWorkPackageSubmissionForm = ({
   }, [package_types, mappedPackages]);
 
   const onSubmitAdditionalInfo = (data: AdditionalInfoForm) => {
+    const selectedPkgType = packages.find(
+      (pkg) => pkg.value === selectedPackageValue,
+    )?.pkgType;
     // Get the account_project_work_id from the current phase's work
     const accountProjectWorkId = accountProject?.account_project_works?.find(
       (apw) => apw.work?.current_phase?.id === currentPhase?.id,
@@ -146,6 +154,8 @@ export const NewWorkPackageSubmissionForm = ({
       name: data.name.trim(),
       description: data.description?.trim() || undefined,
       type: SubmissionPackageType.ADDITIONAL_INFORMATION,
+      start_phase_id: selectedPkgType?.start_phase_id,
+      end_phase_id: selectedPkgType?.end_phase_id,
       account_project_work_id: accountProjectWorkId,
     });
   };
@@ -184,9 +194,8 @@ export const NewWorkPackageSubmissionForm = ({
     }
 
     // For new package types, create the package
-    const selectedPackageType = package_types.find(
-      (pkgType) => pkgType.name === submissionPackageType,
-    );
+    // Same-name package types are told apart by their phases, so use the selected option's type
+    const selectedPackageType = selectedPackage?.pkgType;
 
     if (selectedPackageType) {
       // Get the account_project_work_id from the current phase's work
@@ -199,6 +208,8 @@ export const NewWorkPackageSubmissionForm = ({
         name: selectedPackageType.title || selectedPackageType.name,
         description: undefined,
         type: selectedPackageType.name,
+        start_phase_id: selectedPackageType.start_phase_id,
+        end_phase_id: selectedPackageType.end_phase_id,
         account_project_work_id: accountProjectWorkId,
       });
     }
