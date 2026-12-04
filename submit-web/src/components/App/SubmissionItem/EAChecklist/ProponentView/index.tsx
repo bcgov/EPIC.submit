@@ -31,6 +31,7 @@ import {
   EarlyEngagementChecklistForm,
   earlyEngagementChecklistSchema
 } from "../constants";
+import { NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT } from "@/utils/constants";
 
 export const EarlyEngagementChecklistProponentView = () => {
   const {
@@ -143,8 +144,7 @@ export const EarlyEngagementChecklistProponentView = () => {
         label: "your Early Engagement Checklist",
         tableHeader: "Early Engagement Checklist",
         destination: S3_FOLDER.UPLOAD_DOCUMENTS,
-        description:
-          "Must be unlocked PDF document (i.e., not password protected).",
+        description: NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
       },
     ],
     [],

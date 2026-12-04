@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { Box, Table, TableBody, Typography } from "@mui/material";
-import { Accept } from "react-dropzone";
 import { BCDesignTokens } from "epic.theme";
 import { FileUpload } from "@/components/Shared/FileUpload";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
@@ -11,10 +10,8 @@ import {
   SubmitTableRow,
 } from "@/components/Shared/Table/common";
 import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
-import {
-  DEFAULT_MAX_FILE_SIZE_MB,
-  EXTENSION_TO_MIME_TYPE_MAP,
-} from "@/utils/constants";
+import { DEFAULT_MAX_FILE_SIZE_MB } from "@/utils/constants";
+import { buildDropzoneAccept } from "@/utils/acceptedFileTypes";
 
 export type StagedFile = {
   id: string;
@@ -22,21 +19,6 @@ export type StagedFile = {
 };
 
 const MAX_SIZE_BYTES = DEFAULT_MAX_FILE_SIZE_MB * 1024 * 1024;
-
-const buildAccept = (acceptedFileTypes: string[]): Accept => {
-  const accept: Accept = {};
-  acceptedFileTypes.forEach((ext) => {
-    const clean = ext.replace(/^\./, "").toLowerCase();
-    const mimeTypes = EXTENSION_TO_MIME_TYPE_MAP[clean] || [
-      "application/octet-stream",
-    ];
-    mimeTypes.forEach((mime) => {
-      if (!accept[mime]) accept[mime] = [];
-      if (!accept[mime].includes(`.${clean}`)) accept[mime].push(`.${clean}`);
-    });
-  });
-  return accept;
-};
 
 type ReportUploadSectionProps = {
   heading: string;
@@ -67,7 +49,7 @@ export const ReportUploadSection = ({
   dropZoneRef,
 }: ReportUploadSectionProps) => {
   const accept = useMemo(
-    () => buildAccept(acceptedFileTypes),
+    () => buildDropzoneAccept(acceptedFileTypes),
     [acceptedFileTypes],
   );
 
