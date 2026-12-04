@@ -25,13 +25,6 @@ vi.mock("@/hooks/api/useInvitations", () => ({
     mockUseGetInvitationProponent(...args),
 }));
 
-// Stub child components so the test focuses on the heading + body copy.
-vi.mock(
-  "@/components/App/AccountRegistration/EligibilityEntryCard",
-  () => ({
-    EligibilityEntryCard: () => <div data-testid="eligibility-entry-card" />,
-  }),
-);
 vi.mock(
   "@/components/App/AccountRegistration/ProjectConfirmationForm",
   () => ({
@@ -60,6 +53,26 @@ describe("ConfirmProjects copy", () => {
       invitation: { proponent_id: 1, token: "test-token", eligible_entries: [] },
     });
     mockUseGetInvitationProponent.mockReturnValue({ data: undefined });
+  });
+
+  it("shows the invited EA and Post Decision cards with their submission types", () => {
+    mockUseCreateAccountFormStore.mockReturnValue({
+      entityName: ENTITY_NAME,
+      invitation: { eligible_entries: [{ project_id: 1, work_ids: [2], non_work_item_types: ["MP"] }] },
+    });
+    mockUseGetInvitationProponent.mockReturnValue({
+      data: { eligibility_entries: [
+        { project_id: 1, work_id: 2, project_name: "Copper Mine", current_phase: "Early Engagement" },
+        { project_id: 1, non_work_item_type: "MP", project_name: "Copper Mine", current_phase: "Post Decision" },
+      ] },
+    });
+
+    render(<ConfirmProjects />);
+    expect(screen.getByRole("heading", { name: "Environmental Assessment" })).toBeVisible();
+    expect(screen.getByText(/Initial Project Description and Engagement Plan/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: /Management Plans & Related Documents.*Reports & Recurring Submissions/ })).toBeVisible();
+    expect(screen.getByText(/Project Notifications and Compliance Self-Reports/)).toBeVisible();
+    expect(screen.getByText("Post-Decision")).toBeVisible();
   });
 
   it("renders the Project Account(s) heading", () => {
