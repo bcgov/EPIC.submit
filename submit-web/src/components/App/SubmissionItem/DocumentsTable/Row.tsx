@@ -26,6 +26,7 @@ import { QUERY_KEY } from "@/hooks/api/constants";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import DocumentsSubTable from "@/components/App/Submission/ItemsTable/DocumentsSubTable";
 import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants";
+import { getFileButtonRules } from "@/utils/acceptedFileTypes";
 import { SecurityRejectedBadge } from "@/components/Shared/SecurityRejectedBadge";
 
 type DocumentRowProps = Readonly<{
@@ -35,6 +36,7 @@ type DocumentRowProps = Readonly<{
   isGeoSpatial?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
+  acceptedFileTypes?: readonly string[];
 }>;
 
 export default function Row({
@@ -44,7 +46,9 @@ export default function Row({
   isGeoSpatial = false,
   onDocumentClick,
   onUploadComplete,
+  acceptedFileTypes,
 }: DocumentRowProps) {
+  const fileRules = getFileButtonRules(acceptedFileTypes);
   const queryClient = useQueryClient();
   const { submissionPackageId } = useParams({
     from: "/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId",
@@ -128,6 +132,13 @@ export default function Row({
     const ext = fileToUpload.name.split(".").pop()?.toLowerCase();
     if (isGeoSpatial && ext !== "zip" && ext !== "shp") {
       notify.error("Only .zip and .shp files are allowed for geospatial data.");
+      return;
+    }
+    const fileTypeError = isGeoSpatial
+      ? null
+      : fileRules.fileTypeError(fileToUpload.name);
+    if (fileTypeError) {
+      notify.error(fileTypeError);
       return;
     }
     if (isGeoSpatial && fileToUpload.size > GEO_MAX_FILE_SIZE_BYTES) {
@@ -264,7 +275,7 @@ export default function Row({
             <FileUploadButton
               onChange={replaceDocument}
               loading={isReplacingDocument}
-              accept={isGeoSpatial ? ".zip,.shp" : undefined}
+              accept={isGeoSpatial ? ".zip,.shp" : fileRules.accept}
             >
               Replace
             </FileUploadButton>

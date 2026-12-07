@@ -69,3 +69,40 @@ describe("document upload destinations", () => {
     },
   );
 });
+
+describe("EA package accepted file types", () => {
+  it.each(["IPDS", "ENGAGEMENT_PLANS"] as const)(
+    "accepts PDF only for the %s main document",
+    (key) => {
+      expect(DOCUMENT_UPLOAD_CONFIG[key].acceptedFileTypes).toEqual(["pdf"]);
+    },
+  );
+
+  it.each([
+    "IPD_SUPPORTING_DOCUMENTS",
+    "ENGAGEMENT_PLAN_SUPPORTING_DOCUMENTS",
+    "UPLOAD_DOCUMENTS",
+  ] as const)("keeps today's file types for %s", (key) => {
+    expect(DOCUMENT_UPLOAD_CONFIG[key].acceptedFileTypes).toEqual([
+      "pdf",
+      "doc",
+      "docx",
+      "xls",
+      "xlsx",
+    ]);
+  });
+
+  it.each([
+    "MANAGEMENT_PLANS",
+    "SUPPORTING_DOCUMENTS",
+    "CONSULTATION_RECORDS",
+    "IEMS",
+    "GEOSPATIAL",
+    "REPORTS",
+    "REPORT_SUPPORTING_DOCUMENTS",
+  ] as const)("leaves %s unchanged", (key) => {
+    expect(DOCUMENT_UPLOAD_CONFIG[key]).not.toHaveProperty(
+      "acceptedFileTypes",
+    );
+  });
+});

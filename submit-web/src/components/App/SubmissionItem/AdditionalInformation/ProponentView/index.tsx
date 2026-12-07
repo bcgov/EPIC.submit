@@ -31,6 +31,7 @@ import { useGetSubmissionPackage } from "@/hooks/api/usePackages";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { isAxiosError } from "axios";
 import SubmissionActionButtons from "@/components/App/SubmissionItem/SubmissionActionButtons";
+import { NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT } from "@/utils/constants";
 
 export const AdditionalInformationProponentView = () => {
   const {
@@ -143,7 +144,7 @@ export const AdditionalInformationProponentView = () => {
         label: "your files/documents",
         tableHeader: "your documents",
         destination: S3_FOLDER.UPLOAD_DOCUMENTS,
-        description: "Must not be password protected.",
+        description: NOT_PASSWORD_PROTECTED_UPLOAD_HELPER_TEXT,
       },
     ],
     [],

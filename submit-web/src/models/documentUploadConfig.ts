@@ -1,6 +1,10 @@
 import { SubmissionPackageType } from "./Package";
 import { SUBMISSION_ITEM_TYPE } from "./SubmissionItem";
 import { SUBMISSION_SORT_ORDER } from "@/models/Submission";
+import {
+  DEFAULT_ACCEPTED_FILE_TYPES,
+  PDF_ONLY_FILE_TYPES,
+} from "@/utils/constants";
 
 // Define each upload destination and its role here. Screens must reuse this
 // priority so creating, updating, and moving a file agree on what is main.
@@ -8,6 +12,7 @@ export type UploadDestination = Readonly<{
   value: string;
   label: string;
   sortOrder: number;
+  acceptedFileTypes?: readonly string[];
 }>;
 
 export const DOCUMENT_UPLOAD_CONFIG = {
@@ -35,21 +40,25 @@ export const DOCUMENT_UPLOAD_CONFIG = {
     value: "ipds",
     label: "Initial Project Description",
     sortOrder: SUBMISSION_SORT_ORDER.MAIN_DOCUMENT,
+    acceptedFileTypes: PDF_ONLY_FILE_TYPES,
   },
   IPD_SUPPORTING_DOCUMENTS: {
     value: "ipd_supporting_documents",
     label: "IPD Supporting Documents",
     sortOrder: SUBMISSION_SORT_ORDER.SUPPORTING_DOCUMENT,
+    acceptedFileTypes: DEFAULT_ACCEPTED_FILE_TYPES,
   },
   ENGAGEMENT_PLANS: {
     value: "engagement_plans",
     label: "Engagement Plans",
     sortOrder: SUBMISSION_SORT_ORDER.MAIN_DOCUMENT,
+    acceptedFileTypes: PDF_ONLY_FILE_TYPES,
   },
   ENGAGEMENT_PLAN_SUPPORTING_DOCUMENTS: {
     value: "engagement_plan_supporting_documents",
     label: "Engagement Plan Supporting Documents",
     sortOrder: SUBMISSION_SORT_ORDER.SUPPORTING_DOCUMENT,
+    acceptedFileTypes: DEFAULT_ACCEPTED_FILE_TYPES,
   },
   GEOSPATIAL: {
     value: "geospatial",
@@ -60,6 +69,7 @@ export const DOCUMENT_UPLOAD_CONFIG = {
     value: "upload_documents",
     label: "Upload Documents",
     sortOrder: SUBMISSION_SORT_ORDER.MAIN_DOCUMENT,
+    acceptedFileTypes: DEFAULT_ACCEPTED_FILE_TYPES,
   },
   REPORTS: {
     value: "reports",
