@@ -62,7 +62,7 @@ function ConfirmProjects() {
         mb: 6
       }}>
         {eligibilityEntries.map((entry) => (
-          <Grid key={entry.id}>
+          <Grid key={entry.id} sx={{ maxWidth: "100%" }}>
             <EligibilityEntryCard entry={entry} />
           </Grid>
         ))}

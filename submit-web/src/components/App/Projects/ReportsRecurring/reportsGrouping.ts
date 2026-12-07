@@ -1,5 +1,6 @@
 import { SubmissionPackage } from "@/models/Package";
 import { ALL_PHASES, PHASE_ORDER } from "./constants";
+import { SortMode, sortRows } from "../sortRows";
 
 export type ReportGroup = {
   phase: string;
@@ -20,24 +21,6 @@ const getPackagePhase = (pkg: SubmissionPackage): string => {
 };
 
 /**
- * Numeric ascending comparison on condition number, then subsection, so rows
- * sort 6.2 < 13.4 < 19.4 (not lexicographically).
- */
-const compareByCondition = (a: SubmissionPackage, b: SubmissionPackage): number => {
-  const aNum = a.project_report?.condition_number ?? Number.POSITIVE_INFINITY;
-  const bNum = b.project_report?.condition_number ?? Number.POSITIVE_INFINITY;
-  if (aNum !== bNum) {
-    return aNum - bNum;
-  }
-  const aSub = Number(a.project_report?.condition_subsection ?? 0);
-  const bSub = Number(b.project_report?.condition_subsection ?? 0);
-  if (!Number.isNaN(aSub) && !Number.isNaN(bSub) && aSub !== bSub) {
-    return aSub - bSub;
-  }
-  return 0;
-};
-
-/**
  * Returns the sort index for a phase: known phases follow PHASE_ORDER; unknown
  * phases are appended after the known ones (stable by insertion order).
  */
@@ -49,10 +32,11 @@ const phaseOrderIndex = (phase: string): number => {
 /**
  * Groups report packages by phase, dropping empty groups, ordering groups by
  * the canonical PHASE_ORDER (All Phases first), and sorting rows within each
- * group by condition number ascending.
+ * group by condition number ascending, or by Last Submitted (most recent first).
  */
 export const groupReportsByPhase = (
   reportPackages: SubmissionPackage[],
+  sort: SortMode = "condition",
 ): ReportGroup[] => {
   const byPhase = new Map<string, SubmissionPackage[]>();
 
@@ -69,7 +53,15 @@ export const groupReportsByPhase = (
   const groups: ReportGroup[] = Array.from(byPhase.entries()).map(
     ([phase, packages]) => ({
       phase,
-      packages: [...packages].sort(compareByCondition),
+      packages: sortRows(
+        packages,
+        sort,
+        (pkg) => [
+          pkg.project_report?.condition_number,
+          pkg.project_report?.condition_subsection,
+        ],
+        (pkg) => pkg.last_submitted_on,
+      ),
       isAlwaysExpanded: phase === ALL_PHASES,
     }),
   );

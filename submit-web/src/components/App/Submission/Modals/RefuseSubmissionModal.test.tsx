@@ -24,7 +24,7 @@ describe("RefuseSubmissionModal", () => {
     render(<RefuseSubmissionModal {...defaultProps} />);
     expect(
       screen.getByText(
-        "Not approving this package will require the entity to submit a new package. Any open update requests will be cancelled.",
+        "Not approving this package will automatically create a new package so the proponent can submit again. Any open update requests will be cancelled.",
       ),
     ).toBeInTheDocument();
   });

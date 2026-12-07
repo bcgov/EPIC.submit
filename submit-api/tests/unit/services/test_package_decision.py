@@ -119,3 +119,30 @@ class TestDecisionSendsNoEmail:
 
         mock_email.queue_package_email.assert_not_called()
         mock_email.queue_package_submission_emails.assert_not_called()
+
+
+class TestRefusePackageNewVersionStatus:
+    """The package created after Not Approved starts as New, like after a withdrawal."""
+
+    @patch("submit_api.services.package_service.ActivityLogService")
+    @patch.object(PackageService, "create_new_package_from_original")
+    @patch.object(PackageService, "_has_open_update_requests", return_value=False)
+    @patch("submit_api.services.package_service.session_scope", _fake_session_scope)
+    @patch.object(PackageService, "get_package_by_id")
+    def test_refuse_keeps_new_status_on_new_package(
+        self, mock_get, _mock_open, mock_create_new, _mock_activity
+    ):
+        """Not approving leaves the new package New and the old one Not Approved."""
+        package = _type_c_package()
+        package.update_requests = []
+        package.submitted_by = None
+        package.account_project_work = None
+        mock_get.return_value = package
+        new_package = _type_c_package()
+        new_package.status = [PackageStatus.NEW.value]
+        mock_create_new.return_value = new_package
+
+        result = PackageService.refuse_package(1, datetime(2026, 1, 15))
+
+        assert result.status == [PackageStatus.NEW.value]
+        assert package.status == [PackageStatus.NOT_APPROVED.value]

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { PACKAGE_STATUS, PackageVersion, SubmissionPackage } from "@/models/Package";
+import { PACKAGE_STATUS, PackageVersion, SubmissionPackage, SubmissionPackageType } from "@/models/Package";
 import { AppConfig } from "@/utils/config";
 
 interface SubmissionBannerStateInput {
@@ -60,9 +60,11 @@ export function useSubmissionBannerState({
     // Approval banner shows on previous versions that are neither NotApproved nor Withdrawn
     const showApprovalBanner = !showNotApprovedBanner && !isWithdrawn && !isProvided && (!isLatest || isApproved);
 
-    // Revision required only if not in a terminal state
+    // Revision required only if not in a terminal state. The IPD is approved or
+    // not, never revised, so it never shows this banner.
+    const isIpd = submissionPackage.type.name === SubmissionPackageType.IPD;
     const showRevisionRequiredBanner =
-      isRevisionRequired && !showApprovalBanner;
+      isRevisionRequired && !showApprovalBanner && !isIpd;
 
     // Submission confirmation: shown when submitted, no pending doc changes,
     // and no terminal/revision banners apply

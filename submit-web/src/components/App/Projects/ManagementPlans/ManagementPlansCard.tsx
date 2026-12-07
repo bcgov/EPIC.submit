@@ -22,6 +22,9 @@ import { GroupHeader } from "../GroupHeader";
 import ProjectTable from "../ProjectTable";
 import { NotStartedTable } from "./NotStartedTable";
 import { ResponsibilityStatement } from "../ResponsibilityStatement";
+import { SortToggle } from "../SortToggle";
+import { SortMode, sortRows } from "../sortRows";
+import { SubmissionPackage } from "@/models/Package";
 
 function PlanGroup({
   title,
@@ -81,6 +84,17 @@ export function ManagementPlansCard({
   const proponent = userType === USER_TYPE.PROPONENT;
   const canStart =
     proponent && canCreateProjectPackage(accountProjectId, userManagementRoles);
+  const [sort, setSort] = useState<SortMode>("condition");
+  const sortPlans = (packages: SubmissionPackage[]) =>
+    sortRows(
+      packages,
+      sort,
+      (pkg) => [pkg.meta?.main_condition?.condition_number, null],
+      (pkg) => pkg.submitted_on,
+    );
+  const hasSubmissions = !!groups?.some(
+    (group) => group.group !== "not_started" && group.rows.length > 0,
+  );
   const preference = `management-plans:${userType}:${userId}:${accountProjectId}`;
   const retry = (
     <Button onClick={() => searchGroups
@@ -113,6 +127,14 @@ export function ManagementPlansCard({
           <Alert severity="error" action={retry}>
             Could not load management plans.
           </Alert>
+        )}
+        {hasSubmissions && (
+          <SortToggle
+            ariaLabel="Sort management plans by"
+            dateLabel="Submitted On"
+            value={sort}
+            onChange={setSort}
+          />
         )}
         {groups?.map((group) => {
           const storageKey = `${preference}:${group.group}`;
@@ -147,7 +169,7 @@ export function ManagementPlansCard({
               </PlanGroup>
             );
           }
-          const packages = group.rows;
+          const packages = sortPlans(group.rows);
           if (group.group === "active") {
             return (
               <Box key={group.group}>

@@ -194,6 +194,45 @@ describe("Management plan project cards", () => {
     expect(screen.queryByRole("link", { name: "IEM Terms" })).toBeNull();
   });
 
+  it("sorts submissions by Submitted On and hides the toggle without rows", async () => {
+    useAccount.setState({ userType: USER_TYPE.STAFF });
+    const plan = (id: number, condition: number, submitted_on?: string) => ({
+      id,
+      name: `Plan ${id}`,
+      account_project_id: project.id,
+      type: { name: SubmissionPackageType.MANAGEMENT_PLAN },
+      meta: { main_condition: { condition_number: condition } },
+      status: ["SUBMITTED"],
+      submitted_on,
+    });
+    vi.mocked(submitRequest).mockResolvedValue({
+      groups: [
+        {
+          ...active,
+          count: 3,
+          rows: [plan(1, 9, "2026-02-01T10:00:00"), plan(2, 3), plan(3, 5, "2026-04-01T10:00:00")],
+        },
+        pending,
+        completed,
+      ],
+    });
+    mount(card);
+    const names = async () =>
+      (await screen.findAllByText(/^Plan \d$/)).map((el) => el.textContent);
+    expect(await names()).toEqual(["Plan 2", "Plan 3", "Plan 1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Submitted On" }));
+    expect(await names()).toEqual(["Plan 3", "Plan 1", "Plan 2"]);
+    expect(
+      screen.getByRole("group", { name: "Sort management plans by" }),
+    ).toBeVisible();
+
+    cleanup();
+    vi.mocked(submitRequest).mockResolvedValue({ groups: [active, pending, completed] });
+    mount(card);
+    await screen.findByText("IEM Terms");
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
   it("displays a plan as text for a proponent without create permission", async () => {
     useAccount.setState({ userManagementRoles: [] });
     mount(card);

@@ -121,6 +121,7 @@ export const getAccount = async (
       return {
         userId: user.id,
         isLoading: false,
+        error: undefined, // Clear any previous lookup failure when the account store merges this result.
         proponentId: user.account_user.account.proponent_id,
         accountId: user.account_user.account.id,
         userType: USER_TYPE.PROPONENT,

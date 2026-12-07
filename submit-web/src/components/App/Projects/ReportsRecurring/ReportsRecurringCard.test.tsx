@@ -12,6 +12,7 @@ const makeReportPackage = (
   id: number,
   phase: string,
   conditionNumber: number,
+  lastSubmittedOn: string | null = null,
 ): SubmissionPackage =>
   ({
     id,
@@ -21,6 +22,7 @@ const makeReportPackage = (
     type: { id: 1, name: "Report", versioning_enabled: false, mandatory: false },
     items: [],
     account_project_id: 1,
+    last_submitted_on: lastSubmittedOn,
     update_requests: [],
     all_update_requests: [],
     version: {
@@ -45,6 +47,40 @@ const makeReportPackage = (
   }) as unknown as SubmissionPackage;
 
 describe("ReportsRecurringCard", () => {
+  it("sorts each phase by Last Submitted and keeps expanded phases open", () => {
+    render(
+      <ReportsRecurringCard
+        projectId={1042}
+        reportPackages={[
+          makeReportPackage(1, "Construction", 2, "2026-01-01"),
+          makeReportPackage(2, "Construction", 9, "2026-06-01"),
+          makeReportPackage(3, "Construction", 5),
+        ]}
+      />,
+    );
+    const names = () =>
+      screen.getAllByText(/^Report \d$/).map((el) => el.textContent);
+    fireEvent.click(screen.getByRole("button", { name: /Construction/ }));
+    const group = screen.getByRole("group", {
+      name: "Sort reports and notifications by",
+    });
+    const byCondition = screen.getByRole("button", { name: "Condition #" });
+    expect(group).toContainElement(byCondition);
+    expect(byCondition).toHaveAttribute("aria-pressed", "true");
+    expect(names()).toEqual(["Report 1", "Report 3", "Report 2"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Last Submitted" }));
+    expect(names()).toEqual(["Report 2", "Report 1", "Report 3"]);
+    expect(
+      screen.getByRole("button", { name: /Construction/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("hides the sort toggle when there are no obligations", () => {
+    render(<ReportsRecurringCard projectId={1} reportPackages={[]} />);
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
   const statement =
     /every report and recurring submission your certificate requires is listed here/;
 
@@ -84,7 +120,11 @@ describe("ReportsRecurringCard", () => {
       />,
     );
     // No phase-group toggle button should exist for an All Phases only list.
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen
+        .queryAllByRole("button")
+        .filter((button) => button.hasAttribute("aria-expanded")),
+    ).toHaveLength(0);
     expect(screen.getByText("Report 1")).toBeInTheDocument();
   });
 

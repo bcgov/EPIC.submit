@@ -1,5 +1,6 @@
 import { Box, Chip, Collapse, Typography } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
+import { useState } from "react";
 import { SubmissionPackage } from "@/models/Package";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
@@ -9,6 +10,8 @@ import { ReportsTable } from "./ReportsTable";
 import { ReportsAudience } from "./reportStatus";
 import { GroupHeader } from "../GroupHeader";
 import { ResponsibilityStatement } from "../ResponsibilityStatement";
+import { SortToggle } from "../SortToggle";
+import { SortMode } from "../sortRows";
 import { CardInnerBox } from "@/components/App/Projects/ProjectSubmissionsCard";
 import {
   useIsPhaseExpanded,
@@ -91,7 +94,8 @@ export const ReportsRecurringCard = ({
   reportPackages,
   audience = "proponent",
 }: ReportsRecurringCardProps) => {
-  const groups = groupReportsByPhase(reportPackages);
+  const [sort, setSort] = useState<SortMode>("condition");
+  const groups = groupReportsByPhase(reportPackages, sort);
   const hasObligations = groups.length > 0;
 
   return (
@@ -130,6 +134,12 @@ export const ReportsRecurringCard = ({
         <Box sx={{
           height: "100%"
         }}>
+          <SortToggle
+            ariaLabel="Sort reports and notifications by"
+            dateLabel="Last Submitted"
+            value={sort}
+            onChange={setSort}
+          />
           {groups.map((group) =>
             group.isAlwaysExpanded ? (
               <Box key={group.phase}>

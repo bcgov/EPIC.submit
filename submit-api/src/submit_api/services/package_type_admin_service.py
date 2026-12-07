@@ -120,6 +120,7 @@ class PackageTypeAdminService:
         locked = cls._package_count(package_type.id) > 0
         was_mandatory = package_type.mandatory
         warnings: list[str] = []
+        committed = False
         try:
             cls._apply_scalar_fields(package_type, data, locked)
             cls._apply_phases(package_type, data, locked)
@@ -132,9 +133,10 @@ class PackageTypeAdminService:
             warnings.extend(cls._phase_warnings(package_type))
             db.session.add(package_type)
             db.session.commit()
-        except Exception:
-            db.session.rollback()
-            raise
+            committed = True
+        finally:
+            if not committed:
+                db.session.rollback()
 
         current_app.logger.info(f"Updated package type {package_type.id} ({package_type.name})")
         return {**cls.get_package_type(package_type.id), 'warnings': warnings}

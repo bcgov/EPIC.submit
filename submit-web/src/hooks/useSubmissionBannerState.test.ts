@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSubmissionBannerState } from "./useSubmissionBannerState";
-import { SubmissionPackage } from "@/models/Package";
+import { SubmissionPackage, SubmissionPackageType } from "@/models/Package";
 
 vi.mock("@/utils/config", () => ({
   AppConfig: {
@@ -105,6 +105,23 @@ describe("useSubmissionBannerState", () => {
 
     expect(result.current.showRevisionRequiredBanner).toBe(true);
     expect(result.current.showSubmissionConfirmation).toBe(false);
+  });
+
+  it("returns showRevisionRequiredBanner false for an IPD package", () => {
+    const ipdPackage: SubmissionPackage = {
+      ...basePackage,
+      type: { ...basePackage.type, name: SubmissionPackageType.IPD },
+    };
+
+    const { result } = renderHook(() =>
+      useSubmissionBannerState({
+        submissionPackage: ipdPackage,
+        hasUpdatedItems: false,
+        isRevisionRequired: true,
+      }),
+    );
+
+    expect(result.current.showRevisionRequiredBanner).toBe(false);
   });
 
   it("returns showRevisionRequiredBanner false when approved (terminal takes precedence)", () => {

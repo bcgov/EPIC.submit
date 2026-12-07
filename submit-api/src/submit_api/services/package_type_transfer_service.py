@@ -66,11 +66,13 @@ class PackageTypeTransferService:
         Runs in a savepoint: a dry run reports what would change and rolls everything back.
         """
         savepoint = db.session.begin_nested()
+        applied = False
         try:
             result = cls._apply(data['package_type'])
-        except Exception:
-            savepoint.rollback()
-            raise
+            applied = True
+        finally:
+            if not applied:
+                savepoint.rollback()
         if dry_run:
             savepoint.rollback()
             result['package_type']['id'] = None
