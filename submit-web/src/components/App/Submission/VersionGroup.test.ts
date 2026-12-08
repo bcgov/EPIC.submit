@@ -111,10 +111,17 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
 
   it("checks version permission on the package's own project", () => {
     const roles = [{ account_project_id: 1, permissions: ["CREATE_PACKAGE_VERSION"] }];
-    expect(hasProjectVersionPermission(1, roles)).toBe(true);
-    expect(hasProjectVersionPermission(2, roles)).toBe(false);
-    expect(hasProjectVersionPermission(1, [{ account_project_id: 1, permissions: [] }])).toBe(false);
-    expect(hasProjectVersionPermission(1, [{ account_project_id: 1, permissions: ["CREATE_PACKAGE"] }])).toBe(true);
+    expect(hasProjectVersionPermission(1, true, roles)).toBe(true);
+    expect(hasProjectVersionPermission(2, true, roles)).toBe(false);
+    expect(hasProjectVersionPermission(1, true, [{ account_project_id: 1, permissions: [] }])).toBe(false);
+    expect(hasProjectVersionPermission(1, true, [{ account_project_id: 1, permissions: ["CREATE_PACKAGE"] }])).toBe(true);
+  });
+
+  it("preserves admin access to existing versions when versioning is later disabled", () => {
+    const admin = [{ account_project_id: 1, permissions: ["CREATE_PACKAGE"] }];
+    const collaborator = [{ account_project_id: 1, permissions: ["CREATE_PACKAGE_VERSION"] }];
+    expect(hasProjectVersionPermission(1, false, admin)).toBe(true);
+    expect(hasProjectVersionPermission(1, false, collaborator)).toBe(false);
   });
 
   describe("calculateIsLatestVersion", () => {
