@@ -57,7 +57,7 @@ export const roleDetails: Record<
   },
   [USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN]: {
     label: "Collaborator - All Submissions in Project(s)",
-    info: "Can view and edit all submissions, current and future, in the selected project(s). Cannot create new submissions or manage users.",
+    info: "Can create new submissions and package versions, and view and edit all submissions in the selected project(s). Cannot manage users.",
   },
   [USER_MANAGEMENT_ROLE.SPECIFIC_SUBMISSION_CONTRIBUTOR]: {
     label: "Collaborator - Specific Submissions",
