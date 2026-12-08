@@ -882,19 +882,19 @@ class PackageService:  # pylint: disable=too-many-public-methods
             raise BadRequestError("Cannot resubmit a package that has not been submitted")
 
         # Terminal state guards
-        if PackageStatus.APPROVED.value in package.status:
+        if PackageStatus.APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has been approved")
-        if PackageStatus.REJECTED.value in package.status:
+        if PackageStatus.REJECTED in package.status:
             raise BadRequestError("Cannot resubmit a package that has been rejected")
-        if PackageStatus.NOT_APPROVED.value in package.status:
+        if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has not been approved")
-        if PackageStatus.WITHDRAWN.value in package.status:
+        if PackageStatus.WITHDRAWN in package.status:
             raise BadRequestError("Cannot resubmit a package that has been withdrawn")
         if package.completed_on:
             raise BadRequestError("Cannot resubmit a package that has been completed")
 
         is_work_package = bool(package.account_project_work_id)
-        is_acknowledged = PackageStatus.ACKNOWLEDGED.value in package.status
+        is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
 
         # Collect non-closed update requests
         open_update_requests = [
@@ -1112,7 +1112,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _submit_package(cls, package, session):
         """Submit the package by updating its status and items."""
         # For work-related packages with IN_PROGRESS status, explicitly set to SUBMITTED
-        if package.account_project_work_id and PackageStatus.IN_PROGRESS.value in package.status:
+        if package.account_project_work_id and PackageStatus.IN_PROGRESS in package.status:
             package.status = [PackageStatus.SUBMITTED.value]
             session.add(package)
             current_app.logger.info(
@@ -1834,7 +1834,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if package.completed_on:
             raise BadRequestError(
                 "Cannot create a review for a package that has been completed")
-        if PackageStatus.REJECTED.value in package.status:
+        if PackageStatus.REJECTED in package.status:
             raise BadRequestError(
                 "Cannot create a review for a package that has been rejected")
         return package
