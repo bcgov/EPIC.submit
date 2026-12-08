@@ -313,6 +313,7 @@ export type PackageVersion = {
 };
 
 export type SubmissionPackage = {
+  archived_on?: string | null;
   id: number;
   name: string;
   description?: string;

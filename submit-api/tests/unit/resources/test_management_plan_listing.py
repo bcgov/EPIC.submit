@@ -70,17 +70,16 @@ def test_start_from_either_card(client, session, jwt, certificate):
             (2, "Water Plan"), (8, "Monitoring Terms"), (30, "Aquatic Plan")]
 
 
-@pytest.mark.parametrize("role,expected_groups,create_status", [
-    (RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value, ["active", "review_completed"], 403),
-    (RoleEnum.SUBMISSION_ADMIN.value, ["active", "not_started", "review_completed"], 201),
+@pytest.mark.parametrize("role,expected_groups", [
+    (RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value, ["active", "review_completed"]),
+    (RoleEnum.SUBMISSION_ADMIN.value, ["active", "not_started", "review_completed"]),
 ])
-def test_collaborator_permissions(client, session, jwt, certificate, role, expected_groups, create_status):
+def test_collaborator_permissions(client, session, jwt, certificate, role, expected_groups):
     """Project-specific roles control both group visibility and creation."""
     headers, project = setup_authenticated_proponent(session, jwt, role)
     url = f"/api/projects/{project.id}/management-plans"
     assert [group["group"] for group in client.get(url, headers=headers).json["groups"]] == expected_groups
-    selection = {"condition_number": 8, "plan_name": "Monitoring Terms", "type": "IEM"}
-    assert client.post(url, headers=headers, json=selection).status_code == create_status
+    assert client.post(url, headers=headers, json={}).status_code == 403
 
 
 def test_invalid_selection(client, session, jwt, certificate):

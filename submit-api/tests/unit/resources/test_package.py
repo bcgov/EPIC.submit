@@ -4,10 +4,15 @@ from http import HTTPStatus
 import pytest
 from faker import Faker
 
+from submit_api.enums.package_type import PackageApprovalType
 from submit_api.enums.role import RoleEnum
+from submit_api.models.package import PackageStatus
+from submit_api.models.user_role import UserRole
+from submit_api.services.package_service import PackageService
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import (
-    create_proponent_with_role, factory_package_model, setup_authenticated_proponent,
+    create_proponent_with_role, factory_account_model, factory_account_project_model, factory_item_model,
+    factory_package_model, factory_project_model, setup_authenticated_proponent,
 )
 
 pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
@@ -37,25 +42,79 @@ def test_create_package_as_project_admin(client, session, jwt):
     assert_package_response_valid(get_response.json, account_project.id, management_plan)
 
 
-def test_submission_admin_can_create_first_package_and_next_version(client, session, jwt):
-    """All-submissions collaborators can start and version management plans on their project."""
+def test_submission_admin_can_version_an_eligible_package(client, session, jwt):
+    """Resubmit an existing plan; the package creation and notification flow runs as usual."""
     headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
-    # The resubmission notification requires an administrator on the project.
     create_proponent_with_role(session, auth_guid=fake.uuid4(), account_id=project.account_id,
                                account_project_id=project.id, role_name=RoleEnum.PROJECT_ADMIN.value)
-    first = client.post(
-        f"/api/packages/account-projects/{project.id}",
-        json=TestPackageScenarios.get_payload(),
-        headers=headers,
-    )
-    assert first.status_code == HTTPStatus.CREATED
-    package_id = first.json["id"]
-    version = client.post(
-        f"/api/packages/{package_id}/versions", json={"package_id": package_id}, headers=headers,
-    )
-    assert version.status_code == HTTPStatus.CREATED
-    assert version.json["version"]["version"] == 2
-    assert version.json["version"]["original_package_id"] == package_id
+    package = PackageService.create_first_package(project.id, TestPackageScenarios.get_payload())
+    package.status = [PackageStatus.APPROVED]
+    session.commit()
+
+    mismatched = client.post("/api/packages/0/versions", json={"package_id": package.id}, headers=headers)
+    assert mismatched.status_code == HTTPStatus.BAD_REQUEST
+
+    url = f"/api/packages/{package.id}/versions"
+    response = client.post(url, json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json["version"]["version"] == 2
+    assert response.json["version"]["original_package_id"] == package.id
+    assert client.post(url, json={"package_id": package.id}, headers=headers).status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_submission_admin_cannot_start_packages_or_perform_staff_actions(client, session, jwt):
+    """Version permission does not grant generic create access on the same project."""
+    headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
+    package = factory_package_model(account_project=project, status=[PackageStatus.APPROVED])
+    item = factory_item_model(package=package)
+    first = client.post(f"/api/packages/account-projects/{project.id}", json=TestPackageScenarios.get_payload(),
+                        headers=headers)
+    assert first.status_code == HTTPStatus.FORBIDDEN
+    review_url = f"/api/items/{item.id}/review"
+    assert client.post(review_url, json={}, headers=headers).status_code == HTTPStatus.FORBIDDEN
+    assert client.delete(review_url, headers=headers).status_code == HTTPStatus.FORBIDDEN
+    note = client.post(f"/api/notes/submission-items/{item.id}", json={"note": "test"}, headers=headers)
+    assert note.status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.parametrize("other_entity", [False, True])
+def test_version_permission_is_project_scoped(client, session, jwt, other_entity):
+    """An assigned role grants no version access on another project in this or another account."""
+    headers, assigned = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
+    proponent_id = 5678 if other_entity else assigned.project.proponent_id
+    account_id = factory_account_model(proponent_id).id if other_entity else assigned.account_id
+    project = factory_project_model(name="Unassigned project", proponent_id=proponent_id)
+    unassigned = factory_account_project_model(account_id, project.id)
+    package = factory_package_model(account_project=unassigned, status=[PackageStatus.APPROVED])
+    response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_specific_collaborator_cannot_version_assigned_package(client, session, jwt):
+    """Contributing to a specific submission does not grant permission to create its next version."""
+    headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value)
+    package = factory_package_model(account_project=project, status=[PackageStatus.APPROVED])
+    role = UserRole.query.filter_by(account_project_id=project.id).one()
+    role.original_package_ids = [package.id]
+    session.commit()
+    response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.parametrize("status,approval_type,versioning_enabled", [
+    (PackageStatus.UNDER_REVIEW, None, True),
+    (PackageStatus.APPROVED, PackageApprovalType.C, True),
+    (PackageStatus.APPROVED, None, False),
+])
+def test_collaborator_version_eligibility(client, session, jwt, status, approval_type, versioning_enabled):
+    """The API enforces package eligibility even when the caller has version permission."""
+    headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
+    package = factory_package_model(account_project=project, status=[status])
+    package.type.approval_type = approval_type
+    package.type.versioning_enabled = versioning_enabled
+    session.commit()
+    response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
 def test_create_package_with_iem_type(client, session, jwt):

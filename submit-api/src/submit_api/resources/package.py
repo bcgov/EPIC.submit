@@ -174,13 +174,12 @@ class PackageVersions(Resource):
     @API.response(HTTPStatus.NOT_FOUND, "Not Found")
     @cross_origin(origins=allowedorigins())
     @auth.require
-    def post(original_package_id):  # pylint: disable=unused-argument
+    def post(original_package_id):
         """Create a new package version."""
         package_version_data = CreatePackageVersionSchema().load(API.payload)
         package_id = package_version_data.get("package_id")
 
-        # Check package-aware access control (mp_create, w_create, or eao_create)
-        PackageAccessControl.check_package_access(package_id, PackageOperation.CREATE)
+        PackageAccessControl.check_version_creation_access(package_id, original_package_id)
 
         package_with_created_package_version = PackageService.create_new_package_version_with_contacts(package_id)
         return PackageSchema().dump(package_with_created_package_version), HTTPStatus.CREATED

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   canProponentCreateNewVersion,
   calculateIsLatestVersion,
+  hasProjectVersionPermission,
   PROPONENT_CREATE_ELIGIBLE_STATUSES,
 } from "./versionGroupUtils";
 import { PackageVersion } from "@/models/Package";
@@ -106,6 +107,14 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
       });
       expect(result).toBe(false);
     });
+  });
+
+  it("checks version permission on the package's own project", () => {
+    const roles = [{ account_project_id: 1, permissions: ["CREATE_PACKAGE_VERSION"] }];
+    expect(hasProjectVersionPermission(1, roles)).toBe(true);
+    expect(hasProjectVersionPermission(2, roles)).toBe(false);
+    expect(hasProjectVersionPermission(1, [{ account_project_id: 1, permissions: [] }])).toBe(false);
+    expect(hasProjectVersionPermission(1, [{ account_project_id: 1, permissions: ["CREATE_PACKAGE"] }])).toBe(true);
   });
 
   describe("calculateIsLatestVersion", () => {

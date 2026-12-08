@@ -33,6 +33,7 @@ import { usePackageTableStore } from "./packageTableStore";
 import {
   canProponentCreateNewVersion,
   calculateIsLatestVersion,
+  hasProjectVersionPermission,
 } from "./versionGroupUtils";
 
 type VersionGroupProps = Readonly<{
@@ -42,7 +43,7 @@ type VersionGroupProps = Readonly<{
 export default function VersionGroup({
   currentPackageVersion,
 }: VersionGroupProps) {
-  const { userType } = useAccount();
+  const { userType, userManagementRoles } = useAccount();
   const isProponent = userType === USER_TYPE.PROPONENT;
   const [isLoading, setIsLoading] = useState(false);
   const { projectId: accountProjectIdParam, submissionPackageId } = useParams({
@@ -170,13 +171,15 @@ export default function VersionGroup({
     );
   }, [packageVersions, currentPackageVersion.version]);
 
-  const canProponentCreateVersion = useMemo(() => {
-    return canProponentCreateNewVersion({
+  const canProponentCreateVersion =
+    proponentPackage?.type.versioning_enabled &&
+    !proponentPackage.archived_on &&
+    hasProjectVersionPermission(proponentPackage.account_project_id, userManagementRoles) &&
+    canProponentCreateNewVersion({
       isProponent,
       isLatestVersion,
-      packageStatus: submissionPackage?.status,
+      packageStatus: proponentPackage.status,
     });
-  }, [isProponent, isLatestVersion, submissionPackage?.status]);
 
   const canCreateVersion =
     submissionPackage?.type.approval_type !== SubmissionPackageApprovalType.C;

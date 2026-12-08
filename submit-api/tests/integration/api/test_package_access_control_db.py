@@ -222,4 +222,4 @@ def test_proponent_create_permission(session):
 
     stranger = factory_user_model(auth_guid=fake.uuid4(), user_type=UserType.PROPONENT, session=session)
     with _Ctx(stranger.auth_guid, []):
-        assert PackageAccessControl._has_proponent_create_permission(own_package) is False
+        assert PackageAccessControl.check_package_access(own_package.id, PackageOperation.CREATE, False) is False

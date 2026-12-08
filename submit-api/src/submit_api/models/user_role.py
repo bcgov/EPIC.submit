@@ -49,7 +49,7 @@ class UserRole(BaseModel):
                 ProponentPermissionsEnum.INVITE_USERS.value,
                 ProponentPermissionsEnum.VIEW_ALL_DOCUMENTS.value
             ],
-            RoleEnum.SUBMISSION_ADMIN.value: [ProponentPermissionsEnum.CREATE_PACKAGE.value],
+            RoleEnum.SUBMISSION_ADMIN.value: [ProponentPermissionsEnum.CREATE_PACKAGE_VERSION.value],
             RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value: []
         }
         if role in permissions_map:
