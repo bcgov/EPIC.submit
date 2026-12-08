@@ -346,14 +346,12 @@ class PackageService:
             package_data["status"] = status
 
         # Use account_project_work_id from request if provided
-        if (work_id := request_data.get("account_project_work_id")) is not None:
-            work = AccountProjectWorkModel.find_by_id(work_id)
-            if not work or work.account_project_id != account_project_id:
-                raise BadRequestError("The selected work does not belong to this project.")
-            package_data["account_project_work_id"] = work_id
+        if request_data.get("account_project_work_id"):
+            package_data["account_project_work_id"] = request_data.get("account_project_work_id")
             # Set NEW status for work-related packages
             if not package_data.get("status"):
                 package_data["status"] = [PackageStatus.NEW.value]
+                work_id = request_data.get('account_project_work_id')
                 current_app.logger.info(
                     f"Setting NEW status for work-related package with work_id: {work_id}"
                 )

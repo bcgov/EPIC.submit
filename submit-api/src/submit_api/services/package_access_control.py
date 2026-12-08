@@ -23,7 +23,7 @@ from flask_restx import abort
 
 from submit_api.auth import jwt
 from submit_api.enums.package_operation import PackageOperation
-from submit_api.enums.role import ProponentPermissionsEnum, RoleEnum
+from submit_api.enums.role import ProponentPermissionsEnum
 from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
 from submit_api.models.user import UserType
@@ -39,9 +39,7 @@ class PackageAccessControl:
     def check_package_access(
         package_id: int,
         operation: PackageOperation,
-        abort_on_failure: bool = True,
-        *,
-        creating_version: bool = False,
+        abort_on_failure: bool = True
     ) -> bool:
         """
         Check if current user has permission for operation on package.
@@ -50,7 +48,6 @@ class PackageAccessControl:
             package_id: Package ID to check access for
             operation: Operation being performed (READ, EDIT, CREATE, APPROVE)
             abort_on_failure: If True, abort with 403; if False, return bool
-            creating_version: True when creating the next package version
 
         Returns:
             bool: True if access granted, False otherwise (when abort_on_failure=False)
@@ -64,7 +61,7 @@ class PackageAccessControl:
         if not package or not user:
             return False
 
-        has_access = PackageAccessControl._evaluate_access(package, user, operation, creating_version)
+        has_access = PackageAccessControl._evaluate_access(package, user, operation)
 
         if not has_access and abort_on_failure:
             abort(HTTPStatus.FORBIDDEN, f"Access denied for {operation.value} operation on this package")
@@ -94,7 +91,7 @@ class PackageAccessControl:
         return package, user
 
     @staticmethod
-    def _evaluate_access(package, user, operation, creating_version):
+    def _evaluate_access(package, user, operation):
         """Evaluate whether user has access for the given operation on package."""
         # FULL_ACCESS role bypasses all checks
         if user.type == UserType.STAFF and jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]):
@@ -102,7 +99,7 @@ class PackageAccessControl:
 
         # Proponent CREATE is handled via project-level permissions
         if user.type == UserType.PROPONENT and operation == PackageOperation.CREATE:
-            return PackageAccessControl._has_proponent_create_permission(package, creating_version)
+            return PackageAccessControl._has_proponent_create_permission(package)
 
         # Determine package category and check access
         if package.account_project_work_id:
@@ -285,7 +282,7 @@ class PackageAccessControl:
         return False
 
     @staticmethod
-    def _has_proponent_create_permission(package: PackageModel, creating_version: bool) -> bool:
+    def _has_proponent_create_permission(package: PackageModel) -> bool:
         """Check if current proponent user has CREATE_PACKAGE permission on the package's project."""
         user = UserModel.get_by_guid(TokenInfo.get_username())
         if not user or not user.account_user or not user.account_user.roles:
@@ -304,9 +301,8 @@ class PackageAccessControl:
         if not matched_roles:
             return False
 
-        # Staff notes and reviews also use CREATE. Collaborators only gain access to package creation.
+        # Check that at least one matched role has the required permission
         return any(
             required_permission in role.permissions
-            and (creating_version or role.role.role_name != RoleEnum.SUBMISSION_ADMIN.value)
             for role in matched_roles
         )
