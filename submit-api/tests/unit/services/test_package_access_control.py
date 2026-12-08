@@ -198,7 +198,7 @@ class TestProponentPermissionOnlyForCreate:
         mock_contains_role, mock_check_perms,
         mock_package, mock_proponent_user
     ):
-        """Proponent READ operation does not grant access via package creation permission."""
+        """Proponent READ operation does not trigger _has_proponent_create_permission."""
         mock_find_pkg.return_value = mock_package
         mock_proponent_user.account_user = Mock()
         mock_proponent_user.account_user.roles = []
@@ -226,7 +226,7 @@ class TestProponentPermissionOnlyForCreate:
         mock_contains_role, mock_check_perms,
         mock_package, mock_proponent_user
     ):
-        """Proponent EDIT operation does not grant access via package creation permission."""
+        """Proponent EDIT operation does not trigger _has_proponent_create_permission."""
         mock_find_pkg.return_value = mock_package
         mock_proponent_user.account_user = Mock()
         mock_proponent_user.account_user.roles = []
@@ -251,7 +251,7 @@ class TestProponentPermissionOnlyForCreate:
         mock_contains_role, mock_check_perms,
         mock_package, mock_proponent_user
     ):
-        """Proponent APPROVE operation does not grant access via package creation permission."""
+        """Proponent APPROVE operation does not trigger _has_proponent_create_permission."""
         mock_find_pkg.return_value = mock_package
         mock_proponent_user.account_user = Mock()
         mock_proponent_user.account_user.roles = []

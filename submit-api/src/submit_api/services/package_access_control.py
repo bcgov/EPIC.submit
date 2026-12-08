@@ -23,22 +23,13 @@ from flask_restx import abort
 
 from submit_api.auth import jwt
 from submit_api.enums.package_operation import PackageOperation
-from submit_api.enums.package_type import PackageApprovalType
 from submit_api.enums.role import ProponentPermissionsEnum, RoleEnum
 from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
-from submit_api.models.package import PackageStatus
 from submit_api.models.user import UserType
 from submit_api.utils.constants import MP_VIEW_PACKAGE_TYPES, MP_ROLE_OPERATIONS, W_ROLE_OPERATIONS
 from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.token_info import TokenInfo
-
-
-# Terminal outcomes for which the proponent can start a new version from the package page.
-PROPONENT_VERSION_STATUSES = {
-    PackageStatus.APPROVED, PackageStatus.ACCEPTED, PackageStatus.SATISFIED,
-    PackageStatus.REVIEWED, PackageStatus.NO_REVISION_REQUIRED,
-}
 
 
 class PackageAccessControl:
@@ -48,7 +39,9 @@ class PackageAccessControl:
     def check_package_access(
         package_id: int,
         operation: PackageOperation,
-        abort_on_failure: bool = True
+        abort_on_failure: bool = True,
+        *,
+        creating_version: bool = False,
     ) -> bool:
         """
         Check if current user has permission for operation on package.
@@ -57,6 +50,7 @@ class PackageAccessControl:
             package_id: Package ID to check access for
             operation: Operation being performed (READ, EDIT, CREATE, APPROVE)
             abort_on_failure: If True, abort with 403; if False, return bool
+            creating_version: True when creating the next package version
 
         Returns:
             bool: True if access granted, False otherwise (when abort_on_failure=False)
@@ -70,29 +64,12 @@ class PackageAccessControl:
         if not package or not user:
             return False
 
-        has_access = PackageAccessControl._evaluate_access(package, user, operation)
+        has_access = PackageAccessControl._evaluate_access(package, user, operation, creating_version)
 
         if not has_access and abort_on_failure:
             abort(HTTPStatus.FORBIDDEN, f"Access denied for {operation.value} operation on this package")
 
         return has_access
-
-    @classmethod
-    def check_version_creation_access(cls, package_id, original_package_id):
-        """Allow a scoped collaborator to version an eligible package on their assigned project."""
-        package, user = cls._validate_package_and_user(package_id, abort_on_failure=True)
-        if not cls._evaluate_access(package, user, PackageOperation.CREATE):
-            if user.type != UserType.PROPONENT or not cls._has_project_create_permission(
-                user, package, allow_collaborator=True
-            ):
-                abort(HTTPStatus.FORBIDDEN, "Access denied for creating a package version")
-
-            if (not package.type.versioning_enabled or package.type.approval_type == PackageApprovalType.C
-                    or PROPONENT_VERSION_STATUSES.isdisjoint(package.status)):
-                abort(HTTPStatus.BAD_REQUEST, "This package is not eligible for a new version")
-
-        if not package.version or package.version.original_package_id != original_package_id:
-            abort(HTTPStatus.BAD_REQUEST, "Package does not belong to this version history")
 
     @staticmethod
     def _validate_package_and_user(package_id, abort_on_failure):
@@ -117,7 +94,7 @@ class PackageAccessControl:
         return package, user
 
     @staticmethod
-    def _evaluate_access(package, user, operation):
+    def _evaluate_access(package, user, operation, creating_version):
         """Evaluate whether user has access for the given operation on package."""
         # FULL_ACCESS role bypasses all checks
         if user.type == UserType.STAFF and jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]):
@@ -125,7 +102,7 @@ class PackageAccessControl:
 
         # Proponent CREATE is handled via project-level permissions
         if user.type == UserType.PROPONENT and operation == PackageOperation.CREATE:
-            return PackageAccessControl._has_project_create_permission(user, package)
+            return PackageAccessControl._has_proponent_create_permission(package, creating_version)
 
         # Determine package category and check access
         if package.account_project_work_id:
@@ -308,11 +285,28 @@ class PackageAccessControl:
         return False
 
     @staticmethod
-    def _has_project_create_permission(user, package, *, allow_collaborator=False):
-        """Collaborators can create packages, but cannot use CREATE to write staff reviews or notes."""
-        return bool(user.account_user) and any(
-            role.account_project_id == package.account_project_id
-            and ProponentPermissionsEnum.CREATE_PACKAGE.value in role.permissions
-            and (allow_collaborator or role.role.role_name != RoleEnum.SUBMISSION_ADMIN.value)
-            for role in user.account_user.roles
+    def _has_proponent_create_permission(package: PackageModel, creating_version: bool) -> bool:
+        """Check if current proponent user has CREATE_PACKAGE permission on the package's project."""
+        user = UserModel.get_by_guid(TokenInfo.get_username())
+        if not user or not user.account_user or not user.account_user.roles:
+            return False
+
+        account_project_id = package.account_project_id
+        user_roles = user.account_user.roles
+        required_permission = ProponentPermissionsEnum.CREATE_PACKAGE.value
+
+        # Find roles matching the package's project
+        matched_roles = [
+            role for role in user_roles
+            if role.account_project_id == account_project_id
+        ]
+
+        if not matched_roles:
+            return False
+
+        # Staff notes and reviews also use CREATE. Collaborators only gain access to package creation.
+        return any(
+            required_permission in role.permissions
+            and (creating_version or role.role.role_name != RoleEnum.SUBMISSION_ADMIN.value)
+            for role in matched_roles
         )

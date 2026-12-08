@@ -57,7 +57,7 @@ export const roleDetails: Record<
   },
   [USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN]: {
     label: "Collaborator - All Submissions",
-    info: "Create new submissions and package versions, and view and contribute to all submissions on assigned projects.",
+    info: "Access all existing submissions to view and contribute.",
   },
   [USER_MANAGEMENT_ROLE.SPECIFIC_SUBMISSION_CONTRIBUTOR]: {
     label: "Collaborator - Specific Submissions",

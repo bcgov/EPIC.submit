@@ -27,12 +27,13 @@ def test_admin_roles_have_view_all_documents_permission():
         assert ProponentPermissionsEnum.VIEW_ALL_DOCUMENTS.value in perms
 
 
-def test_collaborator_create_permissions():
-    """Only the all-submissions collaborator can create packages."""
-    assert UserRole.get_permissions_from_role(RoleEnum.SUBMISSION_ADMIN.value) == [
-        ProponentPermissionsEnum.CREATE_PACKAGE.value
-    ]
-    assert UserRole.get_permissions_from_role(RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value) == []
+def test_collaborator_roles_lack_view_all_documents_permission():
+    """Collaborator roles are not granted the view all documents permission."""
+    for role in (RoleEnum.SUBMISSION_ADMIN, RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR):
+        perms = UserRole.get_permissions_from_role(role.value)
+        assert ProponentPermissionsEnum.VIEW_ALL_DOCUMENTS.value not in perms
+        expected = [ProponentPermissionsEnum.CREATE_PACKAGE.value] if role == RoleEnum.SUBMISSION_ADMIN else []
+        assert perms == expected
 
 
 def test_get_permissions_from_role_unknown():
