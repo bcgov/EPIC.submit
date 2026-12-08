@@ -24,7 +24,7 @@ from flask_restx import abort
 from submit_api.auth import jwt
 from submit_api.enums.package_operation import PackageOperation
 from submit_api.enums.package_type import PackageApprovalType
-from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.enums.role import ProponentPermissionsEnum, RoleEnum
 from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
 from submit_api.models.package import PackageStatus
@@ -82,8 +82,8 @@ class PackageAccessControl:
         """Allow a scoped collaborator to version an eligible package on their assigned project."""
         package, user = cls._validate_package_and_user(package_id, abort_on_failure=True)
         if not cls._evaluate_access(package, user, PackageOperation.CREATE):
-            if user.type != UserType.PROPONENT or not cls._has_project_permission(
-                user, package, ProponentPermissionsEnum.CREATE_PACKAGE_VERSION
+            if user.type != UserType.PROPONENT or not cls._has_project_create_permission(
+                user, package, allow_collaborator=True
             ):
                 abort(HTTPStatus.FORBIDDEN, "Access denied for creating a package version")
 
@@ -125,7 +125,7 @@ class PackageAccessControl:
 
         # Proponent CREATE is handled via project-level permissions
         if user.type == UserType.PROPONENT and operation == PackageOperation.CREATE:
-            return PackageAccessControl._has_project_permission(user, package, ProponentPermissionsEnum.CREATE_PACKAGE)
+            return PackageAccessControl._has_project_create_permission(user, package)
 
         # Determine package category and check access
         if package.account_project_work_id:
@@ -308,9 +308,11 @@ class PackageAccessControl:
         return False
 
     @staticmethod
-    def _has_project_permission(user, package, permission):
-        """Check active role assignments for the project that owns the stored package."""
+    def _has_project_create_permission(user, package, *, allow_collaborator=False):
+        """Collaborators can create packages, but cannot use CREATE to write staff reviews or notes."""
         return bool(user.account_user) and any(
-            role.account_project_id == package.account_project_id and permission.value in role.permissions
+            role.account_project_id == package.account_project_id
+            and ProponentPermissionsEnum.CREATE_PACKAGE.value in role.permissions
+            and (allow_collaborator or role.role.role_name != RoleEnum.SUBMISSION_ADMIN.value)
             for role in user.account_user.roles
         )

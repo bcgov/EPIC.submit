@@ -1,22 +1,8 @@
-import type { Role } from "@/models/AccountUser";
-import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import {
   NonCanonicalPackageStatus,
   PackageStatus,
   PackageVersion,
 } from "@/models/Package";
-
-export function hasProjectVersionPermission(
-  projectId: number,
-  versioningEnabled: boolean,
-  roles: Pick<Role, "account_project_id" | "permissions">[] = [],
-): boolean {
-  return roles.some(role =>
-    role.account_project_id === projectId &&
-    (role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE) ||
-      (versioningEnabled && role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE_VERSION))),
-  );
-}
 
 // NO_REVISION_REQUIRED is the proponent-facing (non-canonical) mapping of the
 // SATISFIED status (see package_service._map_canonical_statuses), so the entity

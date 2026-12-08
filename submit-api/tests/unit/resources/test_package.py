@@ -6,6 +6,7 @@ from faker import Faker
 
 from submit_api.enums.package_type import PackageApprovalType
 from submit_api.enums.role import RoleEnum
+from submit_api.models.account_project_work import AccountProjectWork
 from submit_api.models.package import PackageStatus
 from submit_api.models.user_role import UserRole
 from submit_api.services.package_service import PackageService
@@ -13,7 +14,8 @@ from submit_api.utils.roles import EpicSubmitRole
 from tests.utilities.factory_scenarios import TestJwtClaims, TestPackageScenarios
 from tests.utilities.factory_utils import (
     create_proponent_with_role, factory_account_model, factory_account_project_model, factory_auth_header,
-    factory_item_model, factory_package_model, factory_project_model, factory_user_model, setup_authenticated_proponent,
+    factory_item_model, factory_package_model, factory_project_model, factory_track_phase, factory_track_work,
+    factory_user_model, setup_authenticated_proponent,
 )
 
 
@@ -89,14 +91,14 @@ def test_submission_admin_can_version_an_eligible_package(client, session, jwt):
     assert client.post(url, json={"package_id": package.id}, headers=headers).status_code == HTTPStatus.BAD_REQUEST
 
 
-def test_submission_admin_cannot_start_packages_or_perform_staff_actions(client, session, jwt):
-    """Version permission does not grant generic create access on the same project."""
+def test_submission_admin_can_start_packages_but_cannot_perform_staff_actions(client, session, jwt):
+    """Creating packages does not grant access to staff reviews or notes."""
     headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
     package = factory_package_model(account_project=project, status=[PackageStatus.APPROVED])
     item = factory_item_model(package=package)
     first = client.post(f"/api/packages/account-projects/{project.id}", json=TestPackageScenarios.get_payload(),
                         headers=headers)
-    assert first.status_code == HTTPStatus.FORBIDDEN
+    assert first.status_code == HTTPStatus.CREATED
     review_url = f"/api/items/{item.id}/review"
     assert client.post(review_url, json={}, headers=headers).status_code == HTTPStatus.FORBIDDEN
     assert client.delete(review_url, headers=headers).status_code == HTTPStatus.FORBIDDEN
@@ -115,6 +117,22 @@ def test_version_permission_is_project_scoped(client, session, jwt, other_entity
     package = factory_package_model(account_project=unassigned, status=[PackageStatus.APPROVED])
     response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
     assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.parametrize("same_project,expected", [(True, HTTPStatus.CREATED), (False, HTTPStatus.BAD_REQUEST)])
+def test_submission_admin_can_only_link_work_from_the_package_project(client, session, jwt, same_project, expected):
+    """The package and the selected work must belong to the same project."""
+    headers, assigned = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
+    work_project = assigned
+    if not same_project:
+        other = factory_project_model(name="Other project", proponent_id=assigned.project.proponent_id)
+        work_project = factory_account_project_model(assigned.account_id, other.id)
+    phase = factory_track_phase(session)
+    work = factory_track_work(session, work_project.project_id, phase_id=phase.id)
+    link = AccountProjectWork.get_or_create(work_project.id, work.id)
+    payload = {**TestPackageScenarios.get_payload(), "account_project_work_id": link.id}
+    response = client.post(f"/api/packages/account-projects/{assigned.id}", json=payload, headers=headers)
+    assert response.status_code == expected
 
 
 def test_specific_collaborator_cannot_version_assigned_package(client, session, jwt):

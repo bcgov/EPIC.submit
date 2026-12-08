@@ -28,9 +28,9 @@ def test_admin_roles_have_view_all_documents_permission():
 
 
 def test_collaborator_create_permissions():
-    """The collaborator permission is limited to versioning an existing package."""
+    """Only the all-submissions collaborator can create packages."""
     assert UserRole.get_permissions_from_role(RoleEnum.SUBMISSION_ADMIN.value) == [
-        ProponentPermissionsEnum.CREATE_PACKAGE_VERSION.value
+        ProponentPermissionsEnum.CREATE_PACKAGE.value
     ]
     assert UserRole.get_permissions_from_role(RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value) == []
 
