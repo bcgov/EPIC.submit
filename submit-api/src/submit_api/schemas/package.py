@@ -112,6 +112,17 @@ class CreateUpdateRequestSchema(Schema):
                         validate=validate.Length(min=1))
 
 
+class AcceptUpdateRequestSchema(Schema):
+    """Accept update request schema."""
+
+    class Meta:  # pylint: disable=too-few-public-methods
+        """Exclude unknown fields in the deserialized output."""
+
+        unknown = EXCLUDE
+
+    verify_documents = fields.Bool(data_key="verify_documents", load_default=False)
+
+
 class CreateUpdateRequestNoteSchema(Schema):
     """create update request note schema."""
 

@@ -15,6 +15,7 @@
 
 from http import HTTPStatus
 
+from flask import request
 from flask_cors import cross_origin
 from flask_restx import Namespace, Resource, abort
 
@@ -26,9 +27,9 @@ from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.project import StartManagementPlanSchema
 from submit_api.schemas.package import (
-    CreatePackageVersionSchema, CreateUpdateRequestNoteSchema, CreateUpdateRequestSchema, PackageSchema,
-    PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState, StaffPackageSchema,
-    RefusePackageSchema)
+    AcceptUpdateRequestSchema, CreatePackageVersionSchema, CreateUpdateRequestNoteSchema, CreateUpdateRequestSchema,
+    PackageSchema, PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState,
+    StaffPackageSchema, RefusePackageSchema)
 from submit_api.services import authorization
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
@@ -52,6 +53,9 @@ create_update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
 )
 update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, PackageUpdateRequestSchema(), "UpdateRequest"
+)
+accept_update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
+    API, AcceptUpdateRequestSchema(), "AcceptUpdateRequest"
 )
 create_update_request_note_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, CreateUpdateRequestNoteSchema(), "CreateUpdateRequestNote"
@@ -226,7 +230,7 @@ class PackageUpdateRequest(Resource):
 
     @staticmethod
     @ApiHelper.swagger_decorators(API, endpoint_description="Accept a update request for a package")
-    @API.expect(create_update_request_model)
+    @API.expect(accept_update_request_model)
     @API.response(
         code=HTTPStatus.OK, model=package_model, description="Update Request"
     )
@@ -240,7 +244,9 @@ class PackageUpdateRequest(Resource):
         # Item-level permissions (including GIS) are validated in PackageService.accept_update_request
         authorization.has_access_to_package(package_id)
 
-        accept_update_request = PackageService.accept_update_request(package_id, update_request_id)
+        accept_data = AcceptUpdateRequestSchema().load(request.get_json(silent=True) or {})
+        accept_update_request = PackageService.accept_update_request(
+            package_id, update_request_id, verify_documents=accept_data["verify_documents"])
         return StaffPackageSchema().dump(accept_update_request), HTTPStatus.OK
 
     @staticmethod

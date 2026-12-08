@@ -336,7 +336,37 @@ describe("useUpdateRequests", () => {
       expect(acceptMutateAsync).toHaveBeenCalledWith({
         packageId: 3,
         updateRequestId: 20,
+        verifyDocuments: false,
       });
+      expect(mockNotify.success).toHaveBeenCalledWith(
+        "Update request accepted successfully",
+      );
+    });
+
+    it("accepts and verifies documents with the given confirmation", async () => {
+      const { result } = setup(buildPackage());
+      await act(() =>
+        result.current.handleAcceptUpdate(20, {
+          verifyDocuments: true,
+          successMessage: "Update accepted and 2 documents verified",
+        }),
+      );
+      expect(acceptMutateAsync).toHaveBeenCalledWith({
+        packageId: 3,
+        updateRequestId: 20,
+        verifyDocuments: true,
+      });
+      expect(mockNotify.success).toHaveBeenCalledTimes(1);
+      expect(mockNotify.success).toHaveBeenCalledWith(
+        "Update accepted and 2 documents verified",
+      );
+    });
+
+    it("shows no confirmation when accepting fails", async () => {
+      acceptMutateAsync.mockRejectedValue(new Error("x"));
+      const { result } = setup(buildPackage());
+      await act(() => result.current.handleAcceptUpdate(20));
+      expect(mockNotify.success).not.toHaveBeenCalled();
     });
 
     it("swallows accept errors", async () => {
@@ -369,12 +399,10 @@ describe("useUpdateRequests", () => {
     const getOptions = (m: typeof mockAccept | typeof mockWithdraw) =>
       (m.mock.calls[0][0] as unknown as MutationOptions).options!;
 
-    it("notifies and invalidates when accept succeeds", () => {
+    it("invalidates when accept succeeds, leaving the confirmation to the handler", () => {
       setup(buildPackage());
       getOptions(mockAccept).onSuccess!();
-      expect(mockNotify.success).toHaveBeenCalledWith(
-        "Update request accepted successfully",
-      );
+      expect(mockNotify.success).not.toHaveBeenCalled();
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["packages", 3] });
     });
 

@@ -382,13 +382,16 @@ const createPackageUpdateRequest = ({
 const acceptUpdateRequest = ({
   packageId,
   updateRequestId,
+  verifyDocuments = false,
 }: {
   packageId: number;
   updateRequestId: number;
+  verifyDocuments?: boolean;
 }) => {
   return submitRequest<SubmissionPackage>({
     url: `/packages/${packageId}/update-request/${updateRequestId}`,
     method: "patch",
+    data: { verify_documents: verifyDocuments },
   });
 };
 

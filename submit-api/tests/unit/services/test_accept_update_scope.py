@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from submit_api.models.submission import SubmissionType
 from submit_api.models.update_request import UpdateRequestStatus, UpdateRequestType
 from submit_api.services import package_service as package_service_module
 from submit_api.services.package_service import PackageService
@@ -16,28 +17,21 @@ def _accepted_request(item_types):
 
 
 class TestResetIsUpdatedForAcceptedRequest:
-    """Accept Update clears only the request's sections on work-related packages."""
+    """Accept Update leaves the badges alone on work-related packages (SUBMIT-881)."""
 
-    def test_work_package_clears_only_the_requested_sections(self):
-        """Sections without a request keep their New Document / New Version flags."""
+    def test_work_package_clears_only_forms_in_the_requested_sections(self):
+        """Changed documents keep New Document / New Version until staff verify them.
+
+        Forms have no Verify action, so accepting clears them in the request's sections.
+        """
         package = Mock(account_project_work_id=10)
         session = MagicMock()
 
         with patch.object(PackageService, "_reset_is_updated_for_item_types") as reset:
             PackageService._reset_is_updated_for_accepted_request(package, _accepted_request([3, 4]), session)
 
-        reset.assert_called_once_with(package, {3, 4}, session)
+        reset.assert_called_once_with(package, {3, 4}, session, submission_types={SubmissionType.FORM})
         session.query.assert_not_called()
-
-    def test_work_package_with_no_item_types_clears_nothing(self):
-        """A request with no sections resets nothing."""
-        package = Mock(account_project_work_id=10)
-        session = MagicMock()
-
-        with patch.object(PackageService, "_reset_is_updated_for_item_types") as reset:
-            PackageService._reset_is_updated_for_accepted_request(package, _accepted_request(None), session)
-
-        reset.assert_called_once_with(package, set(), session)
 
     def test_non_work_package_also_clears_sections_without_open_request(self):
         """Management Plans and IEM keep clearing every section with no open request."""

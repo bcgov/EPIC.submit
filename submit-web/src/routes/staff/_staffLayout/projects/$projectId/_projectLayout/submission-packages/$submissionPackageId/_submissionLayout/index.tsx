@@ -21,6 +21,7 @@ import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useStaffSubmissionPage } from "@/hooks/useStaffSubmissionPage";
 import { useUpdateRequests } from "@/hooks/useUpdateRequests";
 import { useSendRequestsWithWarning } from "@/hooks/useSendRequestsWithWarning";
+import { useAcceptUpdateWithVerification } from "@/hooks/useAcceptUpdateWithVerification";
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
@@ -105,6 +106,13 @@ export default function SubmissionPage() {
   const handleSendRequestsClick = useSendRequestsWithWarning({
     submissionPackage,
     sendRequests: handleSendRequests,
+    openModal: setOpenModal,
+    closeModal: setCloseModal,
+  });
+
+  const handleAcceptUpdateClick = useAcceptUpdateWithVerification({
+    submissionPackage,
+    acceptUpdate: handleAcceptUpdate,
     openModal: setOpenModal,
     closeModal: setCloseModal,
   });
@@ -290,7 +298,7 @@ export default function SubmissionPage() {
                   onRemoveFlag={handleRemoveRequest}
                   onUpdateNote={handleUpdateNote}
                   onSendRequests={handleSendRequestsClick}
-                  onAcceptUpdate={handleAcceptUpdate}
+                  onAcceptUpdate={handleAcceptUpdateClick}
                   onWithdrawUpdate={
                     canWithdrawUpdate ? handleWithdrawUpdate : undefined
                   }

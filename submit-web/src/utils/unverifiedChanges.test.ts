@@ -34,8 +34,33 @@ describe("getUnverifiedChanges", () => {
         sectionName: "Engagement Plan",
         fileName: "plan.pdf",
         badge: "NEW_DOCUMENT",
+        isGeospatial: false,
       },
     ]);
+  });
+
+  it("names the section as the page does", () => {
+    const result = getUnverifiedChanges(
+      buildPackage([submission()], {
+        items: [
+          { type: { name: "Upload Files/Documents" }, submissions: [submission()] },
+        ],
+      }),
+    );
+
+    expect(result[0].sectionName).toBe("Files/Documents");
+  });
+
+  it("marks documents in the Geospatial Information section", () => {
+    const result = getUnverifiedChanges(
+      buildPackage([submission()], {
+        items: [
+          { type: { name: "Geospatial Information" }, submissions: [submission()] },
+        ],
+      }),
+    );
+
+    expect(result[0].isGeospatial).toBe(true);
   });
 
   it("labels a replaced document as a new version", () => {

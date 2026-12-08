@@ -80,6 +80,7 @@ describe("useSendRequestsWithWarning", () => {
         sectionName: "Engagement Plan",
         fileName: "plan.pdf",
         badge: "NEW_DOCUMENT",
+        isGeospatial: false,
       },
     ]);
   });
