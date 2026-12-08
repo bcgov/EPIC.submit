@@ -9,10 +9,11 @@ from submit_api.enums.role import RoleEnum
 from submit_api.models.package import PackageStatus
 from submit_api.models.user_role import UserRole
 from submit_api.services.package_service import PackageService
-from tests.utilities.factory_scenarios import TestPackageScenarios
+from submit_api.utils.roles import EpicSubmitRole
+from tests.utilities.factory_scenarios import TestJwtClaims, TestPackageScenarios
 from tests.utilities.factory_utils import (
-    create_proponent_with_role, factory_account_model, factory_account_project_model, factory_item_model,
-    factory_package_model, factory_project_model, setup_authenticated_proponent,
+    create_proponent_with_role, factory_account_model, factory_account_project_model, factory_auth_header,
+    factory_item_model, factory_package_model, factory_project_model, factory_user_model, setup_authenticated_proponent,
 )
 
 pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
@@ -40,6 +41,34 @@ def test_create_package_as_project_admin(client, session, jwt):
     get_response = client.get(f"/api/packages/{package_id}", headers=headers)
     assert get_response.status_code == HTTPStatus.OK
     assert_package_response_valid(get_response.json, account_project.id, management_plan)
+
+
+@pytest.mark.parametrize("role", [RoleEnum.ACCOUNT_PRIMARY_ADMIN, RoleEnum.PROJECT_ADMIN])
+def test_admin_can_version_an_existing_package_after_configuration_change(client, session, jwt, role):
+    """Existing versioned packages retain the administrator flow after their type is reconfigured."""
+    headers, project = setup_authenticated_proponent(session, jwt, role=role.value)
+    package = PackageService.create_first_package(project.id, TestPackageScenarios.get_payload())
+    package.type.versioning_enabled = False
+    package.status = [PackageStatus.APPROVED]
+    session.commit()
+
+    response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json["version"]["version"] == 2
+
+
+@pytest.mark.parametrize("role", [EpicSubmitRole.MP_CREATE, EpicSubmitRole.FULL_ACCESS])
+def test_staff_can_create_a_management_plan_version(client, session, jwt, role):
+    """Staff with create access can request a new version before the plan reaches a terminal status."""
+    _, project = setup_authenticated_proponent(session, jwt)
+    package = PackageService.create_first_package(project.id, TestPackageScenarios.get_payload())
+    claims = {**TestJwtClaims.staff_admin_role, "realm_access": {"roles": [role.value]}}
+    factory_user_model(auth_guid=claims["preferred_username"], session=session)
+    headers = factory_auth_header(jwt, claims)
+
+    response = client.post(f"/api/packages/{package.id}/versions", json={"package_id": package.id}, headers=headers)
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json["version"]["version"] == 2
 
 
 def test_submission_admin_can_version_an_eligible_package(client, session, jwt):

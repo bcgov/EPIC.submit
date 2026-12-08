@@ -172,9 +172,13 @@ export default function VersionGroup({
   }, [packageVersions, currentPackageVersion.version]);
 
   const canProponentCreateVersion =
-    proponentPackage?.type.versioning_enabled &&
+    proponentPackage &&
     !proponentPackage.archived_on &&
-    hasProjectVersionPermission(proponentPackage.account_project_id, userManagementRoles) &&
+    hasProjectVersionPermission(
+      proponentPackage.account_project_id,
+      proponentPackage.type.versioning_enabled,
+      userManagementRoles,
+    ) &&
     canProponentCreateNewVersion({
       isProponent,
       isLatestVersion,

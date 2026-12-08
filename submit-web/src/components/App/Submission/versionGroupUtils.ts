@@ -7,13 +7,14 @@ import {
 } from "@/models/Package";
 
 export function hasProjectVersionPermission(
-  projectId: number | undefined,
+  projectId: number,
+  versioningEnabled: boolean,
   roles: Pick<Role, "account_project_id" | "permissions">[] = [],
 ): boolean {
   return roles.some(role =>
     role.account_project_id === projectId &&
-    (role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE_VERSION) ||
-      role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE)),
+    (role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE) ||
+      (versioningEnabled && role.permissions.includes(ACCOUNT_USER_PERMISSIONS.CREATE_PACKAGE_VERSION))),
   );
 }
 
