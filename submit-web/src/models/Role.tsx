@@ -57,7 +57,7 @@ export const roleDetails: Record<
   },
   [USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN]: {
     label: "Collaborator - All Submissions",
-    info: "Create new submissions and package versions, and view and contribute to all submissions on assigned projects.",
+    info: "View and contribute to existing submissions on assigned projects, including creating the next version of an eligible package.",
   },
   [USER_MANAGEMENT_ROLE.SPECIFIC_SUBMISSION_CONTRIBUTOR]: {
     label: "Collaborator - Specific Submissions",
@@ -67,6 +67,7 @@ export const roleDetails: Record<
 
 export enum ACCOUNT_USER_PERMISSIONS {
   CREATE_PACKAGE = "CREATE_PACKAGE",
+  CREATE_PACKAGE_VERSION = "CREATE_PACKAGE_VERSION",
   SUBMIT_PACKAGE = "SUBMIT_PACKAGE",
   INVITE_USERS = "INVITE_USERS",
   VIEW_ALL_DOCUMENTS = "VIEW_ALL_DOCUMENTS",

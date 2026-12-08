@@ -23,13 +23,22 @@ from flask_restx import abort
 
 from submit_api.auth import jwt
 from submit_api.enums.package_operation import PackageOperation
+from submit_api.enums.package_type import PackageApprovalType
 from submit_api.enums.role import ProponentPermissionsEnum
 from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
+from submit_api.models.package import PackageStatus
 from submit_api.models.user import UserType
 from submit_api.utils.constants import MP_VIEW_PACKAGE_TYPES, MP_ROLE_OPERATIONS, W_ROLE_OPERATIONS
 from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.token_info import TokenInfo
+
+
+# Terminal outcomes for which the proponent can start a new version from the package page.
+PROPONENT_VERSION_STATUSES = {
+    PackageStatus.APPROVED, PackageStatus.ACCEPTED, PackageStatus.SATISFIED,
+    PackageStatus.REVIEWED, PackageStatus.NO_REVISION_REQUIRED,
+}
 
 
 class PackageAccessControl:
@@ -68,6 +77,23 @@ class PackageAccessControl:
 
         return has_access
 
+    @classmethod
+    def check_version_creation_access(cls, package_id, original_package_id):
+        """Allow a scoped collaborator to version an eligible package on their assigned project."""
+        package, user = cls._validate_package_and_user(package_id, abort_on_failure=True)
+        if not cls._evaluate_access(package, user, PackageOperation.CREATE):
+            if user.type != UserType.PROPONENT or not cls._has_project_permission(
+                user, package, ProponentPermissionsEnum.CREATE_PACKAGE_VERSION
+            ):
+                abort(HTTPStatus.FORBIDDEN, "Access denied for creating a package version")
+
+            if (not package.type.versioning_enabled or package.type.approval_type == PackageApprovalType.C
+                    or PROPONENT_VERSION_STATUSES.isdisjoint(package.status)):
+                abort(HTTPStatus.BAD_REQUEST, "This package is not eligible for a new version")
+
+        if not package.version or package.version.original_package_id != original_package_id:
+            abort(HTTPStatus.BAD_REQUEST, "Package does not belong to this version history")
+
     @staticmethod
     def _validate_package_and_user(package_id, abort_on_failure):
         """Validate and retrieve the package and user, aborting on failure if configured."""
@@ -99,7 +125,7 @@ class PackageAccessControl:
 
         # Proponent CREATE is handled via project-level permissions
         if user.type == UserType.PROPONENT and operation == PackageOperation.CREATE:
-            return PackageAccessControl._has_proponent_create_permission(package)
+            return PackageAccessControl._has_project_permission(user, package, ProponentPermissionsEnum.CREATE_PACKAGE)
 
         # Determine package category and check access
         if package.account_project_work_id:
@@ -282,27 +308,9 @@ class PackageAccessControl:
         return False
 
     @staticmethod
-    def _has_proponent_create_permission(package: PackageModel) -> bool:
-        """Check if current proponent user has CREATE_PACKAGE permission on the package's project."""
-        user = UserModel.get_by_guid(TokenInfo.get_username())
-        if not user or not user.account_user or not user.account_user.roles:
-            return False
-
-        account_project_id = package.account_project_id
-        user_roles = user.account_user.roles
-        required_permission = ProponentPermissionsEnum.CREATE_PACKAGE.value
-
-        # Find roles matching the package's project
-        matched_roles = [
-            role for role in user_roles
-            if role.account_project_id == account_project_id
-        ]
-
-        if not matched_roles:
-            return False
-
-        # Check that at least one matched role has the required permission
-        return any(
-            required_permission in role.permissions
-            for role in matched_roles
+    def _has_project_permission(user, package, permission):
+        """Check active role assignments for the project that owns the stored package."""
+        return bool(user.account_user) and any(
+            role.account_project_id == package.account_project_id and permission.value in role.permissions
+            for role in user.account_user.roles
         )
