@@ -2,9 +2,14 @@
 from unittest.mock import Mock, patch
 
 import pytest
+from werkzeug.exceptions import Forbidden
 
 from submit_api.enums.package_operation import PackageOperation
+from submit_api.enums.role import ProponentPermissionsEnum, RoleEnum
+from submit_api.models.role import Role
 from submit_api.models.user import UserType
+from submit_api.models.user_role import UserRole
+from submit_api.services import authorization
 from submit_api.services.package_access_control import PackageAccessControl
 
 
@@ -40,6 +45,30 @@ def mock_staff_user():
     user.type = UserType.STAFF
     user.staff_user = Mock()
     return user
+
+
+@pytest.mark.parametrize(("role", "project_id", "allowed"), [
+    (RoleEnum.SUBMISSION_ADMIN, 42, True),
+    (RoleEnum.SUBMISSION_ADMIN, 99, False),
+    (RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR, 42, False),
+    (RoleEnum.PROJECT_ADMIN, 42, True),
+    (RoleEnum.ACCOUNT_PRIMARY_ADMIN, 42, True),
+])
+def test_project_create_permission_for_first_package_and_new_version(
+    role, project_id, allowed, mock_package, mock_proponent_user, monkeypatch
+):
+    """Exercise both creation guards against the real role permission mapping."""
+    mock_proponent_user.account_user.roles = [UserRole(account_project_id=project_id, role=Role(role_name=role.value))]
+    monkeypatch.setattr(f"{MODULE_PATH}.TokenInfo.get_username", lambda: "proponent-guid")
+    monkeypatch.setattr(f"{MODULE_PATH}.UserModel.get_by_guid", lambda _: mock_proponent_user)
+    monkeypatch.setattr(f"{MODULE_PATH}.PackageModel.find_by_id", lambda _: mock_package)
+
+    assert PackageAccessControl.check_package_access(1, PackageOperation.CREATE, abort_on_failure=False) is allowed
+    if allowed:
+        authorization.check_has_permissions_on_project([ProponentPermissionsEnum.CREATE_PACKAGE.value], [42])
+    else:
+        with pytest.raises(Forbidden):
+            authorization.check_has_permissions_on_project([ProponentPermissionsEnum.CREATE_PACKAGE.value], [42])
 
 
 class TestProponentCreatePermission:

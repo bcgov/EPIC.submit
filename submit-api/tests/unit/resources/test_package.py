@@ -3,8 +3,11 @@ from http import HTTPStatus
 
 from faker import Faker
 
+from submit_api.enums.role import RoleEnum
 from tests.utilities.factory_scenarios import TestPackageScenarios
-from tests.utilities.factory_utils import factory_package_model, setup_authenticated_proponent
+from tests.utilities.factory_utils import (
+    create_proponent_with_role, factory_package_model, setup_authenticated_proponent,
+)
 
 
 fake = Faker()
@@ -29,6 +32,27 @@ def test_create_package_as_project_admin(client, session, jwt):
     get_response = client.get(f"/api/packages/{package_id}", headers=headers)
     assert get_response.status_code == HTTPStatus.OK
     assert_package_response_valid(get_response.json, account_project.id, management_plan)
+
+
+def test_submission_admin_can_create_first_package_and_next_version(client, session, jwt):
+    """All-submissions collaborators can start and version management plans on their project."""
+    headers, project = setup_authenticated_proponent(session, jwt, role=RoleEnum.SUBMISSION_ADMIN.value)
+    # The resubmission notification requires an administrator on the project.
+    create_proponent_with_role(session, auth_guid=fake.uuid4(), account_id=project.account_id,
+                               account_project_id=project.id, role_name=RoleEnum.PROJECT_ADMIN.value)
+    first = client.post(
+        f"/api/packages/account-projects/{project.id}",
+        json=TestPackageScenarios.get_payload(),
+        headers=headers,
+    )
+    assert first.status_code == HTTPStatus.CREATED
+    package_id = first.json["id"]
+    version = client.post(
+        f"/api/packages/{package_id}/versions", json={"package_id": package_id}, headers=headers,
+    )
+    assert version.status_code == HTTPStatus.CREATED
+    assert version.json["version"]["version"] == 2
+    assert version.json["version"]["original_package_id"] == package_id
 
 
 def test_create_package_with_iem_type(client, session, jwt):
