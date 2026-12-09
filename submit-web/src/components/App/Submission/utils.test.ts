@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getMissingMainDocumentMessage,
+  isOfficialMainPackage,
   isSubmissionItemReadyToSubmit,
   orderDocumentsBySortOrder,
 } from "./utils";
@@ -298,5 +299,15 @@ describe("isSubmissionItemReadyToSubmit", () => {
       });
       expect(result).toBe(true);
     });
+  });
+});
+
+describe("isOfficialMainPackage", () => {
+  it("treats a mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: true })).toBe(true);
+  });
+
+  it("does not treat a non-mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: false })).toBe(false);
   });
 });

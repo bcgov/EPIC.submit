@@ -9,12 +9,16 @@ import { useEnforceableBanner } from "@/components/App/Submission/EnforceableBan
 import { InfoBox } from "@/components/App/Submission/InfoBox";
 import ItemsTable from "@/components/App/Submission/ItemsTable";
 import { MISSING_PACKAGE_FILE_MESSAGE } from "@/components/App/Submission/messages";
+import OfficialSubmissionModal from "@/components/App/Submission/Modals/OfficialSubmissionModal";
 import { UnaddressedSectionsModal } from "@/components/App/Submission/Modals/UnaddressedSectionsModal";
 import WithdrawSubmissionModal from "@/components/App/Submission/Modals/WithdrawSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { SubmissionSuccessBox } from "@/components/App/Submission/SuccessBox";
-import { isSubmissionItemReadyToSubmit } from "@/components/App/Submission/utils";
+import {
+  isOfficialMainPackage,
+  isSubmissionItemReadyToSubmit,
+} from "@/components/App/Submission/utils";
 import WithdrawalBanner from "@/components/App/Submission/WithdrawalBanner";
 import { ProponentUpdateRequestPanel } from "@/components/App/SubmissionItem/ProponentUpdateRequestPanel";
 import type {
@@ -61,7 +65,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { BCDesignTokens } from "epic.theme";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Unless, When } from "react-if";
 
 export const Route = createFileRoute(
@@ -73,6 +77,8 @@ export const Route = createFileRoute(
 export default function SubmissionPage() {
   const [showUnaddressedModal, setShowUnaddressedModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showOfficialModal, setShowOfficialModal] = useState(false);
+  const continueAfterUnaddressedRef = useRef(false);
   const [unaddressedSections, setUnaddressedSections] = useState<
     ReturnType<typeof getUnaddressedUpdateRequestSections>
   >([]);
@@ -206,6 +212,16 @@ export default function SubmissionPage() {
     notify.success(successMessage, 15000);
   };
 
+  const confirmOfficialSubmission = () => {
+    if (!submissionPackage) return;
+
+    if (isOfficialMainPackage(submissionPackage.type)) {
+      setShowOfficialModal(true);
+      return;
+    }
+    proceedWithSubmission();
+  };
+
   const submitPackage = () => {
     if (!submissionPackage) {
       return;
@@ -323,7 +339,7 @@ export default function SubmissionPage() {
       return;
     }
 
-    proceedWithSubmission();
+    confirmOfficialSubmission();
   };
 
   const handleWithdrawSubmission = () => {
@@ -656,9 +672,27 @@ export default function SubmissionPage() {
       <UnaddressedSectionsModal
         open={showUnaddressedModal}
         sections={unaddressedSections}
-        onConfirm={proceedWithSubmission}
+        onConfirm={() => {
+          continueAfterUnaddressedRef.current = true;
+          setShowUnaddressedModal(false);
+        }}
         onCancel={() => setShowUnaddressedModal(false)}
+        onExited={() => {
+          if (!continueAfterUnaddressedRef.current) return;
+          continueAfterUnaddressedRef.current = false;
+          confirmOfficialSubmission();
+        }}
       />
+      {showOfficialModal && (
+        <OfficialSubmissionModal
+          packageName={submissionPackage.type.title || submissionPackage.type.name}
+          onConfirm={() => {
+            setShowOfficialModal(false);
+            proceedWithSubmission();
+          }}
+          onCancel={() => setShowOfficialModal(false)}
+        />
+      )}
       {showWithdrawModal && (
         <WithdrawSubmissionModal
           onConfirm={handleWithdrawSubmission}

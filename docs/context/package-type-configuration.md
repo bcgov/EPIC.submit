@@ -44,6 +44,9 @@ edited but never get a phase range from this page.
 
 A package type marked **mandatory** is created for a work when the work enters one of its phases.
 Works that are already in the phase receive it on their next phase sync.
+Mandatory package types are the official EA packages (IPD, DPD, Application, Revised Application):
+proponents confirm in a modal before submitting them. Marking another package type mandatory adds that
+confirmation to it as well.
 
 ## What is locked once packages exist
 
