@@ -6,6 +6,8 @@ import Map, {
   MapRef,
 } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { setWorkerUrl } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { getJsonObject } from "@/hooks/api/useObjectStorage";
 import {
   useGetGeoUploadUrl,
@@ -38,6 +40,10 @@ import { BCDesignTokens } from "epic.theme";
 import { useHasRole } from "@/hooks/common";
 import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 import { GeoSpatialGuidelines } from "@/components/App/SubmissionItem/GeoSpatialInformation/GeoSpatialGuidelines";
+
+// maplibre-gl 6 looks for its worker beside its own module file, which Vite's
+// pre-bundling and production chunks move away. Point it at the emitted asset.
+setWorkerUrl(maplibreWorkerUrl);
 
 interface MapPreviewModalProps {
   open: boolean;
