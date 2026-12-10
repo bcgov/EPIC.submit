@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   getMissingMainDocumentMessage,
   isOptionalSubmissionItem,
+  isOfficialMainPackage,
   isSubmissionItemReadyToSubmit,
   orderDocumentsBySortOrder,
 } from "./utils";
@@ -313,5 +314,14 @@ describe("isOptionalSubmissionItem", () => {
 
   it("is not optional when the flag is missing", () => {
     expect(isOptionalSubmissionItem({})).toBe(false);
+  });
+});
+describe("isOfficialMainPackage", () => {
+  it("treats a mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: true })).toBe(true);
+  });
+
+  it("does not treat a non-mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: false })).toBe(false);
   });
 });

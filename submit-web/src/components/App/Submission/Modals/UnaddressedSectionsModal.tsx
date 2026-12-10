@@ -17,11 +17,12 @@ type UnaddressedSectionsModalProps = Readonly<{
   sections: UnaddressedSection[];
   onConfirm: () => void;
   onCancel: () => void;
+  onExited?: () => void;
 }>;
 
 export const UnaddressedSectionsModal: React.FC<
   UnaddressedSectionsModalProps
-> = ({ open, sections, onConfirm, onCancel }) => {
+> = ({ open, sections, onConfirm, onCancel, onExited }) => {
   const getMessage = () => {
     if (sections.length === 0) {
       return "";
@@ -50,7 +51,8 @@ export const UnaddressedSectionsModal: React.FC<
             borderRadius: "8px",
             p: 1,
           },
-        }
+        },
+        transition: { onExited },
       }}
     >
       <DialogTitle>
