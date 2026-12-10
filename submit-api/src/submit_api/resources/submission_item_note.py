@@ -23,7 +23,7 @@ from submit_api.enums.package_operation import PackageOperation
 from submit_api.models import Item as ItemModel
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.submission_item_note import PostSubmissionItemNote, SubmissionItemNote
-from submit_api.services.package_access_control import PackageAccessControl
+from submit_api.services.package_access_control import STAFF_CREATE_ROLES, PackageAccessControl
 from submit_api.services.submission_item_note_service import SubmissionItemNoteService
 from submit_api.utils.util import allowedorigins, cors_preflight
 
@@ -52,7 +52,7 @@ class SubmissionItemNoteResource(Resource):
         code=HTTPStatus.CREATED, model=note, description="Created a staff note"
     )
     @API.response(HTTPStatus.NOT_FOUND, "Not found")
-    @auth.require
+    @auth.has_one_of_roles(STAFF_CREATE_ROLES)
     @cross_origin(origins=allowedorigins())
     def post(submission_item_id):
         """Create a staff note."""
