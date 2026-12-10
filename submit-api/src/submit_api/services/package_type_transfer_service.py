@@ -186,6 +186,7 @@ class PackageTypeTransferService:
         item_type = ItemType.find_by_name(entry['name'])
         if item_type is None:
             ItemTypeAdminService._ensure_config_allowed(method, config)  # pylint: disable=protected-access
+            ItemTypeAdminService.ensure_folders_allowed(entry['name'], config)
             item_type = ItemType(name=entry['name'], submission_method=method, upload_config=config)
             db.session.add(item_type)
             db.session.flush()
@@ -204,6 +205,7 @@ class PackageTypeTransferService:
             return item_type, 'unchanged'
         if not method_changed:
             ItemTypeAdminService._ensure_config_allowed(method, config)  # pylint: disable=protected-access
+            ItemTypeAdminService.ensure_folders_allowed(item_type.name, config)
             ItemTypeAdminService.validate_config_against_documents(
                 config, used_folders.get(item_type.id, {}), had_config=item_type.upload_config is not None
             )

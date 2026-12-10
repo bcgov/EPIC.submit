@@ -18,7 +18,15 @@ import {
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import { $generateHtmlFromNodes } from "@lexical/html";
+import { EditorState, LexicalEditor as Editor } from "lexical";
 import { BCDesignTokens } from "epic.theme";
+import LexicalEditor from "@/components/Shared/LexicalEditor/LexicalEditor";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
+import {
+  introToEditorHtml,
+  isBlankRichText,
+} from "@/components/App/DocumentUpload/introHtml";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useUpdateItemType } from "@/hooks/api/usePackageTypeAdmin";
@@ -108,6 +116,12 @@ const EditableUploadConfigEditor = ({
   const hasDocuments = itemType.used_folders.length > 0;
   const sharedWith = itemType.package_types.map((item) => item.title || item.name);
 
+  const handleIntroChange = (_editorState: EditorState, editor: Editor) => {
+    editor.read(() => {
+      const html = $generateHtmlFromNodes(editor);
+      setConfig((current) => ({ ...current, intro: isBlankRichText(html) ? undefined : html }));
+    });
+  };
   const updateSection = (index: number, changes: Partial<UploadSection>) =>
     setConfig((current) => ({
       ...current,
@@ -173,7 +187,7 @@ const EditableUploadConfigEditor = ({
           )}
           {!itemType.upload_config && (
             <Alert severity="warning">
-              No upload configuration is saved for this item type, so its built-in layout is used.
+              No upload configuration is saved for this item type, so proponents see an Upload not configured message.
               Saving one stores the layout below.
             </Alert>
           )}
@@ -191,22 +205,27 @@ const EditableUploadConfigEditor = ({
             </Alert>
           )}
 
+          <Box>
+            <LexicalEditor
+              label="Introduction"
+              name="upload-config-intro"
+              placeholder="Text shown above the section title. You can add links. Optional."
+              defaultHtml={introToEditorHtml(itemType.upload_config?.intro)}
+              onChange={handleIntroChange}
+              errorMsg={showErrors ? errors.intro : undefined}
+              height="140px"
+            />
+            <Typography variant="caption" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+              Shown above the section title on the proponent and staff screens. Use the link button to add
+              a hyperlink; links open in a new tab.
+            </Typography>
+          </Box>
           <TextField
             label="Section title"
             value={config.title ?? ""}
             onChange={(event) => setConfig({ ...config, title: event.target.value })}
             error={showErrors && Boolean(errors.title)}
             helperText={(showErrors && errors.title) || "Shown above the upload areas. Optional."}
-            fullWidth
-          />
-          <TextField
-            label="Introduction"
-            value={config.intro ?? ""}
-            onChange={(event) => setConfig({ ...config, intro: event.target.value })}
-            error={showErrors && Boolean(errors.intro)}
-            helperText={(showErrors && errors.intro) || "Plain text shown before the sections. Optional."}
-            multiline
-            minRows={2}
             fullWidth
           />
 
@@ -368,7 +387,7 @@ const EditableUploadConfigEditor = ({
                     value={section.description ?? ""}
                     onChange={(event) => updateSection(index, { description: event.target.value })}
                     error={Boolean(fieldErrors.description)}
-                    helperText={fieldErrors.description || "Helper text under the label. Optional."}
+                    helperText={fieldErrors.description || "Helper text under the label. Line breaks are kept. Optional."}
                     multiline
                     minRows={2}
                     fullWidth
@@ -402,13 +421,15 @@ const EditableUploadConfigEditor = ({
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
               Preview
             </Typography>
+            <UploadIntro intro={config.intro} />
             {config.title?.trim() && <Typography sx={{ fontWeight: 700 }}>{config.title}</Typography>}
-            {config.intro?.trim() && <Typography variant="body2">{config.intro}</Typography>}
             {config.sections.map((section) => (
               <Box key={section.uid} sx={{ mt: 1 }}>
                 <Typography sx={{ fontWeight: 700 }}>{section.label || "…"}</Typography>
                 {section.description?.trim() && (
-                  <Typography variant="body2">{section.description}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-line" }}>
+                    {section.description}
+                  </Typography>
                 )}
                 <Typography variant="caption">
                   Table: {section.table_header?.trim() || section.label || "…"} ·{" "}
@@ -434,7 +455,7 @@ const EditableUploadConfigEditor = ({
               onClick={() => save(null)}
               disabled={!itemType.upload_config || hasDocuments || isPending}
             >
-              Use built-in layout
+              Remove configuration
             </Button>
           </span>
         </Tooltip>

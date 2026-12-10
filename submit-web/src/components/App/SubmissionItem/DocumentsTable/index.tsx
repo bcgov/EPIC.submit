@@ -35,6 +35,10 @@ type DocumentsTableProps = Readonly<{
   onUploadComplete?: (submission: Submission) => void;
   /** Primary-row label; falls back to the item type label. */
   header?: string;
+  /** Accepted extensions without a dot for added or replaced files. Missing means no restriction. */
+  acceptedFileTypes?: string[];
+  /** Largest accepted file in MB for added or replaced files. Missing means no limit. */
+  maxFileSizeMb?: number;
 }>;
 export default function DocumentsTable({
   destination,
@@ -43,6 +47,8 @@ export default function DocumentsTable({
   onDocumentClick,
   onUploadComplete,
   header,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: DocumentsTableProps) {
   const folder = destination.value;
   const { submissionId: submissionItemId, projectId } = useParams({
@@ -130,6 +136,8 @@ export default function DocumentsTable({
                 setIsPendingUpload={setIsPendingUpload}
                 isGeoSpatial={isGeoSpatial}
                 onUploadComplete={onUploadComplete}
+                acceptedFileTypes={acceptedFileTypes}
+                maxFileSizeMb={maxFileSizeMb}
               />
             </SubmitPrimaryRowTableCell>
           </SubmitTablePrimaryRow>
@@ -142,6 +150,8 @@ export default function DocumentsTable({
               isGeoSpatial={isGeoSpatial}
               onDocumentClick={onDocumentClick}
               onUploadComplete={onUploadComplete}
+              acceptedFileTypes={acceptedFileTypes}
+              maxFileSizeMb={maxFileSizeMb}
             />
           ))}
         </TableBody>

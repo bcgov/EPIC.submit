@@ -1,4 +1,5 @@
 import { S3_FOLDER } from "@/models/documentUploadConfig";
+import { getGeoUploadLayout } from "../geoUploadLayout";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Box, Button, Typography, Grid } from "@mui/material";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
@@ -16,7 +17,7 @@ import { SubmissionItem } from "@/models/SubmissionItem";
 import { useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEY } from "@/hooks/api/constants";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
-import { GeoSpatialGuidelines } from "../GeoSpatialGuidelines";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
 import { useDeleteSubmission } from "@/hooks/api/useSubmissions";
 
 const MapPreviewModal = lazy(() =>
@@ -53,6 +54,8 @@ export const GeoSpatialUpdateForm = () => {
   const documentSubmissions = submissionItem?.submissions?.filter(
     (submission) => submission.type === SUBMISSION_TYPE.DOCUMENT,
   );
+  const uploadConfig = submissionItem?.type?.upload_config;
+  const layout = useMemo(() => getGeoUploadLayout(uploadConfig), [uploadConfig]);
 
   // Advances to the next file awaiting review
   const openNextInQueue = useCallback((queue: Submission[]) => {
@@ -181,11 +184,13 @@ export const GeoSpatialUpdateForm = () => {
           flexDirection: "column",
           gap: 4
         }}>
-        <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-          <Grid size={12}>
-            <GeoSpatialGuidelines />
+        {layout.intro && (
+          <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
+            <Grid size={12}>
+              <UploadIntro intro={layout.intro} />
+            </Grid>
           </Grid>
-        </Grid>
+        )}
 
         <Box>
           <Typography
@@ -196,9 +201,10 @@ export const GeoSpatialUpdateForm = () => {
               color: BCDesignTokens.typographyColorPrimary,
             }}
           >
-            Geospatial File(s)
+            {layout.updateHeading}
           </Typography>
           <DocumentsTable
+            header={layout.tableHeader}
             destination={S3_FOLDER.GEOSPATIAL}
             setIsPendingUpload={setIsPendingUpload}
 

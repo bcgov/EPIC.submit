@@ -210,3 +210,57 @@ class TestApplyChanges:
                 ItemTypeAdminService.apply_changes(self._item(), {
                     'submission_method': 'FORM_SUBMISSION', 'upload_config': _config(('dpds', 'main')),
                 })
+
+
+class TestEnsureFoldersAllowed:
+    """Folders that trigger platform behaviour belong to one item type."""
+
+    def test_geospatial_folder_is_allowed_for_the_geospatial_item_type(self):
+        """The Geospatial Information item type may keep its geospatial section."""
+        ItemTypeAdminService.ensure_folders_allowed('Geospatial Information', _config(('geospatial', 'main')))
+
+    @pytest.mark.parametrize('name', ['Engagement Plan', 'Table of Responses'])
+    def test_geospatial_folder_is_refused_for_other_item_types(self, name):
+        """Another item type cannot trigger the GIS handling."""
+        with pytest.raises(UnprocessableEntityError, match='geospatial'):
+            ItemTypeAdminService.ensure_folders_allowed(name, _config(('geospatial', 'main')))
+
+    def test_ordinary_folders_are_allowed_for_any_item_type(self):
+        """Only restricted folders are checked."""
+        ItemTypeAdminService.ensure_folders_allowed('Engagement Plan', _config(('plans', 'main')))
+
+    @pytest.mark.parametrize('config', [None, {}, {'sections': []}])
+    def test_no_layout_has_nothing_to_check(self, config):
+        """A missing or empty layout is fine."""
+        ItemTypeAdminService.ensure_folders_allowed('Engagement Plan', config)
+
+    @patch(f'{MODULE_PATH}.ItemType')
+    def test_create_refuses_the_geospatial_folder_on_another_name(self, mock_model):
+        """Creating an item type goes through the folder check."""
+        mock_model.find_by_name.return_value = None
+        with pytest.raises(UnprocessableEntityError, match='geospatial'):
+            ItemTypeAdminService.create_item_type({
+                'name': 'Maps', 'submission_method': 'DOCUMENT_UPLOAD',
+                'upload_config': _config(('geospatial', 'main')),
+            })
+
+    def test_update_refuses_the_geospatial_folder_on_another_item_type(self):
+        """Saving a layout goes through the folder check."""
+        item_type = Mock(id=4, submission_method=SubmissionMethod.DOCUMENT_UPLOAD, upload_config=None)
+        item_type.name = 'Engagement Plan'
+        with patch.object(ItemTypeAdminService, '_get_or_404', return_value=item_type), \
+                patch.object(ItemTypeAdminService, 'used_folders_by_item_type', return_value={}):
+            with pytest.raises(UnprocessableEntityError, match='geospatial'):
+                ItemTypeAdminService.update_item_type(4, {'upload_config': _config(('geospatial', 'main'))})
+
+    def test_update_saves_the_geospatial_folder_on_the_geospatial_item_type(self):
+        """The Geospatial Information layout can keep its geospatial folder."""
+        item_type = Mock(id=5, submission_method=SubmissionMethod.DOCUMENT_UPLOAD, upload_config=None)
+        item_type.name = 'Geospatial Information'
+        config = _config(('geospatial', 'main'))
+        with patch.object(ItemTypeAdminService, '_get_or_404', return_value=item_type), \
+                patch.object(ItemTypeAdminService, 'used_folders_by_item_type', return_value={}), \
+                patch.object(ItemTypeAdminService, 'describe', return_value=[{'id': 5}]), \
+                patch(f'{MODULE_PATH}.current_app', new=Mock()), patch(f'{MODULE_PATH}.db'):
+            assert ItemTypeAdminService.update_item_type(5, {'upload_config': config}) == {'id': 5}
+        assert item_type.upload_config == config

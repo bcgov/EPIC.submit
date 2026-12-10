@@ -10,8 +10,9 @@ import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
+import { FileLimits, getFileLimitError, toAcceptAttribute } from "./fileLimits";
 
-type AddDocumentActionButtonProps = {
+type AddDocumentActionButtonProps = FileLimits & {
   handleAddDocument: (submission: Submission) => void;
   destination: UploadDestination;
   folderPath: string;
@@ -26,6 +27,8 @@ export const AddDocumentActionButton = ({
   setIsPendingUpload,
   isGeoSpatial = false,
   onUploadComplete,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: AddDocumentActionButtonProps) => {
   const { submissionPackageId, submissionId: submissionItemId } = useParams({
     from: "/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId",
@@ -47,6 +50,14 @@ export const AddDocumentActionButton = ({
       notify.error(
         `Geospatial files must be ${GEO_MAX_FILE_SIZE_MB} MB or smaller.`,
       );
+      return;
+    }
+    const limitError = getFileLimitError(fileToUpload, {
+      acceptedFileTypes,
+      maxFileSizeMb,
+    });
+    if (limitError) {
+      notify.error(limitError);
       return;
     }
     try {
@@ -95,7 +106,9 @@ export const AddDocumentActionButton = ({
     <FileUploadButton
       onChange={createDocument}
       loading={isAddingDocument}
-      accept={isGeoSpatial ? ".zip,.shp" : undefined}
+      accept={
+        isGeoSpatial ? ".zip,.shp" : toAcceptAttribute(acceptedFileTypes)
+      }
     >
       {isGeoSpatial ? "+ Add a New Geospatial File" : "+ Add a New Document"}
     </FileUploadButton>

@@ -29,6 +29,7 @@ import {
   formatDateReceived,
   getDateReceivedError,
 } from "@/components/App/Projects/ReportDetail/upload/dateReceived";
+import { getReportUploadLayout } from "@/components/App/Projects/ReportDetail/reportUploadLayout";
 import { DateReceivedField } from "@/components/App/Projects/ReportDetail/upload/DateReceivedField";
 import {
   ReportDocumentUploadForm,
@@ -115,6 +116,12 @@ function StaffReportAddDocumentPage() {
     return <Navigate to="/error" />;
   }
 
+  // Folders, labels and limits come from the item type's saved upload configuration.
+  const layout = getReportUploadLayout(
+    reportPackage.items?.[0]?.type?.upload_config,
+    report.report_type,
+  );
+
   const goBackToReport = () =>
     navigate({
       to: "/staff/projects/$projectId/reports/$reportPackageId",
@@ -150,6 +157,8 @@ function StaffReportAddDocumentPage() {
         receivedDate: formatDateReceived(receivedDate),
         primaryFiles,
         supportingFiles,
+        primaryDestination: layout.primary.destination,
+        supportingDestination: layout.supporting.destination,
       });
       notify.success(ADD_SUCCESS_MESSAGE, 15000);
       goBackToReport();
@@ -167,6 +176,7 @@ function StaffReportAddDocumentPage() {
       <ReportDocumentUploadForm
         accountProject={accountProject}
         report={report}
+        layout={layout}
         uploadedByName={uploadedByName}
         submitLabel="Add Documents"
         beforeSections={<DateReceivedField />}

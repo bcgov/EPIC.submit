@@ -17,6 +17,9 @@ export type AddEaoReportDocumentsParams = {
   receivedDate: string;
   primaryFiles: StagedFile[];
   supportingFiles: StagedFile[];
+  // Where the files are stored; default to the built-in report folders.
+  primaryDestination?: UploadDestination;
+  supportingDestination?: UploadDestination;
 };
 
 type UploadedFile = {
@@ -58,12 +61,14 @@ export const addEaoReportDocuments = async ({
   receivedDate,
   primaryFiles,
   supportingFiles,
+  primaryDestination = S3_FOLDER.REPORTS,
+  supportingDestination = S3_FOLDER.REPORT_SUPPORTING_DOCUMENTS,
 }: AddEaoReportDocumentsParams): Promise<number[]> => {
   const files = [
-    ...(await uploadToStorage(primaryFiles, S3_FOLDER.REPORTS, projectName)),
+    ...(await uploadToStorage(primaryFiles, primaryDestination, projectName)),
     ...(await uploadToStorage(
       supportingFiles,
-      S3_FOLDER.REPORT_SUPPORTING_DOCUMENTS,
+      supportingDestination,
       projectName,
     )),
   ];

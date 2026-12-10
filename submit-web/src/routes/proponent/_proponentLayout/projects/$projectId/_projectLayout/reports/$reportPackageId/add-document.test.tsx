@@ -1,0 +1,244 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+// Capture the component passed to createFileRoute so we can render it directly.
+const routeHolder = vi.hoisted(() => ({
+  component: undefined as (() => JSX.Element) | undefined,
+}));
+const mockNavigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: () => JSX.Element }) => {
+    routeHolder.component = options.component;
+    return {};
+  },
+  useNavigate: () => mockNavigate,
+  useParams: () => ({ projectId: "7", reportPackageId: "42" }),
+  Navigate: () => <div data-testid="navigate-error" />,
+  notFound: () => new Error("not found"),
+}));
+const mockUseSuspenseQuery = vi.fn();
+const invalidateQueries = vi.fn();
+vi.mock("@tanstack/react-query", () => ({
+  useSuspenseQuery: (options: unknown) => mockUseSuspenseQuery(options),
+  useQuery: () => ({ data: { account_user: { full_name: "Sarah Nguyen" } } }),
+  useQueryClient: () => ({ invalidateQueries }),
+}));
+const updatePackageState = vi.fn();
+vi.mock("@/hooks/api/usePackages", () => ({
+  getSubmissionPackageQueryOptions: () => ({ key: "package" }),
+  useUpdateStateSubmissionPackage: () => ({ mutateAsync: updatePackageState }),
+}));
+vi.mock("@/hooks/api/useProjects", () => ({
+  getAccountProjectQueryOptions: () => ({ key: "project" }),
+}));
+vi.mock("@/hooks/api/useAccounts", () => ({
+  getOrCreateCurrentUser: vi.fn(),
+}));
+const saveObject = vi.fn();
+vi.mock("@/hooks/api/useObjectStorage", () => ({
+  saveObject: (...args: unknown[]) => saveObject(...args),
+}));
+const createDocumentSubmission = vi.fn();
+vi.mock("@/hooks/api/useSubmissions", () => ({
+  createDocumentSubmission: (...args: unknown[]) => createDocumentSubmission(...args),
+}));
+vi.mock("@/components/Shared/Table/utils", () => ({
+  getSubmissionFolderName: ({
+    projectName,
+    sectionName,
+  }: {
+    projectName: string;
+    sectionName: string;
+  }) => `${projectName}/${sectionName}`,
+}));
+const notifySuccess = vi.fn();
+const notifyError = vi.fn();
+vi.mock("@/components/Shared/Snackbar/snackbarStore", () => ({
+  notify: {
+    success: (...args: unknown[]) => notifySuccess(...args),
+    error: (...args: unknown[]) => notifyError(...args),
+  },
+}));
+// Light page chrome and upload sections.
+vi.mock("@/components/Shared/PageGrid", () => ({
+  PageGrid: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/Shared/Layouts/ContentBox", () => ({
+  ContentBox: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/Shared/Layouts/ContentBox/ContentBoxSkeleton", () => ({
+  ContentBoxSkeleton: () => <div />,
+}));
+vi.mock("@/components/App/Submission/SubmissionTitle", () => ({
+  SubmissionTitle: () => <div />,
+}));
+vi.mock(
+  "@/components/App/Projects/ReportDetail/upload/ReportUploadSection",
+  () => ({
+    ReportUploadSection: ({
+      heading,
+      onAddFiles,
+    }: {
+      heading: string;
+      onAddFiles: (files: File[]) => void;
+    }) => (
+      <section aria-label={heading}>
+        <button
+          onClick={() =>
+            onAddFiles([new File(["x"], `${heading}.pdf`, { type: "application/pdf" })])
+          }
+        >
+          add to {heading}
+        </button>
+      </section>
+    ),
+  }),
+);
+
+const ACCOUNT_PROJECT = {
+  id: 7,
+  project: {
+    name: "Cariboo Gold Project",
+    proponent: { name: "Osisko Development Corp." },
+    ea_certificate: "E23-01",
+  },
+};
+const REPORT = {
+  display_name: "Compliance Self-Report",
+  report_type: "Compliance Self-Report",
+  phase: "Construction",
+};
+const REPORT_PACKAGE = { id: 42, items: [{ id: 99 }], project_report: REPORT };
+const CONFIGURED_PACKAGE = {
+  id: 42,
+  project_report: REPORT,
+  items: [
+    {
+      id: 99,
+      type: {
+        upload_config: {
+          sections: [
+            { role: "main", label: "Upload Compliance Report", folder: "compliance_reports" },
+            { role: "supporting", label: "Upload Appendices", folder: "appendices" },
+          ],
+        },
+      },
+    },
+  ],
+};
+
+const setQueries = (accountProject: unknown, reportPackage: unknown) => {
+  mockUseSuspenseQuery.mockImplementation((options: { key: string }) => {
+    if (options.key === "project") return { data: accountProject };
+    return { data: reportPackage };
+  });
+};
+
+import "./add-document";
+
+const Page = () => {
+  if (!routeHolder.component) {
+    throw new Error("Route component was not captured");
+  }
+  const Component = routeHolder.component;
+  return <Component />;
+};
+
+describe("Proponent report add-document page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    saveObject.mockImplementation(async ({ file }: { file: File }) => `s3/${file.name}`);
+    createDocumentSubmission.mockResolvedValue({ id: 1 });
+    updatePackageState.mockResolvedValue({});
+    setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
+  });
+
+  it("ends with a 'Submit to EAO' button", () => {
+    render(<Page />);
+
+    expect(screen.getByRole("button", { name: "Submit to EAO" })).toBeInTheDocument();
+  });
+
+  it("redirects to the error page when the package has no report", () => {
+    setQueries(ACCOUNT_PROJECT, { id: 42, items: [] });
+    render(<Page />);
+
+    expect(screen.getByTestId("navigate-error")).toBeInTheDocument();
+  });
+
+  it("saves the files to the built-in report folders when no upload configuration is saved", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Report" }));
+    await user.click(
+      screen.getByRole("button", { name: "add to Upload Supporting Documents" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Submit to EAO" }));
+
+    await waitFor(() => expect(createDocumentSubmission).toHaveBeenCalledTimes(2));
+    expect(createDocumentSubmission.mock.calls[0][0]).toBe(99);
+    expect(createDocumentSubmission.mock.calls[0][1].value).toBe("reports");
+    expect(createDocumentSubmission.mock.calls[1][1].value).toBe(
+      "report_supporting_documents",
+    );
+  });
+
+  it("saves the files to the folders of the item type's upload configuration", async () => {
+    const user = userEvent.setup();
+    setQueries(ACCOUNT_PROJECT, CONFIGURED_PACKAGE);
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Compliance Report" }));
+    await user.click(screen.getByRole("button", { name: "add to Upload Appendices" }));
+    await user.click(screen.getByRole("button", { name: "Submit to EAO" }));
+
+    await waitFor(() => expect(createDocumentSubmission).toHaveBeenCalledTimes(2));
+    expect(createDocumentSubmission.mock.calls[0][1].value).toBe("compliance_reports");
+    expect(createDocumentSubmission.mock.calls[1][1].value).toBe("appendices");
+    expect(saveObject.mock.calls[0][0].fileDetails.folder).toBe(
+      "caribooGoldProject/compliance_reports",
+    );
+  });
+
+  it("marks the package submitted and returns to the report after a successful upload", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Report" }));
+    await user.click(screen.getByRole("button", { name: "Submit to EAO" }));
+
+    await waitFor(() => expect(updatePackageState).toHaveBeenCalledTimes(1));
+    expect(notifySuccess).toHaveBeenCalledWith("Documents submitted successfully", 15000);
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/proponent/projects/$projectId/reports/$reportPackageId",
+      params: { projectId: "7", reportPackageId: "42" },
+    });
+  });
+
+  it("does not submit the package when an upload fails", async () => {
+    const user = userEvent.setup();
+    saveObject.mockRejectedValue(new Error("s3 down"));
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Report" }));
+    await user.click(screen.getByRole("button", { name: "Submit to EAO" }));
+
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(updatePackageState).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("returns to the report on Cancel", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/proponent/projects/$projectId/reports/$reportPackageId",
+      params: { projectId: "7", reportPackageId: "42" },
+    });
+  });
+});

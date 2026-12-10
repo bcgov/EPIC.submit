@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ReportDocumentUploadForm } from "./ReportDocumentUploadForm";
 import type { AccountProject } from "@/models/Project";
 import type { ProjectReport } from "@/models/Package";
+import { getReportUploadLayout } from "../reportUploadLayout";
 
 // Keep the page chrome light; this test is about the form behaviour.
 vi.mock("@/components/Shared/PageGrid", () => ({
@@ -20,18 +21,24 @@ vi.mock("@/components/App/Submission/SubmissionTitle", () => ({
 vi.mock("./ReportUploadSection", () => ({
   ReportUploadSection: ({
     heading,
+    description,
+    maxFileSizeMb,
     files,
     onAddFiles,
     onRemoveFile,
     error,
   }: {
     heading: string;
+    description?: string;
+    maxFileSizeMb?: number;
     files: { id: string; file: File }[];
     onAddFiles: (files: File[]) => void;
     onRemoveFile: (id: string) => void;
     error?: boolean;
   }) => (
     <section aria-label={heading}>
+      <p>{description}</p>
+      <span>{`limit ${maxFileSizeMb} for ${heading}`}</span>
       <button
         onClick={() =>
           onAddFiles([new File(["x"], `${heading}.pdf`, { type: "application/pdf" })])
@@ -180,5 +187,51 @@ describe("ReportDocumentUploadForm", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the built-in headings and limits when no layout is given", () => {
+    renderForm();
+
+    expect(screen.getByRole("region", { name: "Upload Report" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Upload Supporting Documents" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("limit 500 for Upload Report")).toBeInTheDocument();
+  });
+
+  it("shows the Upload Notification heading for a notification report", () => {
+    renderForm({
+      report: { ...report, report_type: "Compliance Notification" } as ProjectReport,
+    });
+
+    expect(
+      screen.getByRole("region", { name: "Upload Notification" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the headings, descriptions and limits of a configured layout", () => {
+    const layout = getReportUploadLayout(
+      {
+        sections: [
+          {
+            role: "main",
+            label: "Upload Compliance Report",
+            folder: "compliance_reports",
+            description: "Configured main description",
+            max_file_size_mb: 100,
+          },
+          { role: "supporting", label: "Upload Appendices", folder: "appendices" },
+        ],
+      },
+      "Compliance Self-Report",
+    );
+    renderForm({ layout });
+
+    expect(
+      screen.getByRole("region", { name: "Upload Compliance Report" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Upload Appendices" })).toBeInTheDocument();
+    expect(screen.getByText("Configured main description")).toBeInTheDocument();
+    expect(screen.getByText("limit 100 for Upload Compliance Report")).toBeInTheDocument();
   });
 });

@@ -119,10 +119,10 @@ describe("validateUploadConfig", () => {
 
   it("flags reserved and malformed folders", () => {
     const errors = validateUploadConfig({
-      sections: [main({ folder: "geospatial" }), supporting({ folder: "Bad Folder" })],
+      sections: [main({ folder: "submissions" }), supporting({ folder: "Bad Folder" })],
     });
 
-    expect(errors.sections[0].folder).toBe('"geospatial" is reserved by the platform.');
+    expect(errors.sections[0].folder).toBe('"submissions" is reserved by the platform.');
     expect(errors.sections[1].folder).toMatch(/lowercase letters/);
   });
 
@@ -141,14 +141,21 @@ describe("validateUploadConfig", () => {
   it("validates the title and intro", () => {
     const errors = validateUploadConfig({
       title: "<x>",
-      intro: "i".repeat(2001),
+      intro: "i".repeat(5001),
       sections: [main()],
     });
 
     expect(errors.title).toBe("Use plain text without < or >.");
-    expect(errors.intro).toBe("Use 2000 characters or fewer.");
+    expect(errors.intro).toBe("Use 5000 characters or fewer, formatting included.");
   });
 
+  it("allows markup in the intro, which is rich text", () => {
+    const errors = validateUploadConfig({
+      intro: '<p>See the <a href="https://example.com">guide</a>.</p>',
+      sections: [main()],
+    });
+    expect(errors.intro).toBeUndefined();
+  });
   it("requires a section for every folder that holds documents", () => {
     const errors = validateUploadConfig({ sections: [main({ folder: "other" })] }, [
       { folder: "ipds", count: 3, role: "main" },
@@ -184,7 +191,8 @@ describe("cleanUploadConfig", () => {
   it("trims values, resolves folders and drops empty optional fields", () => {
     const config: UploadConfig = {
       title: "  ",
-      intro: " Intro ",
+      intro: " <p>Intro</p> ",
+
       sections: [
         { role: "main", label: " Main ", description: "", table_header: " Head ", folder: "" },
       ],
@@ -192,7 +200,7 @@ describe("cleanUploadConfig", () => {
 
     expect(cleanUploadConfig(config)).toEqual({
       kind: "document_upload",
-      intro: "Intro",
+      intro: "<p>Intro</p>",
       sections: [
         { role: "main", label: "Main", table_header: "Head", folder: "main" },
       ],
@@ -281,5 +289,13 @@ describe("max files rules", () => {
     expect(cleaned.sections[0]).toMatchObject({ max_files: 1, max_files_message: "One only." });
     expect(cleaned.sections[1]).not.toHaveProperty("max_files");
     expect(cleaned.sections[1]).not.toHaveProperty("max_files_message");
+  });
+});
+
+describe("cleanUploadConfig intro", () => {
+  it.each(["", "   ", "<p></p>", "<p><br></p>"])("drops a blank intro %j", (intro) => {
+    const cleaned = cleanUploadConfig({ intro, sections: [main()] });
+
+    expect(cleaned).not.toHaveProperty("intro");
   });
 });

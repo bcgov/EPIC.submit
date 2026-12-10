@@ -2,7 +2,7 @@
 import pytest
 from marshmallow import ValidationError
 
-from submit_api.schemas.upload_config import UploadConfigSchema, slugify
+from submit_api.schemas.upload_config import INTRO_MAX_LENGTH, UploadConfigSchema, slugify
 
 
 def _section(**overrides):
@@ -114,7 +114,7 @@ class TestUploadConfigSchema:
                 _config(_section(folder='shared'), _section(role='supporting', folder='shared'))
             )
 
-    @pytest.mark.parametrize('folder', ['geospatial', 'submissions', 'internal_staff_documents'])
+    @pytest.mark.parametrize('folder', ['submissions', 'internal_staff_documents'])
     def test_rejects_reserved_folders(self, folder):
         """Folders that carry platform behaviour cannot be reused."""
         with pytest.raises(ValidationError, match='reserved'):
@@ -139,11 +139,27 @@ class TestUploadConfigSchema:
             UploadConfigSchema().load(_config(_section(folder=folder)))
 
     def test_rejects_markup(self):
-        """Labels and descriptions are plain text."""
+        """Labels and descriptions are plain text; only the introduction may hold markup."""
         with pytest.raises(ValidationError):
             UploadConfigSchema().load(_config(_section(label='<b>Bold</b>')))
+
+    def test_intro_keeps_rich_text_markup(self):
+        """The introduction is rich text; it is sanitized when displayed."""
+        intro = '<p>See the <a href="https://example.com/guide.pdf">guide</a>.</p>'
+        result = UploadConfigSchema().load(_config(intro=intro))
+        assert result['intro'] == intro
+
+    @pytest.mark.parametrize('intro', ['', '   ', '<p></p>', '<p><br></p>', '<p> </p><p></p>'])
+    def test_blank_intro_is_dropped(self, intro):
+        """An introduction without visible text is not stored."""
+        result = UploadConfigSchema().load(_config(intro=intro))
+        assert 'intro' not in result
+
+    def test_intro_length_is_limited(self):
+        """The introduction cannot exceed the limit."""
+        UploadConfigSchema().load(_config(intro='a' * INTRO_MAX_LENGTH))
         with pytest.raises(ValidationError):
-            UploadConfigSchema().load(_config(intro='<script>alert(1)</script>'))
+            UploadConfigSchema().load(_config(intro='a' * (INTRO_MAX_LENGTH + 1)))
 
     def test_limits_section_count(self):
         """No more than six sections."""

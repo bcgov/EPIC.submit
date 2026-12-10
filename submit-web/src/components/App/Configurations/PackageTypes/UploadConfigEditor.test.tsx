@@ -13,6 +13,35 @@ vi.mock("@/components/Shared/Snackbar/snackbarStore", () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
+const editorMocks = vi.hoisted(() => ({ html: "<p>Intro</p>" }));
+
+vi.mock("@lexical/html", () => ({
+  $generateHtmlFromNodes: () => editorMocks.html,
+}));
+
+// Stand-in for the rich text editor: shows what it was given and lets a test "type" the HTML.
+vi.mock("@/components/Shared/LexicalEditor/LexicalEditor", () => ({
+  default: ({
+    label,
+    defaultHtml,
+    errorMsg,
+    onChange,
+  }: {
+    label?: string;
+    defaultHtml?: string;
+    errorMsg?: string;
+    onChange: (state: unknown, editor: { read: (callback: () => void) => void }) => void;
+  }) => (
+    <div>
+      <span>{label}</span>
+      <div data-testid="intro-default-html">{defaultHtml}</div>
+      <button onClick={() => onChange({}, { read: (callback) => callback() })}>
+        type introduction
+      </button>
+      {errorMsg && <p>{errorMsg}</p>}
+    </div>
+  ),
+}));
 const mutate = vi.fn();
 const mockHook = vi.mocked(useUpdateItemType);
 
@@ -54,7 +83,7 @@ describe("UploadConfigEditor", () => {
     expect(screen.getByRole("group", { name: "Section 1" })).toBeInTheDocument();
     expect(screen.getByLabelText("Label")).toHaveValue("Detailed Project Description");
     expect(screen.getByLabelText("Folder")).toHaveValue("detailed_project_description");
-    expect(screen.getByText(/built-in layout is used/)).toBeInTheDocument();
+    expect(screen.getByText(/Upload not configured/)).toBeInTheDocument();
     expect(screen.getByText(/Used by Detailed Project Description/)).toBeInTheDocument();
   });
 
@@ -263,20 +292,130 @@ describe("UploadConfigEditor", () => {
     expect(first.getByText("3 document(s) uploaded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove section 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove section 2" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Use built-in layout" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove configuration" })).toBeDisabled();
   });
 
-  it("offers to return to the built-in layout when no documents exist", () => {
+  it("offers to remove the configuration when no documents exist", () => {
     renderEditor(configured);
 
-    fireEvent.click(screen.getByRole("button", { name: "Use built-in layout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove configuration" }));
 
     expect(lastCall()[0]).toEqual({ itemTypeId: 7, data: { upload_config: null } });
   });
 
-  it("cannot return to the built-in layout when none is saved", () => {
+  it("cannot remove the configuration when none is saved", () => {
     renderEditor(baseItemType);
 
-    expect(screen.getByRole("button", { name: "Use built-in layout" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove configuration" })).toBeDisabled();
+  });
+
+  it("previews a multi-line description with its line breaks", () => {
+    renderEditor({
+      ...configured,
+      upload_config: {
+        sections: [
+          {
+            role: "main",
+            label: "Upload Engagement Plan",
+            folder: "engagement_plans",
+            description: "Must be unlocked PDF.\nAny proposed changes must be in tracked changes.",
+          },
+        ],
+      },
+    });
+
+    const description = within(screen.getByTestId("upload-config-preview")).getByText(
+      /Must be unlocked PDF\./,
+    );
+    expect(description.textContent).toBe(
+      "Must be unlocked PDF.\nAny proposed changes must be in tracked changes.",
+    );
+    expect(description).toHaveStyle({ whiteSpace: "pre-line" });
+  });
+
+  describe("introduction", () => {
+    it("is shown above the section title", () => {
+      renderEditor(baseItemType);
+
+      const intro = screen.getByText("Introduction");
+      const title = screen.getByLabelText("Section title");
+      expect(
+        intro.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("loads the saved rich text into the editor", () => {
+      renderEditor({
+        ...configured,
+        upload_config: { ...configured.upload_config!, intro: "<p>Saved <b>intro</b></p>" },
+      });
+
+      expect(screen.getByTestId("intro-default-html")).toHaveTextContent("<p>Saved <b>intro</b></p>");
+    });
+
+    it("loads plain text from an older config as paragraphs", () => {
+      renderEditor({
+        ...configured,
+        upload_config: { ...configured.upload_config!, intro: "Line one\nLine two" },
+      });
+
+      expect(screen.getByTestId("intro-default-html")).toHaveTextContent(
+        "<p>Line one</p><p>Line two</p>",
+      );
+    });
+
+    it("saves the introduction as HTML, with its link", () => {
+      editorMocks.html = '<p>See the <a href="https://example.com/guide.pdf">guide</a>.</p>';
+      renderEditor(configured);
+
+      fireEvent.click(screen.getByRole("button", { name: "type introduction" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+
+      expect(lastCall()[0].data.upload_config.intro).toBe(editorMocks.html);
+    });
+
+    it("does not save an introduction that is only an empty paragraph", () => {
+      editorMocks.html = "<p><br></p>";
+      renderEditor({
+        ...configured,
+        upload_config: { ...configured.upload_config!, intro: "<p>Old</p>" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "type introduction" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+
+      expect(lastCall()[0].data.upload_config).not.toHaveProperty("intro");
+    });
+
+    it("refuses to save an introduction over the length limit", () => {
+      editorMocks.html = `<p>${"a".repeat(5000)}</p>`;
+      renderEditor(configured);
+
+      fireEvent.click(screen.getByRole("button", { name: "type introduction" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+
+      expect(mutate).not.toHaveBeenCalled();
+      expect(
+        screen.getByText("Use 5000 characters or fewer, formatting included."),
+      ).toBeInTheDocument();
+    });
+
+    it("previews the introduction with its link above the title", () => {
+      renderEditor({
+        ...configured,
+        upload_config: {
+          ...configured.upload_config!,
+          intro: '<p>Read the <a href="https://example.com/guide.pdf">guide</a>.</p>',
+        },
+      });
+
+      const preview = within(screen.getByTestId("upload-config-preview"));
+      const link = preview.getByRole("link", { name: "guide" });
+      expect(link).toHaveAttribute("href", "https://example.com/guide.pdf");
+      const title = preview.getByText("Document Upload");
+      expect(
+        link.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
   });
 });

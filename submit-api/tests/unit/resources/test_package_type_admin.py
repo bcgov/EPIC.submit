@@ -619,6 +619,35 @@ class TestItemTypes:
 
         assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
+    def test_geospatial_folder_is_refused_for_another_item_type(self, client, session, admin_headers):
+        """The geospatial folder triggers GIS handling, so only Geospatial Information may use it."""
+        item_type = _item_type(session)
+        response = client.put(
+            f'{ITEM_TYPES_URL}/{item_type.id}',
+            json={'upload_config': _upload_config(folder='geospatial')}, headers=admin_headers)
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert 'geospatial' in response.get_json()['message']
+
+    def test_geospatial_item_type_can_keep_the_geospatial_folder(self, client, session, admin_headers):
+        """Geospatial Information may save a layout that uses its own folder."""
+        item_type = ItemType.find_by_name('Geospatial Information') or _item_type(
+            session, name='Geospatial Information')
+        response = client.put(
+            f'{ITEM_TYPES_URL}/{item_type.id}',
+            json={'upload_config': _upload_config(folder='geospatial', label='Geospatial Files')},
+            headers=admin_headers)
+        assert response.status_code == HTTPStatus.OK
+        assert response.get_json()['upload_config']['sections'][0]['folder'] == 'geospatial'
+
+    def test_creating_an_item_type_with_the_geospatial_folder_is_refused(self, client, session, admin_headers):
+        """A new item type cannot take the geospatial folder either."""
+        response = client.post(
+            ITEM_TYPES_URL,
+            json={'name': _unique('Maps'), 'submission_method': 'DOCUMENT_UPLOAD',
+                  'upload_config': _upload_config(folder='geospatial')},
+            headers=admin_headers)
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
     def test_update_rejects_config_for_form_item_type(self, client, session, admin_headers):
         """Form item types cannot carry an upload configuration."""
         item_type = _item_type(session, method=SubmissionMethod.FORM_SUBMISSION)

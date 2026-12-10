@@ -149,6 +149,22 @@ const REPORT_PACKAGE = {
   },
 };
 
+const CONFIGURED_PACKAGE = {
+  ...REPORT_PACKAGE,
+  items: [
+    {
+      id: 99,
+      type: {
+        upload_config: {
+          sections: [
+            { role: "main", label: "Upload Compliance Report", folder: "compliance_reports" },
+            { role: "supporting", label: "Upload Appendices", folder: "appendices" },
+          ],
+        },
+      },
+    },
+  ],
+};
 const setQueries = (accountProject: unknown, reportPackage: unknown) => {
   mockUseSuspenseQuery.mockImplementation((options: { key: string }) => {
     if (options.key === "project") return { data: accountProject };
@@ -283,5 +299,35 @@ describe("Staff add-document page", () => {
     setQueries(ACCOUNT_PROJECT, { id: 42, items: [], project_report: null });
     render(<Page />);
     expect(screen.getByTestId("navigate-error")).toBeInTheDocument();
+  });
+
+  it("saves files to the folders of the item type's upload configuration", async () => {
+    const user = userEvent.setup();
+    setQueries(ACCOUNT_PROJECT, CONFIGURED_PACKAGE);
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Compliance Report" }));
+    await user.click(screen.getByRole("button", { name: "add to Upload Appendices" }));
+    await user.click(screen.getByRole("button", { name: "set past date" }));
+    await user.click(screen.getByRole("button", { name: "Add Documents" }));
+
+    await waitFor(() => expect(addDocuments).toHaveBeenCalledTimes(1));
+    const args = addDocuments.mock.calls[0][0];
+    expect(args.primaryDestination.value).toBe("compliance_reports");
+    expect(args.supportingDestination.value).toBe("appendices");
+  });
+
+  it("uses the built-in report folders when no upload configuration is saved", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Report" }));
+    await user.click(screen.getByRole("button", { name: "set past date" }));
+    await user.click(screen.getByRole("button", { name: "Add Documents" }));
+
+    await waitFor(() => expect(addDocuments).toHaveBeenCalledTimes(1));
+    const args = addDocuments.mock.calls[0][0];
+    expect(args.primaryDestination.value).toBe("reports");
+    expect(args.supportingDestination.value).toBe("report_supporting_documents");
   });
 });

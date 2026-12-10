@@ -19,7 +19,7 @@ import {
   SubmitPrimaryRowTableCell,
   SubmitTablePrimaryRow,
 } from "@/components/Shared/Table/common";
-import { SubmissionItemMethod, SUBMISSION_ITEM_TYPE } from "@/models/SubmissionItem";
+import { SubmissionItemMethod } from "@/models/SubmissionItem";
 import { useMemo } from "react";
 import { getSubmissionItemLabel } from "@/utils";
 import { SUBMISSION_TYPE } from "@/models/Submission";
@@ -27,6 +27,7 @@ import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
 import { useContactInfoAlwaysEditable } from "@/hooks/useContactInfoAlwaysEditable";
 import {
   getMissingMainDocumentMessage,
+  isOptionalSubmissionItem,
   orderDocumentsBySortOrder,
 } from "@/components/App/Submission/utils";
 
@@ -43,7 +44,7 @@ export default function ProponentSubmissionItemTableRow({
   const { id, submissions, status } = item;
 
   const isIPD = packageType.name === SubmissionPackageType.IPD;
-  const isOptional = item.type.name === SUBMISSION_ITEM_TYPE.EARLY_ENGAGEMENT_CHECKLIST;
+  const isOptional = isOptionalSubmissionItem(item);
 
   const name = useMemo(() => {
     return getSubmissionItemLabel(item.type.name);

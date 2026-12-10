@@ -71,12 +71,11 @@ applies to every package type that uses the item type.
 ## Upload layouts
 
 Each document upload item type can store an upload layout: an optional title and introduction, and up
-to six sections. A section has a role (**main** is the required document, **supporting** is optional),
+to six sections. A section has a role (a file in a **main** section completes the item, **supporting** files do not),
 a label (shown exactly as typed, with no "Upload" prefix), an optional table header and description,
 and a storage folder. A section can also set two file rules: `accepted_file_types` (extensions without a
 dot, such as `pdf`, at most 20) and `max_file_size_mb` (a whole number from 1 to 500). Blank means the
-platform default (pdf, doc, docx, xls, xlsx and 500 MB). Both are stored per section so they can be checked
-against later.
+platform default (pdf, doc, docx, xls, xlsx and 500 MB). Both are stored and enforced per section.
 A section can also set `max_files` (a whole number from 1 to 20, blank means no limit) and an optional
 `max_files_message` shown when more files are added.
 
@@ -88,15 +87,65 @@ layout") and `PUT /item-types/{id}` returns 409 for them. The list of names is
 `builtInUploadLayouts.ts` and must be kept in step with the forms.
 
 - At least one section must be `main`. Folders must be unique; the folder identifies a section, so there is no separate key (a `key` in older files is ignored).
-- Folders are lowercase letters, digits and underscores. `geospatial`, `submissions` and
-  `internal_staff_documents` are reserved. The report folders `reports` and `report_supporting_documents`
+- Folders are lowercase letters, digits and underscores. `submissions` and `internal_staff_documents` are reserved. The report folders `reports` and `report_supporting_documents`
   are allowed, because report package types store their documents there.
 - Text is plain text; `<` and `>` are not allowed.
 - Once documents were uploaded to a folder, the layout must keep a section for that folder with the
   same role, and a layout that documents rely on cannot be removed.
 - An item type is shared by every package type that uses it, so a change applies to all of them.
 
-The layout is stored with the item type. A null layout means the built-in layout of the application.
+The layout is stored with the item type. Every document upload item type except the built-in ones renders
+from its saved layout, on the proponent first submission, the proponent update form and the staff view.
+A null layout shows an "Upload not configured" message instead of an upload screen, so save the layout for
+Initial Project Description, Engagement Plan, Upload Files/Documents and Early Engagement Checklist in every
+environment before deploying this change.
+
+What the screens do with a layout:
+- The **introduction** is rich text (bold, italic, lists and links, edited with the same editor as the banner).
+  It shows above the section title on the first submission, update and staff screens. Links open in a new
+  tab. It is stored as HTML (up to 5000 characters, markup included) and sanitized with the banner allowlist
+  every time it is displayed, so scripts, event handlers, styles and `javascript:` links are removed. A plain-text
+  introduction saved before this change still shows, with its line breaks.
+- The title (default "Document(s) Upload") shows above the sections. Section labels show exactly as
+  typed, and the description keeps its line breaks. The "Must be an unlocked PDF" and tracked-changes lines
+  are no longer added automatically; write them in the description.
+- `accepted_file_types` and `max_file_size_mb` are enforced per section, for dropped files, added files and
+  replaced files. Blank means pdf, doc, docx, xls, xlsx and 500 MB.
+- Saving never blocks. The item is saved as completed when at least one main section has a file. Otherwise it
+  keeps its status, and a completed item drops back to partially completed. Whether the item is required
+  stays with the package type (`is_required`), and the server checks it when the item is completed.
+- Staff see the documents of each section read-only, with Request Update. Staff do not upload here.
+- **Reports.** The add-document pages for Regulated Parties and EAO staff take their upload sections from the
+  upload layout of the report package's item type (`items[0].type.upload_config`). The first **main** section is
+  the report upload and the first **supporting** section is the supporting upload; each section's folder is where
+  its documents are stored, so keep `reports` and `report_supporting_documents` for existing reports. Labels,
+  descriptions, file types and size limits come from the sections. Anything a section leaves blank, and the
+  whole layout when none is saved, falls back to the built-in values in `reportUpload.ts` (primary pdf only,
+  supporting pdf/doc/docx/xls/xlsx, 500 MB, "Upload Report", "Upload Supporting Documents"). A notification
+  report (Compliance Notification, Project Status Notification) always shows "Upload Notification" for the
+  primary section, whatever the label. Files are still held in the browser and uploaded on submit, so the
+  required "Please upload a document." message and the Date Received field work as before.
+- **Geospatial.** The Geospatial Information item type keeps its own screens (map preview, GIS validation,
+  approve and reject), but their text comes from the saved layout. The first **main** section supplies the label
+  (shown as typed), table header and description, and the layout title replaces "Geospatial File(s) Upload".
+  The text above the title on the proponent, update and staff screens is the layout **introduction** only; there is
+  no built-in paragraph, so save the Spatial Data Submission Guideline text and link there. The map preview has
+  its own fixed guidance (`MapPreviewGuidelines`, link from `VITE_GEO_DOC_URL`) asking the proponent to review the
+  guideline and re-upload; it does not come from the configuration.
+  Without a saved layout the built-in text stays, so the screens never show "Upload not configured". The folder
+  (`geospatial`), the accepted file types (shp, zip) and the 20 MB limit are fixed in the application, because
+  GIS processing depends on them; `accepted_file_types` and `max_file_size_mb` in a Geospatial layout are
+  ignored. Only the Geospatial Information item type can use the `geospatial` folder; the API refuses it for any
+  other item type (422).
+- Item type screens and report pages share one section look (`UploadSectionView`): heading, description,
+  dropzone, and the "Accepted file types / Max file size" caption.
+- The Early Engagement Checklist has no screen of its own any more. Its guidelines paragraph and the link to the
+  Early Engagement Guide (PDF) belong in its **introduction**; until that is saved, the checklist shows no
+  guidelines text. An item type that needs a custom screen, like Geospatial, is added to the maps in
+  `ProponentItemForm.tsx` and `StaffItemForm.tsx`.
+- The "(optional)" label in the proponent's package table follows the package type's **required** switch
+  (`is_required`) for every item type. Turn it off for the Early Engagement Checklist (and any other optional item)
+  in the package type's item list.
 
 ## Export and import
 

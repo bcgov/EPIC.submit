@@ -37,7 +37,7 @@ import { Submission } from "@/models/Submission";
 import { BCDesignTokens } from "epic.theme";
 import { useHasRole } from "@/hooks/common";
 import { EPIC_SUBMIT_ROLE } from "@/models/Role";
-import { GeoSpatialGuidelines } from "@/components/App/SubmissionItem/GeoSpatialInformation/GeoSpatialGuidelines";
+import { MapPreviewGuidelines } from "./MapPreviewGuidelines";
 
 interface MapPreviewModalProps {
   open: boolean;
@@ -482,7 +482,7 @@ export const MapPreviewModal: React.FC<MapPreviewModalProps> = ({
                               "This file does not meet the required attribute standards."}
                           </Typography>
                         )}
-                        <GeoSpatialGuidelines isPreview={true} />
+                        <MapPreviewGuidelines />
                       </>
                     ) : isTimeout ? (
                       <>
@@ -519,7 +519,7 @@ export const MapPreviewModal: React.FC<MapPreviewModalProps> = ({
                           {errorMessage ||
                             "We couldn't process this file. The geometry must be valid, with no NULL or self-intersecting geometry."}
                         </Typography>
-                        <GeoSpatialGuidelines isPreview={true} />
+                        <MapPreviewGuidelines />
                       </>
                     )}
                   </Box>
