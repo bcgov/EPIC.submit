@@ -26,7 +26,7 @@ from submit_api.schemas.item import ItemSchema
 from submit_api.schemas.item import StaffItemSchema
 from submit_api.schemas.submission_review import SaveSubmissionReviewRequestSchema, SubmissionReviewSchema
 from submit_api.services.item_service import ItemService
-from submit_api.services.package_access_control import PackageAccessControl
+from submit_api.services.package_access_control import STAFF_CREATE_ROLES, PackageAccessControl
 from submit_api.services.submission_review_service import SubmissionReviewService
 from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.util import allowedorigins, cors_preflight
@@ -82,7 +82,7 @@ class ItemReview(Resource):
     )
     @API.response(HTTPStatus.BAD_REQUEST, "Bad Request")
     @cross_origin(origins=allowedorigins())
-    @auth.require
+    @auth.has_one_of_roles(STAFF_CREATE_ROLES)
     def post(item_id):
         """Save submission review."""
         # Get the item to determine package context
@@ -106,7 +106,7 @@ class ItemReview(Resource):
     )
     @API.response(HTTPStatus.BAD_REQUEST, "Bad Request")
     @cross_origin(origins=allowedorigins())
-    @auth.require
+    @auth.has_one_of_roles(STAFF_CREATE_ROLES)
     def delete(item_id):
         """Undo staff recommendation."""
         # Get the item to determine package context
