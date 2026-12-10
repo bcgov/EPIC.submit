@@ -70,16 +70,17 @@ def test_start_from_either_card(client, session, jwt, certificate):
             (2, "Water Plan"), (8, "Monitoring Terms"), (30, "Aquatic Plan")]
 
 
-@pytest.mark.parametrize("role,expected_groups", [
-    (RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value, ["active", "review_completed"]),
-    (RoleEnum.SUBMISSION_ADMIN.value, ["active", "not_started", "review_completed"]),
+@pytest.mark.parametrize("role,expected_groups,expected_post_status", [
+    (RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value, ["active", "review_completed"], 403),
+    # SUBMISSION_ADMIN holds CREATE_PACKAGE, so the empty payload passes authorization and fails validation.
+    (RoleEnum.SUBMISSION_ADMIN.value, ["active", "not_started", "review_completed"], 400),
 ])
-def test_collaborator_permissions(client, session, jwt, certificate, role, expected_groups):
+def test_collaborator_permissions(client, session, jwt, certificate, role, expected_groups, expected_post_status):
     """Project-specific roles control both group visibility and creation."""
     headers, project = setup_authenticated_proponent(session, jwt, role)
     url = f"/api/projects/{project.id}/management-plans"
     assert [group["group"] for group in client.get(url, headers=headers).json["groups"]] == expected_groups
-    assert client.post(url, headers=headers, json={}).status_code == 403
+    assert client.post(url, headers=headers, json={}).status_code == expected_post_status
 
 
 def test_invalid_selection(client, session, jwt, certificate):

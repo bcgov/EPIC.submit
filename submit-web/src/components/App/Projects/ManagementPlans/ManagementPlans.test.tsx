@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { BCDesignTokens } from "epic.theme";
 import { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewManagementPlan } from "@/components/App/NewSubmission/NewManagementPlan";
@@ -238,6 +239,31 @@ describe("Management plan project cards", () => {
     mount(card);
     expect(await screen.findByText("IEM Terms")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "IEM Terms" })).toBeNull();
+  });
+
+  it("styles the Active Submissions count badge like the other group badges", async () => {
+    mount(card);
+    const activeHeader = (await screen.findByText("Active Submissions"))
+      .parentElement!;
+    const notStartedHeader = screen.getByRole("button", {
+      name: "Not Started, 1 plan",
+    });
+    const badgeStyle = (header: HTMLElement) => {
+      const style = getComputedStyle(
+        header.querySelector(".MuiChip-root")!,
+      );
+      return {
+        backgroundColor: style.backgroundColor,
+        border: style.border,
+        borderRadius: style.borderRadius,
+        fontWeight: style.fontWeight,
+        height: style.height,
+      };
+    };
+    expect(badgeStyle(activeHeader)).toEqual(badgeStyle(notStartedHeader));
+    expect(badgeStyle(activeHeader).backgroundColor).toBe(
+      BCDesignTokens.themeBlue20,
+    );
   });
 
   it("omits the group when the API restricts the user to assigned packages", async () => {

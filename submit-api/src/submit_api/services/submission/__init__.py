@@ -633,7 +633,7 @@ class SubmissionService:
             raise BadRequestError("Cannot add documents to a not approved package")
 
         # Check if package is acknowledged
-        is_acknowledged = PackageStatus.ACKNOWLEDGED.value in package.status
+        is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
 
         # Get open update requests
         open_update_requests = [request for request in package.update_requests

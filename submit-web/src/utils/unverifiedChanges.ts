@@ -1,5 +1,7 @@
 import { SubmissionPackage } from "@/models/Package";
 import { SUBMISSION_STATUS, SUBMISSION_TYPE } from "@/models/Submission";
+import { getSubmissionItemLabel } from "@/utils";
+import { GIS_ITEM_TYPE_NAME } from "@/utils/constants";
 
 export type UnverifiedChangeBadge = "NEW_DOCUMENT" | "NEW_VERSION";
 
@@ -8,6 +10,7 @@ export type UnverifiedChange = {
   sectionName: string;
   fileName: string;
   badge: UnverifiedChangeBadge;
+  isGeospatial: boolean;
 };
 
 /**
@@ -37,9 +40,10 @@ export function getUnverifiedChanges(
       )
       .map<UnverifiedChange>((submission) => ({
         submissionId: submission.id,
-        sectionName: item.type?.name ?? "",
+        sectionName: getSubmissionItemLabel(item.type?.name),
         fileName: submission.submitted_document?.name ?? "",
         badge: submission.minor_version > 1 ? "NEW_VERSION" : "NEW_DOCUMENT",
+        isGeospatial: item.type?.name === GIS_ITEM_TYPE_NAME,
       })),
   );
 }

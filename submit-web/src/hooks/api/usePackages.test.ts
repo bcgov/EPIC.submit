@@ -684,6 +684,7 @@ describe("update request mutations", () => {
     expect(mockSubmitRequest).toHaveBeenCalledWith({
       url: "/packages/10/update-request/5",
       method: "patch",
+      data: { verify_documents: false },
     });
     expect(onSuccess).toHaveBeenCalled();
     expect(
@@ -712,6 +713,33 @@ describe("update request mutations", () => {
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
+    });
+  });
+
+  it("useAcceptUpdateRequest asks to verify documents when told to", async () => {
+    mockSubmitRequest.mockResolvedValue(pkg);
+    const { wrapper } = createWrapper();
+
+    const { result } = renderHook(
+      () => useAcceptUpdateRequest({ packageId: 10, accountProjectId: 20 }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.mutate({
+        packageId: 10,
+        updateRequestId: 5,
+        verifyDocuments: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockSubmitRequest).toHaveBeenCalledWith({
+      url: "/packages/10/update-request/5",
+      method: "patch",
+      data: { verify_documents: true },
     });
   });
 

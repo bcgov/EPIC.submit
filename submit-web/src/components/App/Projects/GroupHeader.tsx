@@ -1,7 +1,8 @@
-import { Box, Chip, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { BCDesignTokens } from "epic.theme";
+import { CountBadge } from "./CountBadge";
 
 type GroupHeaderProps = {
   label: string;
@@ -57,17 +58,7 @@ export const GroupHeader = ({
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {label}
         </Typography>
-        <Chip
-          label={count ?? "–"}
-          size="small"
-          sx={{
-            backgroundColor: BCDesignTokens.themeBlue20,
-            border: `1px solid ${BCDesignTokens.themePrimaryBlue}`,
-            borderRadius: "10px",
-            fontWeight: 600,
-            height: "22px",
-          }}
-        />
+        <CountBadge count={count} />
       </Box>
       {expanded ? (
         <ExpandLessIcon fontSize="small" />

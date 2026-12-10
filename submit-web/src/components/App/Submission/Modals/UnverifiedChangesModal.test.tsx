@@ -14,12 +14,14 @@ const documents: UnverifiedChange[] = [
     sectionName: "Engagement Plan",
     fileName: "plan.pdf",
     badge: "NEW_DOCUMENT",
+    isGeospatial: false,
   },
   {
     submissionId: 2,
     sectionName: "Geospatial Information",
     fileName: "site.zip",
     badge: "NEW_VERSION",
+    isGeospatial: true,
   },
 ];
 

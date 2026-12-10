@@ -52,7 +52,7 @@ def _make_package(
     package = Mock()
     package.id = 1
     package.submitted_on = submitted_on
-    package.status = status or [PackageStatus.SUBMITTED.value]
+    package.status = status or [PackageStatus.SUBMITTED]
     package.account_project_work_id = account_project_work_id
     package.update_requests = update_requests or []
     package.items = items or []
@@ -119,25 +119,25 @@ class TestTerminalStateBlocking:
 
     def test_approved_package_blocks_resubmit(self):
         """Approved package cannot be resubmitted."""
-        package = _make_package(status=[PackageStatus.APPROVED.value])
+        package = _make_package(status=[PackageStatus.APPROVED])
         with pytest.raises(BadRequestError, match="approved"):
             PackageService._validate_package_for_resubmit(package)
 
     def test_rejected_package_blocks_resubmit(self):
         """Rejected package cannot be resubmitted."""
-        package = _make_package(status=[PackageStatus.REJECTED.value])
+        package = _make_package(status=[PackageStatus.REJECTED])
         with pytest.raises(BadRequestError, match="rejected"):
             PackageService._validate_package_for_resubmit(package)
 
     def test_not_approved_package_blocks_resubmit(self):
         """NOT_APPROVED package cannot be resubmitted."""
-        package = _make_package(status=[PackageStatus.NOT_APPROVED.value])
+        package = _make_package(status=[PackageStatus.NOT_APPROVED])
         with pytest.raises(BadRequestError, match="not been approved"):
             PackageService._validate_package_for_resubmit(package)
 
     def test_withdrawn_package_blocks_resubmit(self):
         """Withdrawn package cannot be resubmitted."""
-        package = _make_package(status=[PackageStatus.WITHDRAWN.value])
+        package = _make_package(status=[PackageStatus.WITHDRAWN])
         with pytest.raises(BadRequestError, match="withdrawn"):
             PackageService._validate_package_for_resubmit(package)
 
@@ -151,7 +151,7 @@ class TestTerminalStateBlocking:
     def test_acknowledged_work_package_error_names_state(self):
         """Acknowledged work package without update request reports the acknowledged state."""
         package = _make_package(
-            status=[PackageStatus.ACKNOWLEDGED.value], account_project_work_id=1)
+            status=[PackageStatus.ACKNOWLEDGED], account_project_work_id=1)
         with pytest.raises(BadRequestError, match="already been acknowledged"):
             PackageService._validate_package_for_resubmit(package)
 
@@ -171,7 +171,7 @@ class TestWorkPackagePreAcknowledgement:
         """Work package not acknowledged can resubmit without update request."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
         )
         result = PackageService._validate_package_for_resubmit(package)
         assert result == package
@@ -183,7 +183,7 @@ class TestWorkPackagePreAcknowledgement:
         """Work package pre-ack with no new files is rejected."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             items=[_make_item(submissions=[_make_submission(status=SubmissionStatus.SUBMITTED)])],
         )
         with pytest.raises(BadRequestError, match="at least one new file"):
@@ -194,7 +194,7 @@ class TestWorkPackagePreAcknowledgement:
         """Work package pre-ack with a PENDING (new) document can resubmit."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             items=[_make_item(submissions=[
                 _make_submission(status=SubmissionStatus.SUBMITTED),
                 _make_submission(doc_id=2, status=SubmissionStatus.PENDING),
@@ -208,7 +208,7 @@ class TestWorkPackagePreAcknowledgement:
         """Work package pre-ack doesn't need update requests."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[],
         )
         result = PackageService._validate_package_for_resubmit(package)
@@ -223,7 +223,7 @@ class TestWorkPackagePreAcknowledgement:
         """Work package pre-ack blocks if completeness validation fails."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
         )
         with pytest.raises(BadRequestError, match="incomplete"):
             PackageService._validate_package_for_resubmit(package)
@@ -240,7 +240,7 @@ class TestWorkPackagePostAcknowledgement:
         ur = _make_update_request(status=UpdateRequestStatus.OPEN.value)
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.ACKNOWLEDGED.value],
+            status=[PackageStatus.ACKNOWLEDGED],
             update_requests=[ur],
         )
         result = PackageService._validate_package_for_resubmit(package)
@@ -251,7 +251,7 @@ class TestWorkPackagePostAcknowledgement:
         """Acknowledged work package without update request blocks resubmit."""
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.ACKNOWLEDGED.value],
+            status=[PackageStatus.ACKNOWLEDGED],
             update_requests=[],
         )
         with pytest.raises(BadRequestError, match="open update request"):
@@ -262,7 +262,7 @@ class TestWorkPackagePostAcknowledgement:
         ur = _make_update_request(status=UpdateRequestStatus.ACCEPTED.value)
         package = _make_package(
             account_project_work_id=10,
-            status=[PackageStatus.ACKNOWLEDGED.value],
+            status=[PackageStatus.ACKNOWLEDGED],
             update_requests=[ur],
         )
         with pytest.raises(BadRequestError, match="open update request"):
@@ -280,7 +280,7 @@ class TestMPIEMResubmission:
         ur = _make_update_request(status=UpdateRequestStatus.OPEN.value)
         package = _make_package(
             account_project_work_id=None,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[ur],
         )
         result = PackageService._validate_package_for_resubmit(package)
@@ -291,7 +291,7 @@ class TestMPIEMResubmission:
         """MP package without update request blocks resubmit."""
         package = _make_package(
             account_project_work_id=None,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[],
         )
         with pytest.raises(BadRequestError, match="open update request"):
@@ -304,7 +304,7 @@ class TestMPIEMResubmission:
         )
         package = _make_package(
             account_project_work_id=None,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[ur],
         )
         with pytest.raises(BadRequestError, match="open update request"):
@@ -320,7 +320,7 @@ class TestMPIEMResubmission:
         )
         package = _make_package(
             account_project_work_id=None,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[ur],
         )
         result = PackageService._validate_package_for_resubmit(package)
@@ -341,7 +341,7 @@ class TestFailedConsultationCheckResubmission:
         )
         package = _make_package(
             account_project_work_id=None,
-            status=[PackageStatus.SUBMITTED.value],
+            status=[PackageStatus.SUBMITTED],
             update_requests=[ur],
         )
         result = PackageService._validate_package_for_resubmit(package)

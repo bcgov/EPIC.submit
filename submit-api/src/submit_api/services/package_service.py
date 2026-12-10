@@ -908,19 +908,19 @@ class PackageService:  # pylint: disable=too-many-public-methods
             raise BadRequestError("Cannot resubmit a package that has not been submitted")
 
         # Terminal state guards
-        if PackageStatus.APPROVED.value in package.status:
+        if PackageStatus.APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has been approved")
-        if PackageStatus.REJECTED.value in package.status:
+        if PackageStatus.REJECTED in package.status:
             raise BadRequestError("Cannot resubmit a package that has been rejected")
-        if PackageStatus.NOT_APPROVED.value in package.status:
+        if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has not been approved")
-        if PackageStatus.WITHDRAWN.value in package.status:
+        if PackageStatus.WITHDRAWN in package.status:
             raise BadRequestError("Cannot resubmit a package that has been withdrawn")
         if package.completed_on:
             raise BadRequestError("Cannot resubmit a package that has been completed")
 
         is_work_package = bool(package.account_project_work_id)
-        is_acknowledged = PackageStatus.ACKNOWLEDGED.value in package.status
+        is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
 
         # Collect non-closed update requests
         open_update_requests = [
@@ -1138,7 +1138,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _submit_package(cls, package, session):
         """Submit the package by updating its status and items."""
         # For work-related packages with IN_PROGRESS status, explicitly set to SUBMITTED
-        if package.account_project_work_id and PackageStatus.IN_PROGRESS.value in package.status:
+        if package.account_project_work_id and PackageStatus.IN_PROGRESS in package.status:
             package.status = [PackageStatus.SUBMITTED.value]
             session.add(package)
             current_app.logger.info(
@@ -1191,8 +1191,12 @@ class PackageService:  # pylint: disable=too-many-public-methods
         return package
 
     @classmethod
-    def accept_update_request(cls, package_id, update_request_id):
-        """Submit the package by updating its status and items."""
+    def accept_update_request(cls, package_id, update_request_id, verify_documents=False):
+        """Accept an update request the proponent has answered.
+
+        On work-related packages, verify_documents also verifies every unverified new or
+        replaced document in the package, in any section (SUBMIT-881).
+        """
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             update_request = UpdateRequestModel.find_by_id(update_request_id)
@@ -1206,9 +1210,40 @@ class PackageService:  # pylint: disable=too-many-public-methods
             update_request.active = False
             session.add(update_request)
             cls._reset_is_updated_for_accepted_request(package, update_request, session)
+
+            verified_count = 0
+            if verify_documents and package.account_project_work_id:
+                verified_count = cls._verify_changed_documents(package, session)
             session.flush()
+            if verified_count and PackageStatus.ACKNOWLEDGED not in package.status:
+                PackageSubmissionQueries.update_package_status_from_submissions(package.id, session, package)
+            current_app.logger.info(
+                f"Update request {update_request_id} accepted on package {package_id}; "
+                f"{verified_count} documents verified.")
 
             return package
+
+    @classmethod
+    def _verify_changed_documents(cls, package, session):
+        """Verify every unverified new or replaced document in the package.
+
+        Matches clicking "Verify" on each document: the status becomes VERIFIED and the
+        New Document / New Version badge is cleared. Geospatial files are left for the GIS team
+        unless the staff member holds the GIS role. Returns how many documents were verified.
+        """
+        can_verify_geospatial = has_gis_extended_edit_role()
+        verified_count = 0
+        for item in package.items:
+            if item.type.name == GIS_ITEM_TYPE_NAME and not can_verify_geospatial:
+                continue
+            for submission in item.submissions:
+                if submission.type != SubmissionType.DOCUMENT or not cls._is_unverified_change(submission):
+                    continue
+                submission.status = SubmissionStatus.VERIFIED
+                submission.is_updated = False
+                session.add(submission)
+                verified_count += 1
+        return verified_count
 
     @classmethod
     def withdraw_update_request(cls, package_id, update_request_id):
@@ -1388,14 +1423,16 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _reset_is_updated_for_accepted_request(package, accepted_request, session):
         """Reset is_updated on the sections an accepted update request applies to.
 
-        Work-related packages clear only the sections named in the accepted request; changed
-        documents elsewhere stay flagged until staff verify them. Other packages (Management
-        Plans, IEM) have no document verification, so they also clear every section that has no
-        remaining open update request.
+        Work-related packages clear only forms in the request's sections: changed documents keep
+        New Document / New Version until staff verify them, either one by one or while accepting
+        (SUBMIT-881), and forms have no Verify action. Other packages (Management Plans, IEM) have
+        no document verification, so they clear the request's sections and every section that has
+        no remaining open update request.
         """
         if package.account_project_work_id:
             PackageService._reset_is_updated_for_item_types(
-                package, set(accepted_request.submission_item_types or []), session
+                package, set(accepted_request.submission_item_types or []), session,
+                submission_types={SubmissionType.FORM},
             )
             return
 
@@ -1432,17 +1469,24 @@ class PackageService:  # pylint: disable=too-many-public-methods
         PackageService._reset_is_updated_for_item_types(package, types_to_reset, session)
 
     @staticmethod
-    def _reset_is_updated_for_item_types(package, item_type_ids, session):
-        """Reset is_updated to False for the package's submissions in the given item types."""
+    def _reset_is_updated_for_item_types(package, item_type_ids, session, submission_types=None):
+        """Reset is_updated to False for the package's submissions in the given item types.
+
+        When submission_types is given, only submissions of those types are reset.
+        """
         if not item_type_ids:
             return
 
-        session.query(Submission).filter(
+        filters = [
             Submission.item_id == ItemModel.id,
             ItemModel.package_id == package.id,
             ItemModel.type_id.in_(item_type_ids),
             Submission.is_updated.is_(True),
-        ).update({Submission.is_updated: False}, synchronize_session='fetch')
+        ]
+        if submission_types:
+            filters.append(Submission.type.in_(submission_types))
+        session.query(Submission).filter(*filters).update(
+            {Submission.is_updated: False}, synchronize_session='fetch')
 
     @staticmethod
     def _clear_updated_on_acknowledge(package, session):
@@ -1860,7 +1904,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if package.completed_on:
             raise BadRequestError(
                 "Cannot create a review for a package that has been completed")
-        if PackageStatus.REJECTED.value in package.status:
+        if PackageStatus.REJECTED in package.status:
             raise BadRequestError(
                 "Cannot create a review for a package that has been rejected")
         return package
