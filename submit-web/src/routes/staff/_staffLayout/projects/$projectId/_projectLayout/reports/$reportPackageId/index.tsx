@@ -7,7 +7,6 @@ import PermissionsGate from "@/components/Shared/PermissionGate";
 import { EAO_REPORT_UPLOAD_SCOPES } from "@/components/Shared/PermissionGate/utils";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
-import { OtherReportsDetail } from "@/components/App/Projects/ReportDetail/OtherReportsDetail";
 import { ReportInfoBox } from "@/components/App/Projects/ReportDetail/ReportInfoBox";
 import { ReportSubmissionsTable } from "@/components/App/Projects/ReportDetail/ReportSubmissionsTable";
 import { getStaffSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
@@ -76,12 +75,12 @@ function StaffReportDetailPage() {
     getStaffSubmissionPackageQueryOptions({ packageId: Number(reportPackageId) }),
   );
 
-  if (!accountProject || !reportPackage || (!reportPackage.project_report && !reportPackage.is_other_reports)) {
+  if (!accountProject || !reportPackage || !reportPackage.project_report) {
     return <Navigate to="/error" />;
   }
 
   const report = reportPackage.project_report;
-  const pageTitle = reportPackage.is_other_reports ? reportPackage.name : formatReportPageTitle(report);
+  const pageTitle = formatReportPageTitle(report);
 
   return (
     <PageGrid>
@@ -132,7 +131,7 @@ function StaffReportDetailPage() {
                 }}
               >
                 <BarTitle title={pageTitle} />
-                {report && <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
+                <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
                   <Button
                     startIcon={<AddIcon />}
                     onClick={() =>
@@ -147,16 +146,17 @@ function StaffReportDetailPage() {
                   >
                     Add Document
                   </Button>
-                </PermissionsGate>}
+                </PermissionsGate>
               </Box>
-              {reportPackage.is_other_reports ? (
-                <OtherReportsDetail reportPackage={reportPackage} staff={true} />
-              ) : report && (
-                <>
-                  <ReportInfoBox report={report} />
-                  <ReportSubmissionsTable reportPackage={reportPackage} audience="staff" />
-                </>
-              )}
+              <Box sx={{ width: "100%" }}>
+                <ReportInfoBox report={report} />
+              </Box>
+              <Box sx={{ width: "100%" }}>
+                <ReportSubmissionsTable
+                  reportPackage={reportPackage}
+                  audience="staff"
+                />
+              </Box>
               <Button
                 color="secondary"
                 onClick={() => navigate({ to: "/staff/projects" })}

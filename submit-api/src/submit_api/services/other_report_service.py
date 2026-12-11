@@ -4,6 +4,7 @@ from pathlib import PurePosixPath
 
 from marshmallow import Schema, fields, validate
 
+from submit_api.auth import jwt
 from submit_api.enums.role import RoleEnum
 from submit_api.exceptions import BadRequestError, PermissionDeniedError
 from submit_api.models.account_project import AccountProject
@@ -16,6 +17,7 @@ from submit_api.services.condition_api_client import ConditionApiClient
 from submit_api.services.package_service import PackageService
 from submit_api.services.submission.submission_creator_factory import DocumentSubmissionCreator
 from submit_api.utils.constants import BC_TIMEZONE
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.token_info import TokenInfo
 
 
@@ -41,30 +43,41 @@ class OtherReportSchema(Schema):
     supporting = fields.List(fields.Nested(FilingDocumentSchema), load_default=list)
 
 
-def _get_filing_package(package_id, username):
-    """Require an Entity upload role on the package’s post-decision project."""
-    user = User.get_by_guid(username)
-    if not user or user.type != UserType.PROPONENT or not user.account_user:
-        raise PermissionDeniedError("Only Entity users can submit this form.")
-    package = PackageService.get_package_by_id(package_id)
-    if not package or not package.is_other_reports:
-        raise BadRequestError("Select the project's Other Reports package.")
+def can_view_other_reports(user, project):
+    """The project card and the collection endpoint use the same visibility rule."""
+    if not user or not project or not project.is_post_decision:
+        return False
+    if user.type == UserType.STAFF:
+        return jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]) or bool(
+            user.staff_user and jwt.contains_role([EpicSubmitRole.MP_VIEW.value])
+        )
     roles = {RoleEnum.ACCOUNT_PRIMARY_ADMIN.value, RoleEnum.PROJECT_ADMIN.value, RoleEnum.SUBMISSION_ADMIN.value}
-    if not any(r.account_project_id == package.account_project_id and r.role.role_name in roles
-               for r in user.account_user.roles):
-        raise PermissionDeniedError("Report upload access is required on this project.")
-    package.ensure_not_archived()
-    account_project = AccountProject.find_by_id(package.account_project_id)
-    if not account_project.is_post_decision:
-        raise BadRequestError("Reports are available only for post-decision projects.")
-    return package
+    return bool(user.account_user and any(
+        role.account_project_id == project.id and role.role.role_name in roles for role in user.account_user.roles
+    ))
 
 
-def file_other_report(package_id, data):
-    """Publish the filing only once all its document rows can be saved together."""
+def _require_access(project_id, *, upload=False):
+    user = User.get_by_guid(TokenInfo.get_username())
+    project = AccountProject.find_by_id(project_id)
+    if not can_view_other_reports(user, project) or (upload and user.type != UserType.PROPONENT):
+        raise PermissionDeniedError("Other Reports access is required on this post-decision project.")
+
+
+def get_other_reports(project_id):
+    """An authorized read on an empty project never creates a package."""
+    _require_access(project_id)
+    return Package.query.filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
+
+
+def file_other_report(project_id, data):
+    """Publish the filing and, on first upload, its package in one transaction."""
+    _require_access(project_id, upload=True)
     username = TokenInfo.get_username()
-    package = _get_filing_package(package_id, username)
-    filings = ReportSubmissionGroup.query.filter_by(package_id=package_id, request_id=str(data["request_id"]))
+    filings = ReportSubmissionGroup.query.join(Package).filter(
+        Package.account_project_id == project_id, Package.is_other_reports.is_(True),
+        ReportSubmissionGroup.request_id == str(data["request_id"]),
+    )
     existing = filings.first()
     if existing:
         return existing.id
@@ -74,12 +87,16 @@ def file_other_report(package_id, data):
         raise BadRequestError("Select a current report phase.")
 
     with session_scope() as session:
-        # Serialize submissions to this collection so retrying a successful POST returns the same filing.
-        session.query(Package.id).filter_by(id=package.id).with_for_update().one()
+        # The account-project row exists even when two users are both filing for the first time.
+        session.query(AccountProject.id).filter_by(id=project_id).with_for_update().one()
         existing = filings.first()
         if existing:
             return existing.id
 
+        package = session.query(Package).filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
+        if package is None:
+            package = PackageService.create_report_package(session, project_id)
+        package.ensure_not_archived()
         # Project searches use the package timestamp. The filing displays its BC calendar date.
         submitted_at = datetime.now(UTC)
         package.submitted_on = submitted_at.replace(tzinfo=None)
@@ -104,7 +121,8 @@ def _attach_documents(session, package, group, data):
             if extension not in accepted:
                 raise BadRequestError("Invalid file type.")
             key = PurePosixPath(document["url"])
-            if ".." in key.parts or not key.is_relative_to(f"submissions/other-reports/{package.id}/{folder}"):
+            folder_key = f"submissions/other-reports/{package.account_project_id}/{folder}"
+            if ".." in key.parts or not key.is_relative_to(folder_key):
                 raise BadRequestError("Invalid report file location.")
             submission = DocumentSubmissionCreator().create(package.items[0].id, {
                 **document, "folder": folder, "sort_order": order,

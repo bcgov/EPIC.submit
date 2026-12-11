@@ -34,7 +34,7 @@ from submit_api.schemas.package import (
     StaffPackageSchema, RefusePackageSchema)
 from submit_api.services import authorization
 from submit_api.services.condition_api_client import ConditionApiClient
-from submit_api.services.other_report_service import OtherReportSchema, file_other_report
+from submit_api.services.other_report_service import OtherReportSchema, file_other_report, get_other_reports
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.utils.roles import EpicSubmitRole
@@ -363,21 +363,29 @@ class WithdrawPackage(Resource):
         return PackageSchema().dump(withdrawn_package), HTTPStatus.OK
 
 
-@cors_preflight("OPTIONS, POST")
-@API.route("/<int:package_id>/other-reports", methods=["OPTIONS", "POST"])
+@cors_preflight("GET, OPTIONS, POST")
+@API.route("/account-projects/<int:project_id>/other-reports", methods=["GET", "OPTIONS", "POST"])
 class OtherReportFiling(Resource):
     """File an unlisted report and its supporting documents."""
 
     @staticmethod
     @auth.require
     @cross_origin(origins=allowedorigins())
-    def post(package_id):
+    def get(project_id):
+        """Read the collection before or after its first filing."""
+        package = get_other_reports(project_id)
+        return {"package": PackageSchema().dump(package) if package else None}, HTTPStatus.OK
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(project_id):
         """Create one grouped Entity submission."""
         try:
             data = OtherReportSchema().load(API.payload)
         except ValidationError as err:
             raise UnprocessableEntityError(str(err.messages)) from err
-        return {"id": file_other_report(package_id, data)}, HTTPStatus.CREATED
+        return {"id": file_other_report(project_id, data)}, HTTPStatus.CREATED
 
 
 @cors_preflight("GET, OPTIONS")

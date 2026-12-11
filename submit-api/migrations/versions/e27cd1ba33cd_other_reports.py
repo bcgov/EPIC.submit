@@ -10,7 +10,7 @@ depends_on = None
 
 
 def upgrade():
-    """Provision the singleton for existing account projects, including those without obligations."""
+    """Add storage for report filings. Empty projects need no package rows."""
     op.add_column("packages", sa.Column("is_other_reports", sa.Boolean(), nullable=False, server_default=sa.false()))
     op.create_index("uq_other_reports_project", "packages", ["account_project_id"],
                     unique=True, postgresql_where=sa.text("is_other_reports"))
@@ -30,18 +30,6 @@ def upgrade():
     op.create_index("ix_report_submission_groups_package_id", "report_submission_groups", ["package_id"])
     op.add_column("submissions", sa.Column("report_group_id", sa.Integer(), sa.ForeignKey("report_submission_groups.id")))
     op.create_index("ix_submissions_report_group_id", "submissions", ["report_group_id"])
-    op.execute("""
-        INSERT INTO packages (account_project_id, type_id, name, is_other_reports, status, active, enforceable, created_date)
-        SELECT ap.id, (SELECT id FROM package_types WHERE name = 'Report' AND start_phase_id IS NULL AND end_phase_id IS NULL),
-               'Other Reports & Recurring Submissions', true, ARRAY['NEW']::packagestatus[], true, false, now()
-        FROM account_projects ap
-    """)
-    op.execute("""
-        INSERT INTO items (package_id, type_id, sort_order, status, version, created_date)
-        SELECT p.id, pit.item_type_id, pit.sort_order, 'NEW', 1, now()
-        FROM packages p JOIN package_item_types pit ON pit.package_type_id = p.type_id WHERE p.is_other_reports
-    """)
-    op.execute("INSERT INTO package_metadata (package_id, created_date) SELECT id, now() FROM packages WHERE is_other_reports")
 
 
 def downgrade():

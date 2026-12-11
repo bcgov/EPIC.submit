@@ -5,7 +5,6 @@ import BarTitle from "@/components/Shared/Text/BarTitle";
 import { LoadingButton as Button } from "@/components/Shared/LoadingButton";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
-import { OtherReportsDetail } from "@/components/App/Projects/ReportDetail/OtherReportsDetail";
 import { ReportInfoBox } from "@/components/App/Projects/ReportDetail/ReportInfoBox";
 import { ReportSubmissionsTable } from "@/components/App/Projects/ReportDetail/ReportSubmissionsTable";
 import { getSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
@@ -79,12 +78,12 @@ function ReportDetailPage() {
     getSubmissionPackageQueryOptions({ packageId: Number(reportPackageId) }),
   );
 
-  if (!accountProject || !reportPackage || (!reportPackage.project_report && !reportPackage.is_other_reports)) {
+  if (!accountProject || !reportPackage || !reportPackage.project_report) {
     return <Navigate to="/error" />;
   }
 
   const report = reportPackage.project_report;
-  const pageTitle = reportPackage.is_other_reports ? reportPackage.name : formatReportPageTitle(report);
+  const pageTitle = formatReportPageTitle(report);
 
   return (
     <PageGrid>
@@ -152,14 +151,12 @@ function ReportDetailPage() {
                   </Button>
                 )}
               </Box>
-              {reportPackage.is_other_reports ? (
-                <OtherReportsDetail reportPackage={reportPackage} staff={false} />
-              ) : report && (
-                <>
-                  <ReportInfoBox report={report} />
-                  <ReportSubmissionsTable reportPackage={reportPackage} audience="proponent" />
-                </>
-              )}
+              <Box sx={{ width: "100%" }}>
+                <ReportInfoBox report={report} />
+              </Box>
+              <Box sx={{ width: "100%" }}>
+                <ReportSubmissionsTable reportPackage={reportPackage} />
+              </Box>
               <Button
                 color="secondary"
                 onClick={() => navigate({ to: "/proponent/projects" })}

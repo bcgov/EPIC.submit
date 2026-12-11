@@ -21,6 +21,7 @@ import {
 
 type ReportsRecurringCardProps = {
   projectId: number;
+  otherReportsProjectId?: number;
   reportPackages: SubmissionPackage[];
   audience?: ReportsAudience;
 };
@@ -83,6 +84,7 @@ const CollapsiblePhaseGroup = ({
 export const ReportsRecurringCard = ({
   projectId,
   reportPackages,
+  otherReportsProjectId,
   audience = "proponent",
 }: ReportsRecurringCardProps) => {
   const [sort, setSort] = useState<SortMode>("condition");
@@ -113,7 +115,7 @@ export const ReportsRecurringCard = ({
         />
       </Box>
       <Box sx={{ mt: 1, pb: BCDesignTokens.layoutPaddingLarge }}>
-        <OtherReportsIntro pkg={other} audience={audience} />
+        <OtherReportsIntro projectId={otherReportsProjectId} audience={audience} />
       </Box>
 
       {hasObligations && (
@@ -124,7 +126,7 @@ export const ReportsRecurringCard = ({
             onChange={setSort}
           />
       )}
-      {other && <OtherReportsRow pkg={other} audience={audience} />}
+      {otherReportsProjectId && <OtherReportsRow projectId={otherReportsProjectId} pkg={other} audience={audience} />}
       {!hasObligations && (
         <Typography variant="body2" sx={{ py: 2 }}>
           {REPORTS_EMPTY_STATE_MESSAGE}

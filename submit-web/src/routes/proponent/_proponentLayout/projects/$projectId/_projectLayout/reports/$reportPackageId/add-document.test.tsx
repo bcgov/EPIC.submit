@@ -139,6 +139,8 @@ const setQueries = (accountProject: unknown, reportPackage: unknown) => {
 };
 
 import "./add-document";
+import { OtherReportUpload } from "@/components/App/Projects/ReportDetail/upload/OtherReportUpload";
+import type { AccountProject } from "@/models/Project";
 
 const Page = () => {
   if (!routeHolder.component) {
@@ -159,8 +161,8 @@ describe("Proponent report add-document page", () => {
 
   it("files Other and its supporting documents together, then replaces the form in history", async () => {
     const user = userEvent.setup();
-    setQueries(ACCOUNT_PROJECT, {id: 42, account_project_id: 7, is_other_reports: true});
-    render(<Page />);
+    render(<OtherReportUpload accountProject={ACCOUNT_PROJECT as AccountProject} uploadedByName="Sarah"
+      onClose={mockNavigate} />);
     await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
     expect(screen.getByText("Select a condition.")).toBeVisible();
     expect(fileReport).not.toHaveBeenCalled();
@@ -174,13 +176,13 @@ describe("Proponent report add-document page", () => {
     await user.click(screen.getByRole("button", {name: "add to Upload Supporting Documents"}));
     await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
     expect(fileReport).toHaveBeenCalledWith(expect.objectContaining({
-      url: "/packages/42/other-reports", data: expect.objectContaining({
+      url: "/packages/account-projects/7/other-reports", data: expect.objectContaining({
         condition_reference: "14.3(b)", report_name: "Annual report", phase: "Operations", frequency: null,
         primary: [expect.objectContaining({name: "Upload Report or Recurring Submission.pdf"})],
         supporting: [expect.objectContaining({name: "Upload Supporting Documents.pdf"})],
       }),
     }));
-    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({replace: true}));
+    expect(mockNavigate).toHaveBeenCalledWith(true);
   });
 
   it("ends with a 'Submit to EAO' button", () => {

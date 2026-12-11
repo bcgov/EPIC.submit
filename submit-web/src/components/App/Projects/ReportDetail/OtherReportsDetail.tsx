@@ -20,11 +20,11 @@ export function OtherReportsDetail({
   reportPackage,
   staff,
 }: {
-  reportPackage: SubmissionPackage;
+  reportPackage?: SubmissionPackage | null;
   staff: boolean;
 }) {
-  const groups = reportPackage.report_groups ?? [];
-  const documents = getReportDocumentSubmissions(reportPackage);
+  const groups = reportPackage?.report_groups ?? [];
+  const documents = getReportDocumentSubmissions(reportPackage ?? undefined);
   const columns = [
     "Cond. #",
     "Document Name",

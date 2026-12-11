@@ -36,14 +36,12 @@ layout.primary.description = "Your report or notification.";
 
 type Props = {
   accountProject: AccountProject;
-  packageId: number;
   uploadedByName: string;
   onClose: (replace: boolean) => void;
 };
 
 export function OtherReportUpload({
   accountProject,
-  packageId,
   uploadedByName,
   onClose,
 }: Props) {
@@ -100,7 +98,7 @@ export function OtherReportUpload({
   async function upload(files: StagedFile[], folder: string) {
     const documents = [];
     for (const { id, file } of files) {
-      const prefix = `submissions/other-reports/${packageId}/${folder}`;
+      const prefix = `submissions/other-reports/${accountProject.id}/${folder}`;
       const url =
         uploaded.current.get(id) ??
         (await saveObject({
@@ -126,7 +124,7 @@ export function OtherReportUpload({
         layout.supporting.destination.value,
       );
       await submitRequest({
-        url: `/packages/${packageId}/other-reports`,
+        url: `/packages/account-projects/${accountProject.id}/other-reports`,
         method: "post",
         data: {
           request_id: requestId,
@@ -140,6 +138,7 @@ export function OtherReportUpload({
         },
       });
       for (const key of [
+        "other-reports",
         QUERY_KEY.SUBMISSION_PACKAGE,
         QUERY_KEY.ACCOUNT_PROJECT,
         QUERY_KEY.ACCOUNT_PROJECTS,

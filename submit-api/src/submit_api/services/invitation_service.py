@@ -382,10 +382,8 @@ class InvitationService:
     def get_or_create_account_projects(account_id, project_ids, session):
         """Get or create account projects."""
         for project_id in project_ids:
-            account_project = AccountProjectModel.get_or_create(account_id, project_id, session)
-            if not session.query(PackageModel.id).filter_by(account_project_id=account_project.id,
-                                                            is_other_reports=True).first():
-                PackageService.create_report_package(session, account_project.id)
+            AccountProjectModel.get_or_create(
+                account_id, project_id, session)
         session.flush()
 
     @staticmethod
