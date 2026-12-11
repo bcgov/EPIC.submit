@@ -115,7 +115,7 @@ type StaffActionsCellProps = {
  * confirmation modal (no undo); EAO-uploaded and already-verified documents
  * show no button. Focus returns to the Verify button when the modal closes.
  */
-const StaffActionsCell = ({
+export const StaffActionsCell = ({
   submission,
   reportPackage,
 }: StaffActionsCellProps) => {

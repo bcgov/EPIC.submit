@@ -1,4 +1,11 @@
 import { useState, useRef } from "react";
+import { FormProvider, useForm } from "react-hook-form";
+import { DateReceivedField } from "./DateReceivedField";
+import {
+  DateReceivedForm,
+  formatDateReceived,
+  getDateReceivedError,
+} from "./dateReceived";
 import { Alert, Box, MenuItem, TextField } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -35,16 +42,21 @@ layout.primary.heading = "Upload Report or Recurring Submission";
 layout.primary.description = "Your report or notification.";
 
 type Props = {
+  staff?: boolean;
   accountProject: AccountProject;
   uploadedByName: string;
   onClose: (replace: boolean) => void;
 };
 
 export function OtherReportUpload({
+  staff = false,
   accountProject,
   uploadedByName,
   onClose,
 }: Props) {
+  const dates = useForm<DateReceivedForm>({
+    defaultValues: { receivedDate: null },
+  });
   const client = useQueryClient();
   const [requestId] = useState(() => crypto.randomUUID());
   const uploaded = useRef(new Map<string, string>());
@@ -87,6 +99,13 @@ export function OtherReportUpload({
       section.current
         ?.querySelector<HTMLElement>(`#other-${first[0]}`)
         ?.focus();
+    if (staff) {
+      const message = getDateReceivedError(dates.getValues("receivedDate"));
+      if (message) {
+        dates.setError("receivedDate", { message }, { shouldFocus: !first });
+        return false;
+      }
+    }
     return !first;
   }
   const propsFor = (key: keyof typeof errors, helper?: string) => ({
@@ -128,6 +147,9 @@ export function OtherReportUpload({
         method: "post",
         data: {
           request_id: requestId,
+          ...(staff && {
+            received_date: formatDateReceived(dates.getValues("receivedDate")!),
+          }),
           report_name: name.trim(),
           condition_reference:
             condition === "Other" ? number.trim() : choices.get(condition),
@@ -234,16 +256,29 @@ export function OtherReportUpload({
     </Box>
   );
   return (
-    <ReportDocumentUploadForm
-      accountProject={accountProject}
-      title="Other Reports & Recurring Submissions"
-      layout={layout}
-      documentInformation={information}
-      uploadedByName={uploadedByName}
-      submitLabel="Submit to EAO"
-      validate={validate}
-      onSubmit={submit}
-      onCancel={() => onClose(false)}
-    />
+    <FormProvider {...dates}>
+      <ReportDocumentUploadForm
+        accountProject={accountProject}
+        title="Other Reports & Recurring Submissions"
+        beforeSections={staff ? <DateReceivedField /> : undefined}
+        layout={
+          staff
+            ? {
+                ...layout,
+                primary: {
+                  ...layout.primary,
+                  description: "The report or notification.",
+                },
+              }
+            : layout
+        }
+        documentInformation={information}
+        uploadedByName={uploadedByName}
+        submitLabel="Submit to EAO"
+        validate={validate}
+        onSubmit={submit}
+        onCancel={() => onClose(false)}
+      />
+    </FormProvider>
   );
 }

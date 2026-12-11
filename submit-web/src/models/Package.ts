@@ -326,6 +326,7 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  archived_on?: string | null;
   is_other_reports?: boolean;
   report_groups?: {
     id: number;

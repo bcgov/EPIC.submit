@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 from faker import Faker
 
+from submit_api.auth import jwt
 from submit_api.enums.package_type import PackageTypeEnum
 from submit_api.exceptions import ResourceNotFoundError
 from submit_api.models.account_project_work import AccountProjectWork
@@ -455,11 +456,12 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
         filing.get_other_reports(ap.id)
     staff = Mock(type=UserType.STAFF)
     monkeypatch.setattr(filing.User, "get_by_guid", lambda _: staff)
-    monkeypatch.setattr(filing.jwt, "contains_role", lambda roles: False)
+    monkeypatch.setattr(jwt, "contains_role", lambda roles: False)
     with pytest.raises(filing.PermissionDeniedError):
         filing.get_other_reports(ap.id)
-    monkeypatch.setattr(filing.jwt, "contains_role", lambda roles: True)
+    monkeypatch.setattr(jwt, "contains_role", lambda roles: True)
     assert filing.get_other_reports(ap.id) == package
+    monkeypatch.setattr(filing.PackageAccessControl, "has_report_eao_upload_role", lambda: False)
     with pytest.raises(filing.PermissionDeniedError):
         filing.file_other_report(ap.id, data)
 
@@ -543,3 +545,95 @@ def test_simultaneous_first_filings_share_package(app, db, monkeypatch, request)
     for group in package.report_groups:
         doc = Submission.query.filter_by(report_group_id=group.id).one()
         assert doc.submitted_document.name == group.report_name
+
+
+def test_staff_files_verifies_and_moves_only_selected_report(session, monkeypatch):
+    """Same-title filings move independently, preserving the document records and received dates."""
+    from contextlib import contextmanager
+    from datetime import date, timedelta
+    from uuid import uuid4
+
+    from submit_api.models.submission import SubmissionStatus
+    from submit_api.models.user import UserType
+    from submit_api.schemas.project import other_reports_summary
+    from submit_api.services import other_report_service as service
+    from submit_api.services.submission import SubmissionService
+
+    project, ap = _setup_project(session)
+    _, other_project = _setup_project(session)
+    staff = factory_user_model(user_type=UserType.STAFF, session=session)
+    monkeypatch.setattr(service.TokenInfo, "get_username", lambda: staff.auth_guid)
+    monkeypatch.setattr(jwt, "contains_role", lambda roles: True)
+    monkeypatch.setattr(service.ConditionApiClient, "get_report_phases", lambda: ["Construction"])
+
+    @contextmanager
+    def transaction():
+        savepoint = session.begin_nested()
+        try:
+            yield session
+            savepoint.commit()
+        except (service.BadRequestError, ResourceNotFoundError):
+            savepoint.rollback()
+            raise
+
+    monkeypatch.setattr(service, "session_scope", transaction)
+    base = f"submissions/other-reports/{ap.id}"
+    received = date(2024, 3, 1)
+    data = {
+        "request_id": uuid4(), "report_name": "Dust report", "condition_reference": "14.3(b)",
+        "phase": "Construction", "frequency": None,
+        "primary": [{"name": "main.pdf", "url": f"{base}/reports/main.pdf"}],
+        "supporting": [{"name": "data.xlsx", "url": f"{base}/report_supporting_documents/data.xlsx"}],
+    }
+    with pytest.raises(service.BadRequestError, match="Please enter"):
+        service.file_other_report(ap.id, data)
+    with pytest.raises(service.BadRequestError, match="future"):
+        service.file_other_report(ap.id, {**data, "received_date": date.today() + timedelta(days=2)})
+    first = service.file_other_report(ap.id, {**data, "received_date": received})
+    source = service.get_other_reports(ap.id)
+    documents = Submission.query.filter_by(report_group_id=first).all()
+    identities = [(doc.id, doc.submitted_document_id, doc.created_by, doc.created_date) for doc in documents]
+    assert len(documents) == 2
+    with pytest.raises(service.BadRequestError):
+        SubmissionService.validate_other_report_verification(documents[0], SubmissionStatus.VERIFIED.value)
+    assert all(doc.received_date == received and doc.is_eao_uploaded for doc in documents)
+    assert other_reports_summary(source)["status"] == "UPLOADED_BY_EAO"
+    assert not other_reports_summary(source)["needs_verification"]
+
+    with monkeypatch.context() as entity:
+        entity.setattr(service, "_require_access", lambda *args, **kwargs: False)
+        with pytest.raises(service.BadRequestError):
+            service.file_other_report(ap.id, {**data, "received_date": received})
+        second = service.file_other_report(ap.id, {**data, "request_id": uuid4()})
+        with pytest.raises(service.PermissionDeniedError):
+            service.move_other_report(ap.id, second, source.id)
+    session.expire_all()
+    assert other_reports_summary(source)["needs_verification"]
+    entity_docs = Submission.query.filter_by(report_group_id=second).all()
+    SubmissionService.update_submission_status(entity_docs[0].id, SubmissionStatus.VERIFIED.value)
+    assert entity_docs[0].status == SubmissionStatus.VERIFIED
+    assert other_reports_summary(source)["needs_verification"]
+
+    obligation = ProjectReport(project_id=project.id, report_id=9001, report_name="Official dust report")
+    session.add(obligation)
+    session.flush()
+    destination = service.PackageService.create_report_package(session, ap.id, obligation)
+    foreign = service.PackageService.create_report_package(session, other_project.id)
+    with pytest.raises(service.BadRequestError):
+        service.move_other_report(ap.id, first, foreign.id)
+    with pytest.raises(service.BadRequestError):
+        service.move_other_report(ap.id, first, source.id)
+    service.move_other_report(ap.id, first, destination.id)
+    assert service.ReportSubmissionGroup.query.filter_by(id=first).first() is None
+    for doc_id, file_id, creator, created in identities:
+        moved = session.get(Submission, doc_id)
+        assert moved.item_id == destination.items[0].id and moved.report_group_id is None
+        assert (moved.submitted_document_id, moved.created_by, moved.created_date) == (file_id, creator, created)
+        assert moved.received_date == received and moved.is_eao_uploaded
+    assert [group.id for group in source.report_groups] == [second]
+    with pytest.raises(ResourceNotFoundError):
+        service.move_other_report(ap.id, first, destination.id)
+    service.move_other_report(ap.id, second, destination.id)
+    assert other_reports_summary(source) is None
+    assert source.submitted_on is None
+    assert session.get(Submission, entity_docs[0].id).status == SubmissionStatus.VERIFIED

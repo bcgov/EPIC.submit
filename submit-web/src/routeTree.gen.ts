@@ -56,6 +56,7 @@ import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmi
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/index'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/index'
@@ -356,6 +357,14 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute 
       getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport.update(
+    {
+      id: '/other-reports/add-document',
+      path: '/other-reports/add-document',
+      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport.update(
     {
@@ -519,6 +528,7 @@ export interface FileRoutesByFullPath {
   '/staff/projects/$projectId/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/proponent/projects/$projectId/other-reports/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   '/proponent/projects/$projectId/reports/$reportPackageId': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
+  '/staff/projects/$projectId/other-reports/add-document': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   '/staff/projects/$projectId/reports/$reportPackageId': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
   '/proponent/projects/$projectId/other-reports/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   '/staff/projects/$projectId/other-reports/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
@@ -573,6 +583,7 @@ export interface FileRoutesByTo {
   '/proponent/projects/$projectId': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/projects/$projectId': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/proponent/projects/$projectId/other-reports/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
+  '/staff/projects/$projectId/other-reports/add-document': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   '/proponent/projects/$projectId/other-reports': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   '/staff/projects/$projectId/other-reports': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   '/proponent/projects/$projectId/reports/$reportPackageId/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute
@@ -632,6 +643,7 @@ export interface FileRoutesById {
   '/staff/_staffLayout/projects/$projectId/_projectLayout/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
+  '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
@@ -695,6 +707,7 @@ export interface FileRouteTypes {
     | '/staff/projects/$projectId/'
     | '/proponent/projects/$projectId/other-reports/add-document'
     | '/proponent/projects/$projectId/reports/$reportPackageId'
+    | '/staff/projects/$projectId/other-reports/add-document'
     | '/staff/projects/$projectId/reports/$reportPackageId'
     | '/proponent/projects/$projectId/other-reports/'
     | '/staff/projects/$projectId/other-reports/'
@@ -749,6 +762,7 @@ export interface FileRouteTypes {
     | '/proponent/projects/$projectId'
     | '/staff/projects/$projectId'
     | '/proponent/projects/$projectId/other-reports/add-document'
+    | '/staff/projects/$projectId/other-reports/add-document'
     | '/proponent/projects/$projectId/other-reports'
     | '/staff/projects/$projectId/other-reports'
     | '/proponent/projects/$projectId/reports/$reportPackageId/add-document'
@@ -807,6 +821,7 @@ export interface FileRouteTypes {
     | '/staff/_staffLayout/projects/$projectId/_projectLayout/'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
+    | '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
     | '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/'
     | '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/'
@@ -1163,6 +1178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
+      path: '/other-reports/add-document'
+      fullPath: '/staff/projects/$projectId/other-reports/add-document'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
+    }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
       path: '/reports/$reportPackageId'
@@ -1462,6 +1484,7 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmission
 
 interface StaffStaffLayoutProjectsProjectIdProjectLayoutRouteChildren {
   StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
   StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteWithChildren
@@ -1471,6 +1494,8 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutRouteChildren: StaffStaffLay
   {
     StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute:
       StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute,
+    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute:
+      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute,
     StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute:
       StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren,
     StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute:

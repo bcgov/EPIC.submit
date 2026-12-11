@@ -34,7 +34,8 @@ from submit_api.schemas.package import (
     StaffPackageSchema, RefusePackageSchema)
 from submit_api.services import authorization
 from submit_api.services.condition_api_client import ConditionApiClient
-from submit_api.services.other_report_service import OtherReportSchema, file_other_report, get_other_reports
+from submit_api.services.other_report_service import (
+    OtherReportSchema, file_other_report, get_other_reports, move_other_report)
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.utils.roles import EpicSubmitRole
@@ -386,6 +387,24 @@ class OtherReportFiling(Resource):
         except ValidationError as err:
             raise UnprocessableEntityError(str(err.messages)) from err
         return {"id": file_other_report(project_id, data)}, HTTPStatus.CREATED
+
+
+@cors_preflight("POST, OPTIONS")
+@API.route("/account-projects/<int:project_id>/other-reports/<int:filing_id>/move", methods=["POST", "OPTIONS"])
+class OtherReportMove(Resource):
+    """Move one filing to an existing obligation on the same project."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(project_id, filing_id):
+        """Move the documents without issuing a new submission."""
+        payload = API.payload
+        destination = payload.get("package_id") if isinstance(payload, dict) else None
+        if not isinstance(destination, int) or isinstance(destination, bool):
+            raise UnprocessableEntityError("Select a report package.")
+        move_other_report(project_id, filing_id, destination)
+        return "", HTTPStatus.NO_CONTENT
 
 
 @cors_preflight("GET, OPTIONS")

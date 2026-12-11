@@ -348,5 +348,5 @@ it.each([true, false])("keeps identically named filings separate (staff=%s)", (s
   expect(latest).toHaveTextContent("second.pdf");
   expect(latest).not.toHaveTextContent("first.pdf");
   expect(previous).toHaveTextContent("first.pdf");
-  expect(screen.queryByRole("button", { name: /verify|move to|add document/i })).toBeNull();
+  expect(screen.queryAllByRole("button", { name: /^verify$/i })).toHaveLength(staff ? 2 : 0);
 });

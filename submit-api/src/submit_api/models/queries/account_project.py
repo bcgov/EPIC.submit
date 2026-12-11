@@ -31,7 +31,7 @@ from submit_api.services.management_plan_listing import allowed_originals, manag
 from submit_api.services.project_search import (
     ProjectMatch, ProjectSearchInfo, matching_requirements, package_access_row, package_matches, search_certificates,
 )
-from submit_api.services.other_report_service import can_view_other_reports
+from submit_api.services.authorization import can_view_other_reports
 from submit_api.services.package_service import PackageService
 from submit_api.utils.constants import MP_VIEW_VISIBLE_PACKAGE_TYPES
 
