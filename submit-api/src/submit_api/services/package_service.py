@@ -359,14 +359,20 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def _calculate_report_staff_card_statuses(package):
-        """Derive the EAO report card status from the Regulated Party's documents.
+        """Derive the EAO report card status.
 
         Returns:
+            [UPLOADED_BY_EAO] when EAO uploaded the newest main document, matching the
+            Regulated Party card, even if an older document is still unverified,
             [] when no document has been submitted (card shows "-"),
             [NEW_SUBMISSION] while any Regulated Party document is still unverified,
             None when every Regulated Party document is processed, so the caller keeps
             the package-level verified/acknowledged mapping.
         """
+        newest_main = PackageService._get_newest_main_report_submission(package)
+        if getattr(newest_main, "is_eao_uploaded", False):
+            return [PackageStatus.UPLOADED_BY_EAO.value]
+
         documents = [
             submission
             for item in package.items
@@ -410,13 +416,14 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
         # Regulated Party report/notification cards show the badge of the newest
         # main document only (SUBMIT-1027), which differs from the whole-package
-        # aggregation used elsewhere. The EAO/staff card keeps the aggregate.
+        # aggregation used elsewhere.
         is_report_package = bool(package.type and package.type.name in REPORT_RELATED_TYPES)
         if user_type == UserType.PROPONENT and is_report_package:
             return PackageService._calculate_report_card_statuses(package)
 
-        # The EAO report card shows New Submission while any Regulated Party document
-        # is unverified. That follows the documents, not the package aggregate, which
+        # The EAO report card shows Uploaded by EAO when EAO uploaded the newest main
+        # document, else New Submission while any Regulated Party document is unverified.
+        # That follows the documents, not the package aggregate, which
         # becomes INTERNAL_VERIFICATION (shown as "-") once only some are verified.
         if user_type == UserType.STAFF and is_report_package:
             staff_statuses = PackageService._calculate_report_staff_card_statuses(package)
