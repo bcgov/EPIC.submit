@@ -26,9 +26,6 @@ import {
 import { BCDesignTokens } from "epic.theme";
 import { isAxiosError } from "axios";
 
-const ROUTE_ID =
-  "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/";
-
 const PendingComponent = () => (
   <PageGrid>
     <Grid size={12}>
@@ -37,7 +34,9 @@ const PendingComponent = () => (
   </PageGrid>
 );
 
-export const Route = createFileRoute(ROUTE_ID)({
+export const Route = createFileRoute(
+  "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/",
+)({
   component: StaffReportDetailPage,
   loader: ({ context: { queryClient }, params: { reportPackageId } }) =>
     queryClient.ensureQueryData(
@@ -64,7 +63,7 @@ export const Route = createFileRoute(ROUTE_ID)({
 function StaffReportDetailPage() {
   const navigate = useNavigate();
   const { projectId: accountProjectIdParam, reportPackageId } = useParams({
-    from: ROUTE_ID,
+    from: Route.id,
   });
   const accountProjectId = Number(accountProjectIdParam);
 

@@ -36,9 +36,6 @@ import {
   ReportUploadSubmission,
 } from "@/components/App/Projects/ReportDetail/upload/ReportDocumentUploadForm";
 
-const ROUTE_ID =
-  "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document";
-
 const PendingComponent = () => (
   <PageGrid>
     <Grid size={12}>
@@ -47,7 +44,9 @@ const PendingComponent = () => (
   </PageGrid>
 );
 
-export const Route = createFileRoute(ROUTE_ID)({
+export const Route = createFileRoute(
+  "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document",
+)({
   component: StaffReportAddDocumentPage,
   loader: ({ context: { queryClient }, params: { reportPackageId } }) =>
     queryClient.ensureQueryData(
@@ -76,7 +75,7 @@ export const Route = createFileRoute(ROUTE_ID)({
 function StaffReportAddDocumentPage() {
   const navigate = useNavigate();
   const { projectId: accountProjectIdParam, reportPackageId } = useParams({
-    from: ROUTE_ID,
+    from: Route.id,
   });
   const accountProjectId = Number(accountProjectIdParam);
   const packageId = Number(reportPackageId);

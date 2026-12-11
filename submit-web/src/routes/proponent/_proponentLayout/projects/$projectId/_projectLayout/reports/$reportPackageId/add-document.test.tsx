@@ -5,15 +5,22 @@ import userEvent from "@testing-library/user-event";
 // Capture the component passed to createFileRoute so we can render it directly.
 const routeHolder = vi.hoisted(() => ({
   component: undefined as (() => JSX.Element) | undefined,
+  id: undefined as string | undefined,
+  paramsFrom: [] as (string | undefined)[],
 }));
 const mockNavigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component: () => JSX.Element }) => {
-    routeHolder.component = options.component;
-    return {};
-  },
+  createFileRoute:
+    (id: string) => (options: { component: () => JSX.Element }) => {
+      routeHolder.component = options.component;
+      routeHolder.id = id;
+      return { id };
+    },
   useNavigate: () => mockNavigate,
-  useParams: () => ({ projectId: "7", reportPackageId: "42" }),
+  useParams: (options?: { from?: string }) => {
+    routeHolder.paramsFrom.push(options?.from);
+    return { projectId: "7", reportPackageId: "42" };
+  },
   Navigate: () => <div data-testid="navigate-error" />,
   notFound: () => new Error("not found"),
 }));
@@ -154,6 +161,15 @@ describe("Proponent report add-document page", () => {
     setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
   });
 
+
+  it("reads its params from its own route", () => {
+    routeHolder.paramsFrom = [];
+    render(<Page />);
+    expect(routeHolder.id).toBe(
+      "/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document",
+    );
+    expect(routeHolder.paramsFrom).toContain(routeHolder.id);
+  });
   it("ends with a 'Submit to EAO' button", () => {
     render(<Page />);
 

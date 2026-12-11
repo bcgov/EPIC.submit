@@ -2,7 +2,7 @@
 -r prod.txt
 
 coverage
-pylint==3.2.7
+pylint==4.2.0
 pylint-flask
 pytest
 pytest-cov
