@@ -50,7 +50,7 @@ type ReportSubmissionsTableProps = {
 
 const EMPTY_MESSAGE = "No documents have been submitted yet.";
 
-const DocumentNameCell = ({ submission }: { submission: Submission }) => {
+export const DocumentNameCell = ({ submission }: { submission: Submission }) => {
   const [loading, setLoading] = useState(false);
   const name = submission.submitted_document?.name ?? "";
   const url = submission.submitted_document?.url ?? "";

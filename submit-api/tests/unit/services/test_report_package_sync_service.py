@@ -310,3 +310,128 @@ def test_reconcile_project_without_account_project_raises(session):
     session.flush()
     with pytest.raises(ResourceNotFoundError):
         ReportPackageSyncService.reconcile_project(project.id)
+
+
+def test_other_reports_card_preserves_group_identity_and_outstanding_documents(session):
+    """The latest staff filing supplies the caption even if an older filing needs review."""
+    from datetime import date
+
+    from submit_api.models.report_submission_group import ReportSubmissionGroup
+    from submit_api.models.submission import SubmissionStatus
+    from submit_api.schemas.project import other_reports_summary
+    from submit_api.services.invitation_service import InvitationService
+
+    project, ap = _setup_project(session)
+    for _ in range(2):
+        InvitationService.get_or_create_account_projects(ap.account_id, [project.id], session)
+    package = Package.query.filter_by(account_project_id=ap.id, is_other_reports=True).one()
+    assert package.project_report_id is None
+    assert other_reports_summary(package) is None
+
+    user = factory_user_model(session=session)
+    for day, eao in ((1, False), (2, True)):
+        group = ReportSubmissionGroup(package_id=package.id, report_name="Annual report",
+                                      condition_reference="14.3(b)", phase="Construction",
+                                      submitted_on=date(2026, 1, day), submitted_by=user.auth_guid)
+        session.add(group)
+        session.flush()
+        session.add(Submission(item_id=package.items[0].id, report_group_id=group.id,
+                               type=SubmissionType.DOCUMENT, created_by=user.auth_guid,
+                               status=SubmissionStatus.VERIFIED if eao else SubmissionStatus.SUBMITTED,
+                               is_eao_uploaded=eao))
+    session.flush()
+    session.expire_all()
+    assert len(package.report_groups) == 2
+    assert other_reports_summary(package) == {
+        "report_name": "Annual report", "submitted_on": "2026-01-02",
+        "status": "UPLOADED_BY_EAO", "needs_verification": True,
+    }
+
+
+def test_other_reports_migration_backfills_existing_account_project(session):
+    """An existing project without synced obligations gets one usable, empty package."""
+    from importlib import import_module
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    _, ap = _setup_project(session)
+    migration = import_module("migrations.versions.e27cd1ba33cd_other_reports")
+    with Operations.context(MigrationContext.configure(session.connection())):
+        migration.downgrade()
+        migration.upgrade()
+    package = Package.query.filter_by(account_project_id=ap.id, is_other_reports=True).one()
+    assert package.meta is not None
+    assert package.items
+    assert not package.report_groups
+
+
+def test_entity_files_one_group_and_can_retry(session, monkeypatch):
+    """Primary and supporting documents keep their identity when the same POST is retried."""
+    from contextlib import contextmanager
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from submit_api.enums.role import RoleEnum
+    from submit_api.models.user import UserType
+    from submit_api.services import other_report_service as filing
+    from submit_api.services.package_service import PackageService
+
+    _, ap = _setup_project(session)
+    package = PackageService.create_report_package(session, ap.id)
+    user = factory_user_model(user_type=UserType.PROPONENT, session=session)
+    role = Mock(account_project_id=ap.id)
+    role.role.role_name = RoleEnum.SUBMISSION_ADMIN.value
+    monkeypatch.setattr(filing.User, "get_by_guid", lambda _: Mock(type=user.type, account_user=Mock(roles=[role])))
+    monkeypatch.setattr(filing.TokenInfo, "get_username", lambda: user.auth_guid)
+    monkeypatch.setattr(PackageService, "get_package_by_id", lambda _: package)
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
+    prefix = f"submissions/other-reports/{package.id}"
+    data = filing.OtherReportSchema().load({
+        "request_id": str(uuid4()), "phase": "Operations", "condition_reference": "14.3(b)",
+        "report_name": "Annual report", "primary": [{"name": "report.pdf", "url": f"{prefix}/reports/report.pdf"}],
+        "supporting": [{"name": "data.xlsx", "url": f"{prefix}/report_supporting_documents/data.xlsx"}],
+    })
+    group_id = filing.file_other_report(package.id, data)
+    assert filing.file_other_report(package.id, data) == group_id
+    docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
+    assert [doc.submitted_document.name for doc in docs] == ["report.pdf", "data.xlsx"]
+    assert all(doc.created_by == user.auth_guid and doc.status.value == "SUBMITTED" for doc in docs)
+    # An invalid supporting file must roll back the main file and group as well.
+
+    @contextmanager
+    def filing_transaction():
+        savepoint = session.begin_nested()
+        try:
+            yield session
+            savepoint.commit()
+        except Exception:
+            savepoint.rollback()
+            raise
+
+    monkeypatch.setattr(filing, "session_scope", filing_transaction)
+    invalid = {**data, "request_id": uuid4(), "supporting": [{"name": "x.exe", "url": "invalid"}]}
+    with pytest.raises(filing.BadRequestError, match="Invalid file type"):
+        filing.file_other_report(package.id, invalid)
+    assert filing.ReportSubmissionGroup.query.filter_by(package_id=package.id).count() == 1
+    assert Submission.query.filter_by(item_id=package.items[0].id).count() == 2
+    role.account_project_id += 1
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.file_other_report(package.id, data)
+
+
+def test_report_phases_use_authenticated_conditions_lookup(app, monkeypatch):
+    """Preserve the order and active values returned by the Conditions API."""
+    from unittest.mock import Mock
+
+    from submit_api.services import condition_api_client as client
+
+    monkeypatch.setitem(app.config, "CONDITION_API_BASE_URL", "https://conditions.test")
+    monkeypatch.setattr(client.KeycloakTokenService, "get_service_account_token", lambda: "test-token")
+    response = Mock()
+    response.json.return_value = {"phases": ["Operations", "Closure"]}
+    get = Mock(return_value=response)
+    monkeypatch.setattr(client.requests, "get", get)
+    assert client.ConditionApiClient.get_report_phases() == ["Operations", "Closure"]
+    get.assert_called_once_with("https://conditions.test/api/reports/phases", timeout=30,
+                                headers={"Authorization": "Bearer test-token"})

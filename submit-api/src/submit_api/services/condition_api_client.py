@@ -73,3 +73,20 @@ class ConditionApiClient:
             return conditions
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             raise BadGateway("Could not load approved conditions. Try again.") from exc
+
+    @staticmethod
+    def get_report_phases():
+        """Return active phase names in the order supplied by Conditions."""
+        base_url = current_app.config.get("CONDITION_API_BASE_URL")
+        try:
+            response = requests.get(
+                f"{base_url}/api/reports/phases", timeout=_REQUEST_TIMEOUT,
+                headers={"Authorization": f"Bearer {KeycloakTokenService.get_service_account_token()}"},
+            )
+            response.raise_for_status()
+            phases = response.json()["phases"]
+            if not isinstance(phases, list) or not all(isinstance(phase, str) for phase in phases):
+                raise ValueError("Expected report phase names.")
+            return phases
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            raise BadGateway("Could not load report phases. Try again.") from exc

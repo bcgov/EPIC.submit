@@ -33,6 +33,8 @@ from submit_api.schemas.package import (
     PackageSchema, PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState,
     StaffPackageSchema, RefusePackageSchema)
 from submit_api.services import authorization
+from submit_api.services.condition_api_client import ConditionApiClient
+from submit_api.services.other_report_service import OtherReportSchema, file_other_report
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.utils.roles import EpicSubmitRole
@@ -359,3 +361,33 @@ class WithdrawPackage(Resource):
         """Withdraw a submitted package."""
         withdrawn_package = PackageService.withdraw_package(package_id)
         return PackageSchema().dump(withdrawn_package), HTTPStatus.OK
+
+
+@cors_preflight("OPTIONS, POST")
+@API.route("/<int:package_id>/other-reports", methods=["OPTIONS", "POST"])
+class OtherReportFiling(Resource):
+    """File an unlisted report and its supporting documents."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(package_id):
+        """Create one grouped Entity submission."""
+        try:
+            data = OtherReportSchema().load(API.payload)
+        except ValidationError as err:
+            raise UnprocessableEntityError(str(err.messages)) from err
+        return {"id": file_other_report(package_id, data)}, HTTPStatus.CREATED
+
+
+@cors_preflight("GET, OPTIONS")
+@API.route("/report-phases", methods=["GET", "OPTIONS"])
+class ReportPhases(Resource):
+    """Shared report upload choices maintained by Conditions."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get():
+        """Return active report phases in certificate lifecycle order."""
+        return {"phases": ConditionApiClient.get_report_phases()}, HTTPStatus.OK

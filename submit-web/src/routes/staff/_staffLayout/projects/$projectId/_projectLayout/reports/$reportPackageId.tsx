@@ -47,7 +47,7 @@ export const Route = createFileRoute(
   head: ({ loaderData: reportPackage, params }) => ({
     meta: [
       {
-        title: formatReportPageTitle(reportPackage?.project_report),
+        title: reportPackage?.is_other_reports ? reportPackage.name : formatReportPageTitle(reportPackage?.project_report),
         path: `/staff/projects/${params.projectId}/reports/${params.reportPackageId}`,
       },
     ],
@@ -69,7 +69,7 @@ function StaffReportLayout() {
     }),
   );
 
-  if (!accountProject || !reportPackage || !reportPackage.project_report) {
+  if (!accountProject || !reportPackage || (!reportPackage.project_report && !reportPackage.is_other_reports)) {
     return <Navigate to="/error" />;
   }
 
