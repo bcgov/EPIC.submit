@@ -7,15 +7,29 @@ on:
         description: "Source environment (e.g., dev/test)"
         required: true
         default: "dev"
+        type: choice
+        options:
+          - dev
+          - test
       target_env:
         description: "Target environment (e.g., test/prod)"
         required: true
         default: "test"
+        type: choice
+        options:
+          - test
+          - prod
 
 defaults:
   run:
     shell: bash
     working-directory: ./
+
+# Inputs reach the shell through env vars only, never through ${{ }} in run:,
+# so they are never parsed as shell code.
+env:
+  SOURCE_ENV: ${{ github.event.inputs.source_env }}
+  TARGET_ENV: ${{ github.event.inputs.target_env }}
 
 jobs:
   promote:
@@ -36,21 +50,21 @@ jobs:
 
           echo "Backing up current target images with tag: -backup-${TIMESTAMP}"
 
-          oc tag submit-api:${{ github.event.inputs.target_env }} submit-api:${{ github.event.inputs.target_env }}-backup-${TIMESTAMP}
-          oc tag submit-web:${{ github.event.inputs.target_env }} submit-web:${{ github.event.inputs.target_env }}-backup-${TIMESTAMP}
+          oc tag "submit-api:$TARGET_ENV" "submit-api:$TARGET_ENV-backup-$TIMESTAMP"
+          oc tag "submit-web:$TARGET_ENV" "submit-web:$TARGET_ENV-backup-$TIMESTAMP"
 
       - name: Promote images from source to target
         run: |
           oc project ${{ secrets.OPENSHIFT_REPOSITORY }}-tools
 
-          echo "Promoting from ${{ github.event.inputs.source_env }} to ${{ github.event.inputs.target_env }}"
+          echo "Promoting from $SOURCE_ENV to $TARGET_ENV"
 
-          oc tag submit-api:${{ github.event.inputs.source_env }} submit-api:${{ github.event.inputs.target_env }}
-          oc tag submit-web:${{ github.event.inputs.source_env }} submit-web:${{ github.event.inputs.target_env }}
+          oc tag "submit-api:$SOURCE_ENV" "submit-api:$TARGET_ENV"
+          oc tag "submit-web:$SOURCE_ENV" "submit-web:$TARGET_ENV"
 
       - name: Rollout to target environment
         run: |
-          echo "Triggering rollout in ${{ github.event.inputs.target_env }}"
+          echo "Triggering rollout in $TARGET_ENV"
 
-          oc rollout restart deployment/submit-api -n ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ github.event.inputs.target_env }}
-          oc rollout restart deployment/submit-web -n ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ github.event.inputs.target_env }}
+          oc rollout restart deployment/submit-api -n "${{ secrets.OPENSHIFT_REPOSITORY }}-$TARGET_ENV"
+          oc rollout restart deployment/submit-web -n "${{ secrets.OPENSHIFT_REPOSITORY }}-$TARGET_ENV"
