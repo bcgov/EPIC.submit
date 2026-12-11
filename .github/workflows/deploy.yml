@@ -7,6 +7,10 @@ on:
         description: "Environment (test/prod)"
         required: true
         default: "test"
+        type: choice
+        options:
+          - test
+          - prod
       source_tag:
         description: "Source tag to promote"
         required: true
@@ -17,6 +21,12 @@ defaults:
     shell: bash
     working-directory: ./
 
+# Inputs reach the shell through env vars only, never through ${{ }} in run:,
+# so they are never parsed as shell code.
+env:
+  TARGET_ENV: ${{ github.event.inputs.environment }}
+  SOURCE_TAG: ${{ github.event.inputs.source_tag }}
+
 jobs:
   deployment:
     runs-on: ubuntu-22.04
@@ -24,6 +34,14 @@ jobs:
       name: ${{ github.event.inputs.environment }}
     steps:
       - uses: actions/checkout@v6
+
+      - name: Validate inputs
+        shell: bash
+        run: |
+          if [[ ! "$SOURCE_TAG" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then
+            echo "Invalid source_tag: only letters, digits, '.', '_' and '-' are allowed" >&2
+            exit 1
+          fi
 
       - name: Login Openshift
         shell: bash
@@ -35,16 +53,16 @@ jobs:
         run: |
           oc project ${{ secrets.OPENSHIFT_REPOSITORY }}-tools
           TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-          oc tag submit-api:${{ github.event.inputs.environment }} submit-api:backup-${{ github.event.inputs.environment }}-$TIMESTAMP
-          oc tag submit-web:${{ github.event.inputs.environment }} submit-web:backup-${{ github.event.inputs.environment }}-$TIMESTAMP
+          oc tag "submit-api:$TARGET_ENV" "submit-api:backup-$TARGET_ENV-$TIMESTAMP"
+          oc tag "submit-web:$TARGET_ENV" "submit-web:backup-$TARGET_ENV-$TIMESTAMP"
           echo "Backup tags created with timestamp: $TIMESTAMP"
 
       - name: Tag Images and Rollout
         shell: bash
         run: |
           oc project ${{ secrets.OPENSHIFT_REPOSITORY }}-tools
-          oc tag submit-api:${{ github.event.inputs.source_tag }} submit-api:${{ github.event.inputs.environment }}
-          oc tag submit-web:${{ github.event.inputs.source_tag }} submit-web:${{ github.event.inputs.environment }}
+          oc tag "submit-api:$SOURCE_TAG" "submit-api:$TARGET_ENV"
+          oc tag "submit-web:$SOURCE_TAG" "submit-web:$TARGET_ENV"
           
-          oc rollout restart deployment/submit-api -n ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ github.event.inputs.environment }}
-          oc rollout restart deployment/submit-web -n ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ github.event.inputs.environment }}
+          oc rollout restart deployment/submit-api -n "${{ secrets.OPENSHIFT_REPOSITORY }}-$TARGET_ENV"
+          oc rollout restart deployment/submit-web -n "${{ secrets.OPENSHIFT_REPOSITORY }}-$TARGET_ENV"
