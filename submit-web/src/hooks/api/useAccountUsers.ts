@@ -280,6 +280,15 @@ export type AccessHistoryEntry = {
   access_end: string | null;
   original_package_ids: number[] | null;
   package_names: string[];
+  packages: AccessHistoryPackage[];
+};
+
+export type AccessHistoryPackage = {
+  original_package_id: number;
+  name: string;
+  active: boolean;
+  access_start: string | null;
+  access_end: string | null;
 };
 
 const getAccessHistory = (accountUserId: number) => {

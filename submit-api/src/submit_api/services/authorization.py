@@ -104,7 +104,7 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
 
         if user_role.role.role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value:
             original_package_id = package.version.original_package_id if package.version else package.id
-            if original_package_id in user_role.original_package_ids:
+            if original_package_id in (user_role.original_package_ids or []):
                 return
 
     abort(HTTPStatus.FORBIDDEN)

@@ -450,12 +450,10 @@ class InvitationService:
             "original_package_ids": invitation.original_package_ids
         }, session)
 
-        user_role = UserRoleModel.get_role_by_account_user_id(account_user_id)
-
         return {
             "role_id": role_data["role_id"],
             "role_name": role_data["role_name"],
-            "permissions": user_role.permissions,
+            "permissions": UserRoleModel.get_permissions_from_role(role_data["role_name"]),
             "account_project_id": role_data["account_project_id"],
             "package_ids": role_data["package_ids"],
             "original_package_ids": role_data["original_package_ids"]

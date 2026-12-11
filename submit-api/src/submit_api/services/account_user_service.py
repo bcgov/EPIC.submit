@@ -255,7 +255,18 @@ class AccountUserService:
             "role_name": role.role_name
         }
 
-        UserRoleModel.create_user_role(role_data, session)
+        # One row per package, each on its own project, so every package keeps its own access dates.
+        project_package_ids = [
+            pid for pid in original_package_ids or []
+            if cls._package_account_project_id(pid) == account_project_id
+        ]
+        # A collaborator with no packages on this project gets no row: it would grant nothing.
+        if project_package_ids:
+            for pid in project_package_ids:
+                UserRoleModel.create_user_role(
+                    {**role_data, "package_ids": None, "original_package_ids": [pid]}, session)
+        elif role.role_name != RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value:
+            UserRoleModel.create_user_role({**role_data, "original_package_ids": None}, session)
         return {
             "role_id": role.id,
             "role_name": role.role_name,
@@ -263,6 +274,28 @@ class AccountUserService:
             "package_ids": role_data.get("package_ids"),
             "original_package_ids": role_data.get("original_package_ids")
         }
+
+    @staticmethod
+    def _package_account_project_id(package_id):
+        """Return the account project a package belongs to, or None if it does not exist."""
+        package = PackageModel.find_by_id(package_id)
+        return package.account_project_id if package else None
+
+    @staticmethod
+    def _role_key(user_role):
+        """Identify a user_roles row by role, project and its single package (None for project-wide rows).
+
+        Legacy rows holding several packages get a tuple key, which never matches a desired key,
+        so the next edit closes them and recreates one row per package.
+        """
+        package_ids = user_role.original_package_ids or []
+        if not package_ids:
+            package_key = None
+        elif len(package_ids) == 1:
+            package_key = package_ids[0]
+        else:
+            package_key = tuple(package_ids)
+        return user_role.role_id, user_role.account_project_id, package_key
 
     @classmethod
     def _fetch_account_project_id(cls, account_user_id):
@@ -321,10 +354,11 @@ class AccountUserService:
 
     @classmethod
     def update_role(cls, user_guid, account_user_id, updated_role_data):  # pylint: disable=too-many-locals
-        """Update user's role using replace-all strategy.
+        """Update user's role by diffing the desired assignments against the active ones.
 
-        Deletes all existing user_role rows and creates new ones
-        for the desired state (role + project assignments).
+        Unchanged assignments are left alone so they keep their access_start. Removed ones are
+        closed (inactive, access_end=now) and new ones are created. Specific-submission
+        collaborators get one row per package so each package carries its own access dates.
         """
         new_role_name = updated_role_data.get("role_name")
         account_project_ids = updated_role_data.get("account_project_ids", [])
@@ -350,30 +384,37 @@ class AccountUserService:
                            if r.role.role_name == RoleEnum.PROJECT_ADMIN.value}
             if not set(account_project_ids).issubset(managed_ids):
                 raise PermissionDeniedError("You can only assign projects you administer.")
-        # Validate all package assignments before replacing any existing roles.
+        # Validate all package assignments before changing any existing roles.
+        package_projects = {}
         for package_id in set((package_ids or []) + (original_package_ids or [])):
-            package = PackageModel.find_by_id(package_id)
-            if not package or package.account_project_id not in account_project_ids:
+            package_project_id = cls._package_account_project_id(package_id)
+            if package_project_id not in account_project_ids:
                 raise PermissionDeniedError("Packages must belong to the assigned projects.")
+            package_projects[package_id] = package_project_id
 
-        # Replace-all: delete existing roles and create new ones
-        UserRoleModel.delete_all_by_account_user_id(account_user_id)
+        if new_role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value and original_package_ids:
+            desired = {(role.id, package_projects[pid], pid) for pid in original_package_ids}
+        else:
+            desired = {(role.id, account_project_id, None) for account_project_id in account_project_ids}
 
-        # Only set original_package_ids for SPECIFIC_SUBMISSION_CONTRIBUTOR
-        effective_package_ids = (
-            original_package_ids
-            if new_role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value
-            else None
-        )
+        now = datetime.now(UTC)
+        kept = set()
+        for existing in UserRoleModel.get_all_by_account_user_id(account_user_id):
+            key = cls._role_key(existing)
+            if key in desired and key not in kept:
+                kept.add(key)
+            else:
+                existing.active = False
+                existing.access_end = now
 
-        for account_project_id in account_project_ids:
+        for role_id, account_project_id, package_id in desired - kept:
             UserRoleModel.create_user_role({
                 "account_user_id": account_user_id,
-                "role_id": role.id,
+                "role_id": role_id,
                 "account_project_id": account_project_id,
-                "package_ids": package_ids,
-                "original_package_ids": effective_package_ids,
-            })
+                "package_ids": None if package_id else package_ids,
+                "original_package_ids": [package_id] if package_id else None,
+            }, db.session)
 
         db.session.commit()
         db.session.expire_all()
@@ -461,15 +502,12 @@ class AccountUserService:
         """Enable or disable a user account."""
         AccountUserService._validate_user_permission(user_guid, account_user_id)
 
-        # Update user and role status
         account_user = AccountUserModel.get_users_by_account_user_id(account_user_id)
-        # Use all_roles to access both active and inactive roles
-        now = datetime.now(UTC)
-        for role in account_user.all_roles:
-            if active:
-                role.active = True
-                role.access_end = None
-            else:
+        if active:
+            cls._restore_revoked_roles(account_user)
+        else:
+            now = datetime.now(UTC)
+            for role in account_user.roles:
                 role.active = False
                 role.access_end = now
 
@@ -485,6 +523,30 @@ class AccountUserService:
         db.session.commit()
         current_app.logger.info(f"User {account_user_id} {'activated' if active else 'deactivated'} successfully.")
         return cls._build_user_response(account_user_id)
+
+    @staticmethod
+    def _restore_revoked_roles(account_user):
+        """Give back the access closed by the last revoke, as new rows starting now.
+
+        Revoking closes every active row with one shared access_end, so the rows carrying the
+        latest access_end are exactly that access. Older closed rows are history and stay closed;
+        the closed rows are not reopened so the history keeps the revoked period.
+        """
+        if account_user.roles:
+            return  # still has active access: nothing was revoked
+        closed = [role for role in account_user.all_roles if role.access_end]
+        if not closed:
+            return
+        last_revoke = max(role.access_end for role in closed)
+        for role in closed:
+            if role.access_end == last_revoke:
+                UserRoleModel.create_user_role({
+                    "account_user_id": role.account_user_id,
+                    "role_id": role.role_id,
+                    "account_project_id": role.account_project_id,
+                    "package_ids": role.package_ids,
+                    "original_package_ids": role.original_package_ids,
+                }, db.session)
 
     @classmethod
     def _build_user_response(cls, account_user_id):
@@ -540,7 +602,7 @@ class AccountUserService:
         return AccountUserModel.get_users_by_account_user_id(account_user_id)
 
     @classmethod
-    def get_access_history(cls, account_user_id):
+    def get_access_history(cls, account_user_id):  # pylint: disable=too-many-locals
         """Get access history for a user, including project and package details."""
         account_user = AccountUserModel.get_users_by_account_user_id(account_user_id)
         if not account_user:
@@ -561,23 +623,55 @@ class AccountUserService:
         project_map = {ap.id: ap.project.name for ap in account_projects}
 
         history = []
+        # ponytail: groups every collaborator-specific row of a project into one entry, even across
+        # separate periods; split by overlapping periods if that ever reads wrong.
+        grouped = {}
         for role in history_roles:
-            entry = {
-                "id": role.id,
-                "account_project_id": role.account_project_id,
-                "project_name": project_map.get(role.account_project_id, "Unknown"),
-                "role_name": role.role.role_name,
-                "role_label": role.role.role_name,
-                "active": role.active,
-                "access_start": role.access_start.isoformat() if role.access_start else None,
-                "access_end": role.access_end.isoformat() if role.access_end else None,
-                "original_package_ids": role.original_package_ids,
-                "package_names": [
-                    package_name_map[pid]
-                    for pid in (role.original_package_ids or [])
-                    if pid in package_name_map
-                ],
-            }
-            history.append(entry)
+            role_name = role.role.role_name
+            is_specific = role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value
+            access_start = role.access_start.isoformat() if role.access_start else None
+            access_end = role.access_end.isoformat() if role.access_end else None
+            packages = [
+                {
+                    "original_package_id": pid,
+                    "name": package_name_map[pid],
+                    "active": role.active,
+                    "access_start": access_start,
+                    "access_end": access_end,
+                }
+                for pid in (role.original_package_ids or [])
+                if pid in package_name_map
+            ]
+            group_key = (role.role_id, role.account_project_id)
+            entry = grouped.get(group_key) if is_specific else None
+            if entry is None:
+                entry = {
+                    "id": role.id,
+                    "account_project_id": role.account_project_id,
+                    "project_name": project_map.get(role.account_project_id, "Unknown"),
+                    "role_name": role_name,
+                    "role_label": role_name,
+                    "active": role.active,
+                    "access_start": access_start,
+                    "access_end": access_end,
+                    "original_package_ids": list(role.original_package_ids or []),
+                    "package_names": [pkg["name"] for pkg in packages],
+                    "packages": packages,
+                }
+                history.append(entry)
+                if is_specific:
+                    grouped[group_key] = entry
+                continue
+
+            # Merge into the project's collaborator-specific entry: earliest start, open while any is active.
+            entry["original_package_ids"].extend(role.original_package_ids or [])
+            entry["package_names"].extend(pkg["name"] for pkg in packages)
+            entry["packages"].extend(packages)
+            entry["access_start"] = min(filter(None, [entry["access_start"], access_start]), default=None)
+            entry["active"] = entry["active"] or role.active
+            if entry["active"]:
+                entry["access_end"] = None
+            else:
+                entry["access_end"] = max(filter(None, [entry["access_end"], access_end]), default=None)
 
         return history
