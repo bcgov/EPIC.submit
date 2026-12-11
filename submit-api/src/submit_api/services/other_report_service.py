@@ -1,11 +1,12 @@
 """File the documents from one Entity upload together."""
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
 from marshmallow import Schema, fields, validate
 
 from submit_api.enums.role import RoleEnum
 from submit_api.exceptions import BadRequestError, PermissionDeniedError
+from submit_api.models.account_project import AccountProject
 from submit_api.models.db import session_scope
 from submit_api.models.package import Package
 from submit_api.models.report_submission_group import ReportSubmissionGroup
@@ -40,9 +41,8 @@ class OtherReportSchema(Schema):
     supporting = fields.List(fields.Nested(FilingDocumentSchema), load_default=list)
 
 
-def file_other_report(package_id, data):
-    """Publish the filing only once all its document rows can be saved together."""
-    username = TokenInfo.get_username()
+def _get_filing_package(package_id, username):
+    """Require an Entity upload role on the package’s post-decision project."""
     user = User.get_by_guid(username)
     if not user or user.type != UserType.PROPONENT or not user.account_user:
         raise PermissionDeniedError("Only Entity users can submit this form.")
@@ -54,6 +54,20 @@ def file_other_report(package_id, data):
                for r in user.account_user.roles):
         raise PermissionDeniedError("Report upload access is required on this project.")
     package.ensure_not_archived()
+    account_project = AccountProject.find_by_id(package.account_project_id)
+    if not account_project.is_post_decision:
+        raise BadRequestError("Reports are available only for post-decision projects.")
+    return package
+
+
+def file_other_report(package_id, data):
+    """Publish the filing only once all its document rows can be saved together."""
+    username = TokenInfo.get_username()
+    package = _get_filing_package(package_id, username)
+    filings = ReportSubmissionGroup.query.filter_by(package_id=package_id, request_id=str(data["request_id"]))
+    existing = filings.first()
+    if existing:
+        return existing.id
     if not data["condition_reference"].strip() or not data["report_name"].strip():
         raise BadRequestError("A condition number and report name are required.")
     if data["phase"] not in ConditionApiClient.get_report_phases():
@@ -62,14 +76,19 @@ def file_other_report(package_id, data):
     with session_scope() as session:
         # Serialize submissions to this collection so retrying a successful POST returns the same filing.
         session.query(Package.id).filter_by(id=package.id).with_for_update().one()
-        request_id = str(data["request_id"])
-        existing = session.query(ReportSubmissionGroup).filter_by(package_id=package.id, request_id=request_id).first()
+        existing = filings.first()
         if existing:
             return existing.id
-        group = ReportSubmissionGroup(package_id=package.id, submitted_by=username, request_id=request_id,
-                                      submitted_on=datetime.now(BC_TIMEZONE).date(), phase=data["phase"],
-                                      frequency=data["frequency"], report_name=data["report_name"].strip(),
-                                      condition_reference=data["condition_reference"].strip())
+
+        # Project searches use the package timestamp. The filing displays its BC calendar date.
+        submitted_at = datetime.now(UTC)
+        package.submitted_on = submitted_at.replace(tzinfo=None)
+        group = ReportSubmissionGroup(
+            package_id=package.id, submitted_by=username, request_id=str(data["request_id"]),
+            submitted_on=submitted_at.astimezone(BC_TIMEZONE).date(), phase=data["phase"],
+            frequency=data["frequency"], report_name=data["report_name"].strip(),
+            condition_reference=data["condition_reference"].strip(),
+        )
         session.add(group)
         session.flush()
         _attach_documents(session, package, group, data)

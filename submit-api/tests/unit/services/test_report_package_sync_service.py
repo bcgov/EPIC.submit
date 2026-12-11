@@ -6,6 +6,9 @@ from faker import Faker
 
 from submit_api.enums.package_type import PackageTypeEnum
 from submit_api.exceptions import ResourceNotFoundError
+from submit_api.models.account_project_work import AccountProjectWork
+from submit_api.models.queries.submitted_date import filter_by_submitted_date
+from submit_api.models.submitted_document import SubmittedDocument, VirusScanResult
 from submit_api.models.package import Package, PackageStatus
 from submit_api.models.package_type import PackageType
 from submit_api.models.project_report import ProjectReport
@@ -20,6 +23,8 @@ from tests.utilities.factory_utils import (
     factory_account_model,
     factory_account_project_model,
     factory_project_with_proponent,
+    factory_track_phase,
+    factory_track_work,
     factory_user_model,
 )
 
@@ -347,6 +352,12 @@ def test_other_reports_card_preserves_group_identity_and_outstanding_documents(s
         "status": "UPLOADED_BY_EAO", "needs_verification": True,
     }
 
+    earlier = Submission.query.filter_by(report_group_id=package.report_groups[1].id).one()
+    earlier.submitted_document = SubmittedDocument(name="support.pdf", url="support.pdf",
+                                                   virus_scan_result=VirusScanResult.REJECTED.value)
+    session.flush()
+    assert other_reports_summary(package)["needs_verification"] is False
+
 
 def test_other_reports_migration_backfills_existing_account_project(session):
     """An existing project without synced obligations gets one usable, empty package."""
@@ -364,6 +375,17 @@ def test_other_reports_migration_backfills_existing_account_project(session):
     assert package.meta is not None
     assert package.items
     assert not package.report_groups
+
+
+def test_reports_eligible_for_assigned_post_decision_work(session):
+    """A post-decision work enables reports before the first approved condition arrives."""
+    project, ap = _setup_project(session)
+    project.has_approved_condition = False
+    phase = factory_track_phase(session, name="Post Decision")
+    work = factory_track_work(session, project.id, phase_id=phase.id)
+    ap.account_project_works.append(AccountProjectWork(work=work))
+    session.flush()
+    assert ap.is_post_decision
 
 
 def test_entity_files_one_group_and_can_retry(session, monkeypatch):
@@ -392,8 +414,18 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
         "report_name": "Annual report", "primary": [{"name": "report.pdf", "url": f"{prefix}/reports/report.pdf"}],
         "supporting": [{"name": "data.xlsx", "url": f"{prefix}/report_supporting_documents/data.xlsx"}],
     })
+    ap.project.has_approved_condition = False
+    with pytest.raises(filing.BadRequestError, match="post-decision"):
+        filing.file_other_report(package.id, data)
+    ap.project.has_approved_condition = True
     group_id = filing.file_other_report(package.id, data)
+    day = package.report_groups[0].submitted_on.isoformat()
+    assert filter_by_submitted_date(Package.query.filter_by(id=package.id), day, day).one() == package
+    phase_lookup = Mock(side_effect=AssertionError("A committed retry must not call Conditions"))
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", phase_lookup)
     assert filing.file_other_report(package.id, data) == group_id
+    phase_lookup.assert_not_called()
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
     docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
     assert [doc.submitted_document.name for doc in docs] == ["report.pdf", "data.xlsx"]
     assert all(doc.created_by == user.auth_guid and doc.status.value == "SUBMITTED" for doc in docs)
@@ -405,7 +437,7 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
         try:
             yield session
             savepoint.commit()
-        except Exception:
+        except filing.BadRequestError:
             savepoint.rollback()
             raise
 

@@ -8,6 +8,7 @@ from marshmallow import EXCLUDE, Schema, fields, validate
 
 from submit_api.exceptions import BadRequestError
 from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
+from submit_api.models.submission import is_virus_rejected
 from submit_api.schemas.package import PackageSchema, StaffPackageSchema
 from submit_api.schemas.proponent import ProponentSchema
 from submit_api.schemas.account_project_work import AccountProjectWorkSchema
@@ -62,7 +63,10 @@ def other_reports_summary(package):
         "report_name": latest.report_name,
         "submitted_on": latest.submitted_on.isoformat(),
         "status": status,
-        "needs_verification": any(not doc.is_eao_uploaded and doc.status.value == "SUBMITTED" for doc in documents),
+        "needs_verification": any(
+            not doc.is_eao_uploaded and doc.status.value == "SUBMITTED" and not is_virus_rejected(doc)
+            for doc in documents
+        ),
     }
 
 
