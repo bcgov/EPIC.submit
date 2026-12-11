@@ -41,6 +41,8 @@ import {
   ReportUploadSubmission,
 } from "@/components/App/Projects/ReportDetail/upload/ReportDocumentUploadForm";
 
+import { OtherReportUpload } from "@/components/App/Projects/ReportDetail/upload/OtherReportUpload";
+
 const ROUTE_ID =
   "/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document";
 
@@ -112,6 +114,12 @@ function ReportAddDocumentPage() {
     () => camelCase(accountProject?.project?.name ?? ""),
     [accountProject],
   );
+
+  if (accountProject && reportPackage?.is_other_reports && reportPackage.account_project_id === accountProjectId) {
+    return <OtherReportUpload accountProject={accountProject} packageId={packageId} uploadedByName={uploadedByName}
+      onClose={(replace) => navigate({ to: "/proponent/projects/$projectId/reports/$reportPackageId",
+        params: { projectId: accountProjectIdParam, reportPackageId }, replace })} />;
+  }
 
   if (!accountProject || !reportPackage || !report) {
     return <Navigate to="/error" />;

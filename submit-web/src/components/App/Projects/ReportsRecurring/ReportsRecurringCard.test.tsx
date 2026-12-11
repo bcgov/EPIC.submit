@@ -19,7 +19,12 @@ const makeReportPackage = (
     name: `Package ${id}`,
     status: [],
     type_id: 1,
-    type: { id: 1, name: "Report", versioning_enabled: false, mandatory: false },
+    type: {
+      id: 1,
+      name: "Report",
+      versioning_enabled: false,
+      mandatory: false,
+    },
     items: [],
     account_project_id: 1,
     last_submitted_on: lastSubmittedOn,
@@ -82,7 +87,7 @@ describe("ReportsRecurringCard", () => {
   });
 
   const statement =
-    /every report and recurring submission your certificate requires is listed here/;
+    /every report and recurring submission your certificate requires is submitted on time/;
 
   it("shows the responsibility statement above the empty state", () => {
     render(<ReportsRecurringCard projectId={1} reportPackages={[]} />);
@@ -94,7 +99,7 @@ describe("ReportsRecurringCard", () => {
   });
 
   it.each(["proponent", "staff"] as const)(
-    "shows the responsibility statement to %s when obligations are listed",
+    "shows the audience-specific introduction to %s when obligations are listed",
     (audience) => {
       render(
         <ReportsRecurringCard
@@ -103,7 +108,41 @@ describe("ReportsRecurringCard", () => {
           reportPackages={[makeReportPackage(1, ALL_PHASES, 7)]}
         />,
       );
-      expect(screen.getByText(statement)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          audience === "staff"
+            ? /Reports not listed can be submitted through/
+            : statement,
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each(["proponent", "staff"] as const)(
+    "links the empty Other Reports row for %s",
+    (audience) => {
+      const pkg = {
+        ...makeReportPackage(21, ALL_PHASES, 7),
+        is_other_reports: true,
+      };
+      render(
+        <ReportsRecurringCard
+          projectId={1}
+          reportPackages={[pkg]}
+          audience={audience}
+        />,
+      );
+      const links = screen.getAllByRole("link", {
+        name: "Other Reports & Recurring Submissions",
+      });
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link).toHaveAttribute(
+          "href",
+          `/${audience}/projects/1/reports/21`,
+        );
+      }
+      expect(screen.queryByText("Latest Submission:")).toBeNull();
     },
   );
 
@@ -160,11 +199,17 @@ describe("ReportsRecurringCard", () => {
       />,
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Construction, 1 report/notification" }),
+      screen.getByRole("button", {
+        name: "Construction, 1 report/notification",
+      }),
     );
 
-    expect(screen.getAllByRole("columnheader", { name: "Cond #" })).toHaveLength(2);
-    expect(screen.getAllByRole("columnheader", { name: "Status" })).toHaveLength(2);
+    expect(
+      screen.getAllByRole("columnheader", { name: "Cond #" }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByRole("columnheader", { name: "Status" }),
+    ).toHaveLength(2);
   });
 
   it("renders the column headers when there is no All Phases group", () => {
@@ -175,10 +220,14 @@ describe("ReportsRecurringCard", () => {
       />,
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Construction, 1 report/notification" }),
+      screen.getByRole("button", {
+        name: "Construction, 1 report/notification",
+      }),
     );
 
-    expect(screen.getByRole("columnheader", { name: "Cond #" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Cond #" }),
+    ).toBeInTheDocument();
   });
 
   it("does not render a group for a phase with no obligations", () => {
@@ -213,7 +262,9 @@ describe("ReportsRecurringCard", () => {
       fireEvent.click(constructionToggle());
       unmount();
 
-      render(<ReportsRecurringCard projectId={101} reportPackages={packages} />);
+      render(
+        <ReportsRecurringCard projectId={101} reportPackages={packages} />,
+      );
       expect(constructionToggle()).toHaveAttribute("aria-expanded", "true");
     });
 
@@ -225,7 +276,9 @@ describe("ReportsRecurringCard", () => {
       fireEvent.click(constructionToggle());
       unmount();
 
-      render(<ReportsRecurringCard projectId={102} reportPackages={packages} />);
+      render(
+        <ReportsRecurringCard projectId={102} reportPackages={packages} />,
+      );
       expect(constructionToggle()).toHaveAttribute("aria-expanded", "false");
     });
 
@@ -236,7 +289,9 @@ describe("ReportsRecurringCard", () => {
       fireEvent.click(constructionToggle());
       unmount();
 
-      render(<ReportsRecurringCard projectId={104} reportPackages={packages} />);
+      render(
+        <ReportsRecurringCard projectId={104} reportPackages={packages} />,
+      );
       expect(constructionToggle()).toHaveAttribute("aria-expanded", "false");
     });
 
@@ -249,9 +304,8 @@ describe("ReportsRecurringCard", () => {
 
       // Simulate a reload: drop in-memory module state, keep localStorage.
       vi.resetModules();
-      const { ReportsRecurringCard: ReloadedCard } = await import(
-        "./ReportsRecurringCard"
-      );
+      const { ReportsRecurringCard: ReloadedCard } =
+        await import("./ReportsRecurringCard");
       render(<ReloadedCard projectId={105} reportPackages={packages} />);
       expect(constructionToggle()).toHaveAttribute("aria-expanded", "true");
     });

@@ -21,7 +21,7 @@ const mockUseSuspenseQuery = vi.fn();
 const invalidateQueries = vi.fn();
 vi.mock("@tanstack/react-query", () => ({
   useSuspenseQuery: (options: unknown) => mockUseSuspenseQuery(options),
-  useQuery: () => ({ data: { account_user: { full_name: "Sarah Nguyen" } } }),
+  useQuery: (options: { queryKey: string[] }) => options.queryKey[0] === "report-phases" ? { data: { phases: ["Operations"] } } : ({ data: { account_user: { full_name: "Sarah Nguyen" } } }),
   useQueryClient: () => ({ invalidateQueries }),
 }));
 const updatePackageState = vi.fn();
@@ -35,6 +35,9 @@ vi.mock("@/hooks/api/useProjects", () => ({
 vi.mock("@/hooks/api/useAccounts", () => ({
   getOrCreateCurrentUser: vi.fn(),
 }));
+const fileReport = vi.hoisted(() => vi.fn());
+vi.mock("@/utils/axiosUtils", () => ({ submitRequest: fileReport }));
+vi.mock("@/hooks/useConditions", () => ({ useGetConditions: () => ({ data: [] }) }));
 const saveObject = vi.fn();
 vi.mock("@/hooks/api/useObjectStorage", () => ({
   saveObject: (...args: unknown[]) => saveObject(...args),
@@ -152,6 +155,32 @@ describe("Proponent report add-document page", () => {
     createDocumentSubmission.mockResolvedValue({ id: 1 });
     updatePackageState.mockResolvedValue({});
     setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
+  });
+
+  it("files Other and its supporting documents together, then replaces the form in history", async () => {
+    const user = userEvent.setup();
+    setQueries(ACCOUNT_PROJECT, {id: 42, account_project_id: 7, is_other_reports: true});
+    render(<Page />);
+    await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
+    expect(screen.getByText("Select a condition.")).toBeVisible();
+    expect(fileReport).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("combobox", {name: /Condition/}));
+    await user.click(screen.getByRole("option", {name: "Other"}));
+    await user.type(screen.getByRole("textbox", {name: /Condition number/}), "14.3(b)");
+    await user.type(screen.getByRole("textbox", {name: /Report Name/}), "Annual report");
+    await user.click(screen.getByRole("combobox", {name: /Phase/}));
+    await user.click(screen.getByRole("option", {name: "Operations"}));
+    await user.click(screen.getByRole("button", {name: "add to Upload Report or Recurring Submission"}));
+    await user.click(screen.getByRole("button", {name: "add to Upload Supporting Documents"}));
+    await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
+    expect(fileReport).toHaveBeenCalledWith(expect.objectContaining({
+      url: "/packages/42/other-reports", data: expect.objectContaining({
+        condition_reference: "14.3(b)", report_name: "Annual report", phase: "Operations", frequency: null,
+        primary: [expect.objectContaining({name: "Upload Report or Recurring Submission.pdf"})],
+        supporting: [expect.objectContaining({name: "Upload Supporting Documents.pdf"})],
+      }),
+    }));
+    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({replace: true}));
   });
 
   it("ends with a 'Submit to EAO' button", () => {

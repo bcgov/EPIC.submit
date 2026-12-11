@@ -48,7 +48,7 @@ export const Route = createFileRoute(ROUTE_ID)({
   head: ({ loaderData: reportPackage, params }) => ({
     meta: [
       {
-        title: formatReportPageTitle(reportPackage?.project_report),
+        title: reportPackage?.is_other_reports ? reportPackage.name : formatReportPageTitle(reportPackage?.project_report),
         path: `/proponent/projects/${params.projectId}/reports/${params.reportPackageId}`,
       },
     ],
@@ -68,7 +68,7 @@ function ReportLayout() {
     getSubmissionPackageQueryOptions({ packageId: Number(reportPackageId) }),
   );
 
-  if (!accountProject || !reportPackage || !reportPackage.project_report) {
+  if (!accountProject || !reportPackage || (!reportPackage.project_report && !reportPackage.is_other_reports)) {
     return <Navigate to="/error" />;
   }
 

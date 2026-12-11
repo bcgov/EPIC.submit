@@ -130,7 +130,9 @@ class SubmissionService:
     @classmethod
     def create_submission(cls, item_id, request_data):
         """Create a new submission."""
-        cls._check_assigned_on_package(item_id)
+        item = cls._check_assigned_on_package(item_id)
+        if item.package.is_other_reports is True:
+            raise BadRequestError("Other Reports documents must be filed together as a submission.")
         is_eao_upload = bool(request_data.get("is_eao_upload"))
         if is_eao_upload:
             cls._validate_eao_upload(item_id, request_data)
@@ -500,6 +502,7 @@ class SubmissionService:
         if item.package:
             item.package.ensure_not_archived()
         cls._authorize_staff_contact_info_edit(item)
+        return item
 
     @staticmethod
     def _authorize_staff_contact_info_edit(item):

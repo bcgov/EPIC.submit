@@ -10,7 +10,7 @@ import { ReportsTable } from "./ReportsTable";
 import { ReportsAudience } from "./reportStatus";
 import { CountBadge } from "../CountBadge";
 import { GroupHeader } from "../GroupHeader";
-import { ResponsibilityStatement } from "../ResponsibilityStatement";
+import { OtherReportsRow, OtherReportsIntro } from "./OtherReportsRow";
 import { SortToggle } from "../SortToggle";
 import { SortMode } from "../sortRows";
 import { CardInnerBox } from "@/components/App/Projects/ProjectSubmissionsCard";
@@ -86,7 +86,8 @@ export const ReportsRecurringCard = ({
   audience = "proponent",
 }: ReportsRecurringCardProps) => {
   const [sort, setSort] = useState<SortMode>("condition");
-  const groups = groupReportsByPhase(reportPackages, sort);
+  const other = reportPackages.find((pkg) => pkg.is_other_reports);
+  const groups = groupReportsByPhase(reportPackages.filter((pkg) => !pkg.is_other_reports), sort);
   const hasObligations = groups.length > 0;
 
   return (
@@ -112,9 +113,18 @@ export const ReportsRecurringCard = ({
         />
       </Box>
       <Box sx={{ mt: 1, pb: BCDesignTokens.layoutPaddingLarge }}>
-        <ResponsibilityStatement items="report and recurring submission" />
+        <OtherReportsIntro pkg={other} audience={audience} />
       </Box>
 
+      {hasObligations && (
+        <SortToggle
+            ariaLabel="Sort reports and notifications by"
+            dateLabel="Last Submitted"
+            value={sort}
+            onChange={setSort}
+          />
+      )}
+      {other && <OtherReportsRow pkg={other} audience={audience} />}
       {!hasObligations && (
         <Typography variant="body2" sx={{ py: 2 }}>
           {REPORTS_EMPTY_STATE_MESSAGE}
@@ -125,12 +135,6 @@ export const ReportsRecurringCard = ({
         <Box sx={{
           height: "100%"
         }}>
-          <SortToggle
-            ariaLabel="Sort reports and notifications by"
-            dateLabel="Last Submitted"
-            value={sort}
-            onChange={setSort}
-          />
           {groups.map((group) =>
             group.isAlwaysExpanded ? (
               <Box key={group.phase}>

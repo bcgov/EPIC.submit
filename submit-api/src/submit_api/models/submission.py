@@ -101,6 +101,7 @@ class Submission(BaseModel):
     submitted_form_id = Column(db.Integer, ForeignKey('submitted_forms.id'), nullable=True)
     item_id = Column(db.Integer, ForeignKey('items.id', ondelete='CASCADE'), nullable=False)
     type = Column(Enum(SubmissionType, name='submissiontype'), nullable=False)
+    report_group_id = Column(db.Integer, ForeignKey("report_submission_groups.id"), index=True)
     submitted_document_id = Column(db.Integer, ForeignKey('submitted_documents.id'), nullable=True)
     submitted_form = db.relationship('SubmittedForm', foreign_keys=[submitted_form_id], lazy='joined')
     submitted_document = db.relationship('SubmittedDocument', foreign_keys=[submitted_document_id], lazy='joined')
