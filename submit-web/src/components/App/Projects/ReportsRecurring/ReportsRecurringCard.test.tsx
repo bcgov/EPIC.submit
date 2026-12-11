@@ -121,14 +121,11 @@ describe("ReportsRecurringCard", () => {
   it.each(["proponent", "staff"] as const)(
     "links the empty Other Reports row for %s",
     (audience) => {
-      const pkg = {
-        ...makeReportPackage(21, ALL_PHASES, 7),
-        is_other_reports: true,
-      };
       render(
         <ReportsRecurringCard
           projectId={1}
-          reportPackages={[pkg]}
+          otherReportsProjectId={1}
+          reportPackages={[]}
           audience={audience}
         />,
       );
@@ -139,7 +136,7 @@ describe("ReportsRecurringCard", () => {
       for (const link of links) {
         expect(link).toHaveAttribute(
           "href",
-          `/${audience}/projects/1/reports/21`,
+          `/${audience}/projects/1/other-reports`,
         );
       }
       expect(screen.queryByText("Latest Submission:")).toBeNull();

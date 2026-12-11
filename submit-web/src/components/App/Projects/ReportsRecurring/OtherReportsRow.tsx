@@ -11,13 +11,13 @@ import { SubmissionStatusChip } from "@/components/App/SubmissionStatusChip";
 import { ReportsColGroup } from "./ReportsColGroup";
 import { ReportsAudience } from "./reportStatus";
 
-type Props = { pkg: SubmissionPackage; audience: ReportsAudience };
+type Props = { projectId: number; audience: ReportsAudience };
 const title = "Other Reports & Recurring Submissions";
 
-function OtherReportsLink({ pkg, audience }: Props) {
+function OtherReportsLink({ projectId, audience }: Props) {
   return (
     <Link
-      href={`/${audience}/projects/${pkg.account_project_id}/reports/${pkg.id}`}
+      href={`/${audience}/projects/${projectId}/other-reports`}
     >
       {title}
     </Link>
@@ -25,13 +25,13 @@ function OtherReportsLink({ pkg, audience }: Props) {
 }
 
 export function OtherReportsIntro({
-  pkg,
+  projectId,
   audience,
 }: {
-  pkg?: SubmissionPackage;
+  projectId?: number;
   audience: ReportsAudience;
 }) {
-  const link = pkg ? <OtherReportsLink pkg={pkg} audience={audience} /> : title;
+  const link = projectId ? <OtherReportsLink projectId={projectId} audience={audience} /> : title;
   if (audience === "staff") {
     return (
       <Typography variant="body2">
@@ -54,8 +54,8 @@ export function OtherReportsIntro({
   );
 }
 
-export function OtherReportsRow({ pkg, audience }: Props) {
-  const latest = pkg.other_reports_summary;
+export function OtherReportsRow({ pkg, projectId, audience }: Props & { pkg?: SubmissionPackage }) {
+  const latest = pkg?.other_reports_summary;
   return (
     <Table size="small" aria-label={title}>
       <ReportsColGroup />
@@ -63,7 +63,7 @@ export function OtherReportsRow({ pkg, audience }: Props) {
         <TableRow>
           <TableCell />
           <TableCell>
-            <OtherReportsLink pkg={pkg} audience={audience} />
+            <OtherReportsLink projectId={projectId} audience={audience} />
           </TableCell>
           <TableCell>{latest && "Latest Submission:"}</TableCell>
           <TableCell>{latest?.report_name}</TableCell>

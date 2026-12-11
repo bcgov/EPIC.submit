@@ -324,12 +324,10 @@ def test_other_reports_card_preserves_group_identity_and_outstanding_documents(s
     from submit_api.models.report_submission_group import ReportSubmissionGroup
     from submit_api.models.submission import SubmissionStatus
     from submit_api.schemas.project import other_reports_summary
-    from submit_api.services.invitation_service import InvitationService
+    from submit_api.services.package_service import PackageService
 
-    project, ap = _setup_project(session)
-    for _ in range(2):
-        InvitationService.get_or_create_account_projects(ap.account_id, [project.id], session)
-    package = Package.query.filter_by(account_project_id=ap.id, is_other_reports=True).one()
+    _, ap = _setup_project(session)
+    package = PackageService.create_report_package(session, ap.id)
     assert package.project_report_id is None
     assert other_reports_summary(package) is None
 
@@ -359,8 +357,8 @@ def test_other_reports_card_preserves_group_identity_and_outstanding_documents(s
     assert other_reports_summary(package)["needs_verification"] is False
 
 
-def test_other_reports_migration_backfills_existing_account_project(session):
-    """An existing project without synced obligations gets one usable, empty package."""
+def test_other_reports_migration_leaves_existing_project_empty(session):
+    """An existing project receives no package until its first upload."""
     from importlib import import_module
 
     from alembic.migration import MigrationContext
@@ -371,10 +369,7 @@ def test_other_reports_migration_backfills_existing_account_project(session):
     with Operations.context(MigrationContext.configure(session.connection())):
         migration.downgrade()
         migration.upgrade()
-    package = Package.query.filter_by(account_project_id=ap.id, is_other_reports=True).one()
-    assert package.meta is not None
-    assert package.items
-    assert not package.report_groups
+    assert not Package.query.filter_by(account_project_id=ap.id, is_other_reports=True).count()
 
 
 def test_reports_eligible_for_assigned_post_decision_work(session):
@@ -397,38 +392,25 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     from submit_api.enums.role import RoleEnum
     from submit_api.models.user import UserType
     from submit_api.services import other_report_service as filing
-    from submit_api.services.package_service import PackageService
 
     _, ap = _setup_project(session)
-    package = PackageService.create_report_package(session, ap.id)
     user = factory_user_model(user_type=UserType.PROPONENT, session=session)
     role = Mock(account_project_id=ap.id)
     role.role.role_name = RoleEnum.SUBMISSION_ADMIN.value
     monkeypatch.setattr(filing.User, "get_by_guid", lambda _: Mock(type=user.type, account_user=Mock(roles=[role])))
     monkeypatch.setattr(filing.TokenInfo, "get_username", lambda: user.auth_guid)
-    monkeypatch.setattr(PackageService, "get_package_by_id", lambda _: package)
     monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
-    prefix = f"submissions/other-reports/{package.id}"
+    prefix = f"submissions/other-reports/{ap.id}"
     data = filing.OtherReportSchema().load({
         "request_id": str(uuid4()), "phase": "Operations", "condition_reference": "14.3(b)",
         "report_name": "Annual report", "primary": [{"name": "report.pdf", "url": f"{prefix}/reports/report.pdf"}],
         "supporting": [{"name": "data.xlsx", "url": f"{prefix}/report_supporting_documents/data.xlsx"}],
     })
     ap.project.has_approved_condition = False
-    with pytest.raises(filing.BadRequestError, match="post-decision"):
-        filing.file_other_report(package.id, data)
+    with pytest.raises(filing.PermissionDeniedError, match="post-decision"):
+        filing.file_other_report(ap.id, data)
     ap.project.has_approved_condition = True
-    group_id = filing.file_other_report(package.id, data)
-    day = package.report_groups[0].submitted_on.isoformat()
-    assert filter_by_submitted_date(Package.query.filter_by(id=package.id), day, day).one() == package
-    phase_lookup = Mock(side_effect=AssertionError("A committed retry must not call Conditions"))
-    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", phase_lookup)
-    assert filing.file_other_report(package.id, data) == group_id
-    phase_lookup.assert_not_called()
-    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
-    docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
-    assert [doc.submitted_document.name for doc in docs] == ["report.pdf", "data.xlsx"]
-    assert all(doc.created_by == user.auth_guid and doc.status.value == "SUBMITTED" for doc in docs)
+    assert filing.get_other_reports(ap.id) is None
     # An invalid supporting file must roll back the main file and group as well.
 
     @contextmanager
@@ -444,12 +426,42 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     monkeypatch.setattr(filing, "session_scope", filing_transaction)
     invalid = {**data, "request_id": uuid4(), "supporting": [{"name": "x.exe", "url": "invalid"}]}
     with pytest.raises(filing.BadRequestError, match="Invalid file type"):
-        filing.file_other_report(package.id, invalid)
+        filing.file_other_report(ap.id, invalid)
+    assert filing.get_other_reports(ap.id) is None
+    group_id = filing.file_other_report(ap.id, data)
+    package = filing.get_other_reports(ap.id)
+    day = package.report_groups[0].submitted_on.isoformat()
+    assert filter_by_submitted_date(Package.query.filter_by(id=package.id), day, day).one() == package
+    phase_lookup = Mock(side_effect=AssertionError("A committed retry must not call Conditions"))
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", phase_lookup)
+    assert filing.file_other_report(ap.id, data) == group_id
+    phase_lookup.assert_not_called()
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
+    docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
+    assert [doc.submitted_document.name for doc in docs] == ["report.pdf", "data.xlsx"]
+    assert all(doc.created_by == user.auth_guid and doc.status.value == "SUBMITTED" for doc in docs)
     assert filing.ReportSubmissionGroup.query.filter_by(package_id=package.id).count() == 1
     assert Submission.query.filter_by(item_id=package.items[0].id).count() == 2
     role.account_project_id += 1
     with pytest.raises(filing.PermissionDeniedError):
-        filing.file_other_report(package.id, data)
+        filing.file_other_report(ap.id, data)
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.get_other_reports(ap.id)
+    role.account_project_id = ap.id
+    role.role.role_name = RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.file_other_report(ap.id, data)
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.get_other_reports(ap.id)
+    staff = Mock(type=UserType.STAFF)
+    monkeypatch.setattr(filing.User, "get_by_guid", lambda _: staff)
+    monkeypatch.setattr(filing.jwt, "contains_role", lambda roles: False)
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.get_other_reports(ap.id)
+    monkeypatch.setattr(filing.jwt, "contains_role", lambda roles: True)
+    assert filing.get_other_reports(ap.id) == package
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.file_other_report(ap.id, data)
 
 
 def test_report_phases_use_authenticated_conditions_lookup(app, monkeypatch):
@@ -467,3 +479,67 @@ def test_report_phases_use_authenticated_conditions_lookup(app, monkeypatch):
     assert client.ConditionApiClient.get_report_phases() == ["Operations", "Closure"]
     get.assert_called_once_with("https://conditions.test/api/reports/phases", timeout=30,
                                 headers={"Authorization": "Bearer test-token"})
+
+
+def test_simultaneous_first_filings_share_package(app, db, monkeypatch, request):
+    """Independent PostgreSQL transactions keep both filings in the same package."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from uuid import uuid4
+
+    from sqlalchemy.orm import scoped_session, sessionmaker
+
+    from submit_api.services import other_report_service as filing
+
+    sessions = scoped_session(sessionmaker(bind=db.engine))
+    monkeypatch.setattr(db, "session", sessions)
+    project_model, project = _setup_project(sessions)
+    user = factory_user_model(session=sessions)
+    project_id, username = project.id, user.auth_guid
+    sessions.commit()
+
+    def cleanup():
+        # Both connections committed, so the usual test transaction cannot roll these rows back.
+        from submit_api.models.account import Account
+        from submit_api.models.proponent import Proponent
+
+        docs = [doc.submitted_document_id for doc in Submission.query.filter_by(created_by=username)]
+        account = sessions.get(Account, project.account_id)
+        proponent = sessions.get(Proponent, project_model.proponent_id)
+        sessions.delete(account)
+        sessions.flush()
+        sessions.delete(project_model)
+        sessions.flush()
+        sessions.delete(proponent)
+        sessions.delete(user)
+        SubmittedDocument.query.filter(SubmittedDocument.id.in_(docs)).delete(synchronize_session=False)
+        sessions.commit()
+        sessions.remove()
+
+    request.addfinalizer(cleanup)
+    monkeypatch.setattr(filing, "_require_access", lambda *args, **kwargs: None)
+    monkeypatch.setattr(filing.TokenInfo, "get_username", lambda: username)
+    ready = Barrier(2)
+
+    def phases():
+        ready.wait(timeout=10)
+        return ["Construction"]
+
+    monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", phases)
+
+    def upload(name):
+        with app.app_context():
+            return filing.file_other_report(project_id, {
+                "request_id": uuid4(), "report_name": name, "condition_reference": "14",
+                "phase": "Construction", "frequency": None, "supporting": [],
+                "primary": [{"name": name, "url": f"submissions/other-reports/{project_id}/reports/{name}"}],
+            })
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ids = list(pool.map(upload, ["first.pdf", "second.pdf"]))
+    package = Package.query.filter_by(account_project_id=project_id, is_other_reports=True).one()
+    assert len(set(ids)) == 2
+    assert {group.id for group in package.report_groups} == set(ids)
+    for group in package.report_groups:
+        doc = Submission.query.filter_by(report_group_id=group.id).one()
+        assert doc.submitted_document.name == group.report_name
