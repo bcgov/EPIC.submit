@@ -145,6 +145,17 @@ const setQueries = (accountProject: unknown, reportPackage: unknown) => {
   });
 };
 
+vi.mock("@/components/App/Projects/ReportDetail/upload/DateReceivedField", async () => {
+  const {useFormContext} = await import("react-hook-form");
+  const {default: dayjs} = await import("dayjs");
+  return {DateReceivedField: () => {
+    const {setValue, formState: {errors}} = useFormContext();
+    return <><label>Date Received<input type="date" onChange={event =>
+      setValue("receivedDate", dayjs(event.target.value))} /></label>
+      <span>{String(errors.receivedDate?.message ?? "")}</span></>;
+  }};
+});
+
 import "./add-document";
 import { OtherReportUpload } from "@/components/App/Projects/ReportDetail/upload/OtherReportUpload";
 import type { AccountProject } from "@/models/Project";
@@ -175,13 +186,17 @@ describe("Proponent report add-document page", () => {
     );
     expect(routeHolder.paramsFrom).toContain(routeHolder.id);
   });
-  it("files Other and its supporting documents together, then replaces the form in history", async () => {
+  it.each([false, true])("files Other with supporting documents (staff=%s)", async (staff) => {
     const user = userEvent.setup();
-    render(<OtherReportUpload accountProject={ACCOUNT_PROJECT as AccountProject} uploadedByName="Sarah"
+    render(<OtherReportUpload staff={staff} accountProject={ACCOUNT_PROJECT as AccountProject} uploadedByName="Sarah"
       onClose={mockNavigate} />);
     await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
     expect(screen.getByText("Select a condition.")).toBeVisible();
     expect(fileReport).not.toHaveBeenCalled();
+    if (staff) {
+      expect(screen.getByText("Please enter the date the EAO received the document.")).toBeVisible();
+      await user.type(screen.getByLabelText("Date Received"), "2024-03-01");
+    }
     await user.click(screen.getByRole("combobox", {name: /Condition/}));
     await user.click(screen.getByRole("option", {name: "Other"}));
     await user.type(screen.getByRole("textbox", {name: /Condition number/}), "14.3(b)");
@@ -193,6 +208,7 @@ describe("Proponent report add-document page", () => {
     await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
     expect(fileReport).toHaveBeenCalledWith(expect.objectContaining({
       url: "/packages/account-projects/7/other-reports", data: expect.objectContaining({
+        ...(staff && {received_date: "2024-03-01"}),
         condition_reference: "14.3(b)", report_name: "Annual report", phase: "Operations", frequency: null,
         primary: [expect.objectContaining({name: "Upload Report or Recurring Submission.pdf"})],
         supporting: [expect.objectContaining({name: "Upload Supporting Documents.pdf"})],

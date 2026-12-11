@@ -1,23 +1,23 @@
-"""File the documents from one Entity upload together."""
-from datetime import UTC, datetime
+"""File and move unlisted reports and their supporting documents together."""
+from datetime import UTC, datetime, time
 from pathlib import PurePosixPath
 
 from marshmallow import Schema, fields, validate
 
-from submit_api.auth import jwt
-from submit_api.enums.role import RoleEnum
-from submit_api.exceptions import BadRequestError, PermissionDeniedError
+from submit_api.exceptions import BadRequestError, PermissionDeniedError, ResourceNotFoundError
 from submit_api.models.account_project import AccountProject
 from submit_api.models.db import session_scope
 from submit_api.models.package import Package
 from submit_api.models.report_submission_group import ReportSubmissionGroup
-from submit_api.models.submission import SubmissionStatus
+from submit_api.models.queries.package import PackageSubmissionQueries
+from submit_api.models.submission import Submission, SubmissionStatus
 from submit_api.models.user import User, UserType
+from submit_api.services.authorization import can_view_other_reports
 from submit_api.services.condition_api_client import ConditionApiClient
+from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.services.submission.submission_creator_factory import DocumentSubmissionCreator
 from submit_api.utils.constants import BC_TIMEZONE
-from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.token_info import TokenInfo
 
 
@@ -34,6 +34,7 @@ class FilingDocumentSchema(Schema):
 class OtherReportSchema(Schema):
     """Fields supplied once for the main report and all supporting documents."""
 
+    received_date = fields.Date()
     request_id = fields.UUID(required=True)
     report_name = fields.String(required=True, validate=validate.Length(min=1))
     condition_reference = fields.String(required=True, validate=validate.Length(min=1))
@@ -43,25 +44,32 @@ class OtherReportSchema(Schema):
     supporting = fields.List(fields.Nested(FilingDocumentSchema), load_default=list)
 
 
-def can_view_other_reports(user, project):
-    """The project card and the collection endpoint use the same visibility rule."""
-    if not user or not project or not project.is_post_decision:
-        return False
-    if user.type == UserType.STAFF:
-        return jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]) or bool(
-            user.staff_user and jwt.contains_role([EpicSubmitRole.MP_VIEW.value])
-        )
-    roles = {RoleEnum.ACCOUNT_PRIMARY_ADMIN.value, RoleEnum.PROJECT_ADMIN.value, RoleEnum.SUBMISSION_ADMIN.value}
-    return bool(user.account_user and any(
-        role.account_project_id == project.id and role.role.role_name in roles for role in user.account_user.roles
-    ))
-
-
 def _require_access(project_id, *, upload=False):
     user = User.get_by_guid(TokenInfo.get_username())
     project = AccountProject.find_by_id(project_id)
-    if not can_view_other_reports(user, project) or (upload and user.type != UserType.PROPONENT):
+    if not can_view_other_reports(user, project):
         raise PermissionDeniedError("Other Reports access is required on this post-decision project.")
+
+    if upload and user.type == UserType.STAFF and not PackageAccessControl.has_report_eao_upload_role():
+        raise PermissionDeniedError("Staff report edit access is required.")
+    return user.type == UserType.STAFF
+
+
+def _received_date(data, staff):
+    received = data.get("received_date")
+    if staff:
+        if not received:
+            raise BadRequestError("Please enter the date the EAO received the document.")
+        if received > datetime.now(BC_TIMEZONE).date():
+            raise BadRequestError("The date received cannot be in the future.")
+    elif received:
+        raise BadRequestError("Only EAO staff can supply a received date.")
+    return received
+
+
+def _submitted_timestamp(day):
+    """Use BC midnight for date-only entries in the UTC package search column."""
+    return datetime.combine(day, time.min, BC_TIMEZONE).astimezone(UTC).replace(tzinfo=None)
 
 
 def get_other_reports(project_id):
@@ -71,8 +79,8 @@ def get_other_reports(project_id):
 
 
 def file_other_report(project_id, data):
-    """Publish the filing and, on first upload, its package in one transaction."""
-    _require_access(project_id, upload=True)
+    """Create the filing and, on first upload, its package in one transaction."""
+    received = _received_date(data, _require_access(project_id, upload=True))
     username = TokenInfo.get_username()
     filings = ReportSubmissionGroup.query.join(Package).filter(
         Package.account_project_id == project_id, Package.is_other_reports.is_(True),
@@ -99,10 +107,12 @@ def file_other_report(project_id, data):
         package.ensure_not_archived()
         # Project searches use the package timestamp. The filing displays its BC calendar date.
         submitted_at = datetime.now(UTC)
-        package.submitted_on = submitted_at.replace(tzinfo=None)
+        timestamp = _submitted_timestamp(received) if received else submitted_at.replace(tzinfo=None)
+        if not package.submitted_on or timestamp > package.submitted_on:
+            package.submitted_on = timestamp
         group = ReportSubmissionGroup(
             package_id=package.id, submitted_by=username, request_id=str(data["request_id"]),
-            submitted_on=submitted_at.astimezone(BC_TIMEZONE).date(), phase=data["phase"],
+            submitted_on=received or submitted_at.astimezone(BC_TIMEZONE).date(), phase=data["phase"],
             frequency=data["frequency"], report_name=data["report_name"].strip(),
             condition_reference=data["condition_reference"].strip(),
         )
@@ -126,6 +136,35 @@ def _attach_documents(session, package, group, data):
                 raise BadRequestError("Invalid report file location.")
             submission = DocumentSubmissionCreator().create(package.items[0].id, {
                 **document, "folder": folder, "sort_order": order,
+                "received_date": data.get("received_date"), "is_eao_uploaded": bool(data.get("received_date")),
             }, session)
             submission.report_group_id = group.id
             submission.status = SubmissionStatus.SUBMITTED
+
+
+def move_other_report(project_id, filing_id, destination_id):
+    """Move every file together, retaining document identity and review state."""
+    if not _require_access(project_id, upload=True):
+        raise PermissionDeniedError("Only EAO staff can move a report.")
+    with session_scope() as session:
+        session.query(AccountProject.id).filter_by(id=project_id).with_for_update().one()
+        source = Package.query.filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
+        group = ReportSubmissionGroup.query.filter_by(id=filing_id, package_id=source.id).first() if source else None
+        if group is None:
+            raise ResourceNotFoundError("This filing is no longer in Other Reports.")
+        destination = Package.query.filter_by(id=destination_id, account_project_id=project_id).one_or_none()
+        if not destination or not destination.project_report_id or not destination.items:
+            raise BadRequestError("Select a report package on this project.")
+        destination.ensure_not_archived()
+        source.ensure_not_archived()
+        Submission.query.filter_by(report_group_id=group.id).update(
+            {"item_id": destination.items[0].id, "report_group_id": None}, synchronize_session=False)
+        timestamp = _submitted_timestamp(group.submitted_on)
+        if not destination.submitted_on or timestamp > destination.submitted_on:
+            destination.submitted_on = timestamp
+        session.delete(group)
+        session.flush()
+        session.expire_all()
+        latest = next(iter(source.report_groups), None)
+        source.submitted_on = _submitted_timestamp(latest.submitted_on) if latest else None
+        PackageSubmissionQueries.update_package_status_from_submissions(destination.id, session, destination)

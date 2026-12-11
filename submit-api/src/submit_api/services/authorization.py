@@ -149,3 +149,17 @@ def require_gis_extended_edit_access():
     if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
         return
     abort(HTTPStatus.FORBIDDEN)
+
+
+def can_view_other_reports(user, project):
+    """The project card and the collection endpoint use the same visibility rule."""
+    if not user or not project or not project.is_post_decision:
+        return False
+    if user.type == UserType.STAFF:
+        return jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]) or bool(
+            user.staff_user and jwt.contains_role([EpicSubmitRole.MP_VIEW.value])
+        )
+    roles = {RoleEnum.ACCOUNT_PRIMARY_ADMIN.value, RoleEnum.PROJECT_ADMIN.value, RoleEnum.SUBMISSION_ADMIN.value}
+    return bool(user.account_user and any(
+        role.account_project_id == project.id and role.role.role_name in roles for role in user.account_user.roles
+    ))

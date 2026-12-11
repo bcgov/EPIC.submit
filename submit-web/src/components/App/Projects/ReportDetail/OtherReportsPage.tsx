@@ -1,15 +1,15 @@
 import { Box, Button, Grid } from "@mui/material";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import PermissionsGate from "@/components/Shared/PermissionGate";
+import { EAO_REPORT_UPLOAD_SCOPES } from "@/components/Shared/PermissionGate/utils";
+import { useNavigate } from "@tanstack/react-router";
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import BarTitle from "@/components/Shared/Text/BarTitle";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
 import { getOrCreateCurrentUser } from "@/hooks/api/useAccounts";
-import {
-  getAccountProjectQueryOptions,
-} from "@/hooks/api/useProjects";
+import { getAccountProjectQueryOptions } from "@/hooks/api/useProjects";
 import { SubmissionPackage } from "@/models/Package";
 import { submitRequest } from "@/utils/axiosUtils";
 import { OtherReportsDetail } from "./OtherReportsDetail";
@@ -40,24 +40,41 @@ export function OtherReportsPage({
   const { data: user } = useQuery({
     queryKey: ["current-user"],
     queryFn: getOrCreateCurrentUser,
-    enabled: upload,
+    enabled: upload && !staff,
     staleTime: Infinity,
   });
   const params = { projectId: String(projectId) };
-  if (upload)
-    return (
+  const detailRoute = staff
+    ? "/staff/projects/$projectId/other-reports"
+    : "/proponent/projects/$projectId/other-reports";
+  const uploadRoute = staff
+    ? "/staff/projects/$projectId/other-reports/add-document"
+    : "/proponent/projects/$projectId/other-reports/add-document";
+  if (upload) {
+    const form = (
       <OtherReportUpload
+        staff={staff}
         accountProject={project}
-        uploadedByName={user?.account_user?.full_name ?? ""}
-        onClose={(replace) =>
-          navigate({
-            to: "/proponent/projects/$projectId/other-reports",
-            params,
-            replace,
-          })
-        }
+        uploadedByName={staff ? "EAO" : (user?.account_user?.full_name ?? "")}
+        onClose={(replace) => navigate({ to: detailRoute, params, replace })}
       />
     );
+    return staff ? (
+      <PermissionsGate
+        scopes={EAO_REPORT_UPLOAD_SCOPES}
+        RenderError={() => <p>Report upload access is required.</p>}
+      >
+        {form}
+      </PermissionsGate>
+    ) : (
+      form
+    );
+  }
+  const add = (
+    <Button onClick={() => navigate({ to: uploadRoute, params })}>
+      + Add Document
+    </Button>
+  );
   return (
     <PageGrid>
       <Grid size={12}>
@@ -77,16 +94,19 @@ export function OtherReportsPage({
             />
             <Box sx={{ display: "flex", justifyContent: "space-between" }}>
               <BarTitle title={OTHER_REPORTS_TITLE} />
-              {!staff && (
-                <Link
-                  to="/proponent/projects/$projectId/other-reports/add-document"
-                  params={params}
-                >
-                  + Add Document
-                </Link>
+              {staff ? (
+                <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
+                  {add}
+                </PermissionsGate>
+              ) : (
+                add
               )}
             </Box>
-            <OtherReportsDetail reportPackage={data.package} staff={staff} />
+            <OtherReportsDetail
+              reportPackage={data.package}
+              staff={staff}
+              destinations={project.packages}
+            />
             <Button
               sx={{ justifySelf: "start" }}
               color="secondary"
