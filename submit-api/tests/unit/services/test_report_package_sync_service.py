@@ -14,6 +14,7 @@ from submit_api.models.package import Package, PackageStatus
 from submit_api.models.package_type import PackageType
 from submit_api.models.project_report import ProjectReport
 from submit_api.models.submission import Submission, SubmissionType
+from submit_api.schemas.package import PackageSchema
 from submit_api.services.report_package_sync_service import (
     ReportPackageSyncService,
     _compute_display_name,
@@ -440,6 +441,10 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
     docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
     assert [doc.submitted_document.name for doc in docs] == ["report.pdf", "data.xlsx"]
+    payload = PackageSchema().dump(package)
+    files = payload["items"][0]["submissions"]
+    assert len(files) == 2
+    assert {file["report_group_id"] for file in files} == {payload["report_groups"][0]["id"]}
     assert all(doc.created_by == user.auth_guid and doc.status.value == "SUBMITTED" for doc in docs)
     assert filing.ReportSubmissionGroup.query.filter_by(package_id=package.id).count() == 1
     assert Submission.query.filter_by(item_id=package.items[0].id).count() == 2
