@@ -52,6 +52,14 @@ class AccountProject(BaseModel):
         back_populates='account_project')
 
     @property
+    def is_post_decision(self):
+        """Use the same eligibility rule as the Reports section on the Projects card."""
+        return bool(self.project.has_approved_condition or any(
+            link.work.current_phase and link.work.current_phase.name in {"Post Decision", "POST_DECISION"}
+            for link in self.account_project_works
+        ))
+
+    @property
     def latest_packages(self):
         """Get the latest packages by versions for the account project."""
         version_by_package = {}

@@ -8,6 +8,7 @@ from marshmallow import EXCLUDE, Schema, fields, validate
 
 from submit_api.exceptions import BadRequestError
 from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
+from submit_api.models.submission import is_virus_rejected
 from submit_api.schemas.package import PackageSchema, StaffPackageSchema
 from submit_api.schemas.proponent import ProponentSchema
 from submit_api.schemas.account_project_work import AccountProjectWorkSchema
@@ -43,6 +44,32 @@ class AddProjectSchema(Schema):
     project_ids = fields.List(fields.Int(), data_key="project_ids")
 
 
+def other_reports_summary(package):
+    """The latest filing supplies the caption; outstanding documents can belong to older filings."""
+    if not package.is_other_reports or not package.report_groups:
+        return None
+    latest = package.report_groups[0]
+    documents = [doc for item in package.items for doc in item.submissions if doc.report_group_id]
+    latest_docs = [doc for doc in documents if doc.report_group_id == latest.id]
+    if not latest_docs:
+        return None
+    if all(doc.is_eao_uploaded for doc in latest_docs):
+        status = "UPLOADED_BY_EAO"
+    elif all(doc.status.value == "VERIFIED" for doc in latest_docs):
+        status = "VERIFIED"
+    else:
+        status = "SUBMITTED"
+    return {
+        "report_name": latest.report_name,
+        "submitted_on": latest.submitted_on.isoformat(),
+        "status": status,
+        "needs_verification": any(
+            not doc.is_eao_uploaded and doc.status.value == "SUBMITTED" and not is_virus_rejected(doc)
+            for doc in documents
+        ),
+    }
+
+
 class AccountProjectPackageSchema(PackageSchema):
     """Account project package schema."""
 
@@ -51,6 +78,8 @@ class AccountProjectPackageSchema(PackageSchema):
 
         unknown = EXCLUDE
 
+    report_groups = fields.Raw(load_only=True)
+    other_reports_summary = fields.Function(other_reports_summary)
     items = fields.Function(lambda obj: [])
 
 
@@ -80,6 +109,8 @@ class StaffAccountProjectPackageSchema(StaffPackageSchema):
 
     days_since_submission = fields.Method('get_days_since_submission')
     meta = fields.Method('get_meta')
+    report_groups = fields.Raw(load_only=True)
+    other_reports_summary = fields.Function(other_reports_summary)
     items = fields.Function(lambda obj: [])
 
     def get_days_since_submission(self, obj):

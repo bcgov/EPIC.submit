@@ -597,16 +597,11 @@ class PackageService:  # pylint: disable=too-many-public-methods
         return latest[0] if latest else PackageModel.find_by_id(original_id)
 
     @classmethod
-    def create_report_package(cls, session, account_project_id, obligation):
-        """Create an empty report package for a report obligation within the given session.
-
-        Used by the report-obligation sync. ``obligation`` is the ProjectReport the
-        package is linked to; the package name is derived from the obligation's display
-        name/type. Every report obligation uses the Report package type, which has
-        versioning disabled, so no package version is created.
-        """
-        report_type = obligation.report_type
-        name = obligation.display_name or report_type or "Report"
+    def create_report_package(cls, session, account_project_id, obligation=None):
+        """Create a Report package for a synced obligation or the project's Other Reports collection."""
+        name = (obligation.display_name or obligation.report_type or "Report") if obligation else (
+            "Other Reports & Recurring Submissions"
+        )
         package_type = PackageTypeModel.find_unique_by_name(PackageTypeEnum.REPORT.value)
         if not package_type:
             raise BadRequestError(
@@ -617,7 +612,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
             account_project_id=account_project_id,
             name=name,
             type_id=package_type.id,
-            project_report_id=obligation.id,
+            project_report_id=obligation.id if obligation else None,
+            is_other_reports=obligation is None,
             status=[PackageStatus.NEW.value],
         )
         session.add(package)
@@ -811,6 +807,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Retrieve and validate that all required items in the package are completed."""
         package = PackageModel.find_by_id(package_id)
         package.ensure_not_archived()
+
+        if package.is_other_reports is True:
+            raise BadRequestError("File each Other Reports submission using its upload form.")
 
         # Report obligations reuse one package for every submission of a recurring
         # report/phase, so each submit (first or subsequent) is validated the same

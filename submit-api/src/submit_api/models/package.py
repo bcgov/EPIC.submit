@@ -111,6 +111,12 @@ class Package(BaseModel):
         'account_project_works.id', ondelete='SET NULL'), nullable=True)
     account_project_work = db.relationship('AccountProjectWork', foreign_keys=[
                            account_project_work_id], lazy='joined', back_populates='packages')
+    is_other_reports = Column(db.Boolean, nullable=False, server_default=db.false())
+    report_groups = db.relationship(
+        "ReportSubmissionGroup",
+        order_by="(ReportSubmissionGroup.submitted_on.desc(), ReportSubmissionGroup.id.desc())",
+        passive_deletes=True, cascade="all, delete",
+    )
     project_report_id = Column(db.Integer, ForeignKey(
         'project_reports.id', ondelete='SET NULL'), nullable=True)
     project_report = db.relationship('ProjectReport', foreign_keys=[
@@ -139,6 +145,8 @@ class Package(BaseModel):
                               version_id], lazy='joined')
 
     __table_args__ = (
+        db.Index("uq_other_reports_project", "account_project_id", unique=True,
+                 postgresql_where=db.text("is_other_reports")),
         db.Index('idx_packages_account_project_id', 'account_project_id'),
         db.Index('idx_packages_account_project_work_id', 'account_project_work_id',
                  postgresql_where=db.text('account_project_work_id IS NOT NULL')),

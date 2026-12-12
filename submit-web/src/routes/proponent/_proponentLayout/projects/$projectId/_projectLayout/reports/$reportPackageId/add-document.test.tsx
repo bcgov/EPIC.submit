@@ -21,7 +21,7 @@ const mockUseSuspenseQuery = vi.fn();
 const invalidateQueries = vi.fn();
 vi.mock("@tanstack/react-query", () => ({
   useSuspenseQuery: (options: unknown) => mockUseSuspenseQuery(options),
-  useQuery: () => ({ data: { account_user: { full_name: "Sarah Nguyen" } } }),
+  useQuery: (options: { queryKey: string[] }) => options.queryKey[0] === "report-phases" ? { data: { phases: ["Operations"] } } : ({ data: { account_user: { full_name: "Sarah Nguyen" } } }),
   useQueryClient: () => ({ invalidateQueries }),
 }));
 const updatePackageState = vi.fn();
@@ -35,6 +35,9 @@ vi.mock("@/hooks/api/useProjects", () => ({
 vi.mock("@/hooks/api/useAccounts", () => ({
   getOrCreateCurrentUser: vi.fn(),
 }));
+const fileReport = vi.hoisted(() => vi.fn());
+vi.mock("@/utils/axiosUtils", () => ({ submitRequest: fileReport }));
+vi.mock("@/hooks/useConditions", () => ({ useGetConditions: () => ({ data: [] }) }));
 const saveObject = vi.fn();
 vi.mock("@/hooks/api/useObjectStorage", () => ({
   saveObject: (...args: unknown[]) => saveObject(...args),
@@ -135,7 +138,20 @@ const setQueries = (accountProject: unknown, reportPackage: unknown) => {
   });
 };
 
+vi.mock("@/components/App/Projects/ReportDetail/upload/DateReceivedField", async () => {
+  const {useFormContext} = await import("react-hook-form");
+  const {default: dayjs} = await import("dayjs");
+  return {DateReceivedField: () => {
+    const {setValue, formState: {errors}} = useFormContext();
+    return <><label>Date Received<input type="date" onChange={event =>
+      setValue("receivedDate", dayjs(event.target.value))} /></label>
+      <span>{String(errors.receivedDate?.message ?? "")}</span></>;
+  }};
+});
+
 import "./add-document";
+import { OtherReportUpload } from "@/components/App/Projects/ReportDetail/upload/OtherReportUpload";
+import type { AccountProject } from "@/models/Project";
 
 const Page = () => {
   if (!routeHolder.component) {
@@ -152,6 +168,37 @@ describe("Proponent report add-document page", () => {
     createDocumentSubmission.mockResolvedValue({ id: 1 });
     updatePackageState.mockResolvedValue({});
     setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
+  });
+
+  it.each([false, true])("files Other with supporting documents (staff=%s)", async (staff) => {
+    const user = userEvent.setup();
+    render(<OtherReportUpload staff={staff} accountProject={ACCOUNT_PROJECT as AccountProject} uploadedByName="Sarah"
+      onClose={mockNavigate} />);
+    await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
+    expect(screen.getByText("Select a condition.")).toBeVisible();
+    expect(fileReport).not.toHaveBeenCalled();
+    if (staff) {
+      expect(screen.getByText("Please enter the date the EAO received the document.")).toBeVisible();
+      await user.type(screen.getByLabelText("Date Received"), "2024-03-01");
+    }
+    await user.click(screen.getByRole("combobox", {name: /Condition/}));
+    await user.click(screen.getByRole("option", {name: "Other"}));
+    await user.type(screen.getByRole("textbox", {name: /Condition number/}), "14.3(b)");
+    await user.type(screen.getByRole("textbox", {name: /Report Name/}), "Annual report");
+    await user.click(screen.getByRole("combobox", {name: /Phase/}));
+    await user.click(screen.getByRole("option", {name: "Operations"}));
+    await user.click(screen.getByRole("button", {name: "add to Upload Report or Recurring Submission"}));
+    await user.click(screen.getByRole("button", {name: "add to Upload Supporting Documents"}));
+    await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
+    expect(fileReport).toHaveBeenCalledWith(expect.objectContaining({
+      url: "/packages/account-projects/7/other-reports", data: expect.objectContaining({
+        ...(staff && {received_date: "2024-03-01"}),
+        condition_reference: "14.3(b)", report_name: "Annual report", phase: "Operations", frequency: null,
+        primary: [expect.objectContaining({name: "Upload Report or Recurring Submission.pdf"})],
+        supporting: [expect.objectContaining({name: "Upload Supporting Documents.pdf"})],
+      }),
+    }));
+    expect(mockNavigate).toHaveBeenCalledWith(true);
   });
 
   it("ends with a 'Submit to EAO' button", () => {

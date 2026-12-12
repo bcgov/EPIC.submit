@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SubmissionPackage } from "@/models/Package";
 import { ReportSubmissionsTable } from "./ReportSubmissionsTable";
+import { OtherReportsDetail } from "./OtherReportsDetail";
 import { BCDesignTokens } from "epic.theme";
 import { renderWithTheme, resolvedColor } from "@/test/themeUtils";
 
@@ -330,4 +331,22 @@ describe("ReportSubmissionsTable link color", () => {
       BCDesignTokens.typographyColorLink,
     );
   });
+});
+
+it.each([true, false])("keeps identically named filings separate (staff=%s)", (staff) => {
+  const date = "2026-11-18";
+  const pkg = makePackage([
+    makeDocSubmission(1, "first.pdf", date, { report_group_id: 1 }),
+    makeDocSubmission(2, "second.pdf", date, { report_group_id: 2 }),
+  ]);
+  pkg.report_groups = [2, 1].map((id) => ({
+    id, condition_reference: "14.3(b)", report_name: "Annual report",
+    phase: "Construction", submitted_on: date, frequency: null,
+  }));
+  render(<OtherReportsDetail reportPackage={pkg} staff={staff} />);
+  const [latest, previous] = screen.getAllByRole("table");
+  expect(latest).toHaveTextContent("second.pdf");
+  expect(latest).not.toHaveTextContent("first.pdf");
+  expect(previous).toHaveTextContent("first.pdf");
+  expect(screen.queryAllByRole("button", { name: /^verify$/i })).toHaveLength(staff ? 2 : 0);
 });

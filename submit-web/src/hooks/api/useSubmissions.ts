@@ -398,6 +398,10 @@ export const useUpdateSubmissionStatus = ({
       if (_onSuccess) {
         _onSuccess(data);
       }
+      if (data?.report_group_id != null) {
+        void queryClient.invalidateQueries({ queryKey: ["other-reports"] });
+        void queryClient.invalidateQueries({ queryKey: [QUERY_KEY.ACCOUNT_PROJECTS] });
+      }
       queryClient.invalidateQueries({
         queryKey: [QUERY_KEY.SUBMISSION_PACKAGE, packageId],
       });

@@ -50,7 +50,7 @@ type ReportSubmissionsTableProps = {
 
 const EMPTY_MESSAGE = "No documents have been submitted yet.";
 
-const DocumentNameCell = ({ submission }: { submission: Submission }) => {
+export const DocumentNameCell = ({ submission }: { submission: Submission }) => {
   const [loading, setLoading] = useState(false);
   const name = submission.submitted_document?.name ?? "";
   const url = submission.submitted_document?.url ?? "";
@@ -115,7 +115,7 @@ type StaffActionsCellProps = {
  * confirmation modal (no undo); EAO-uploaded and already-verified documents
  * show no button. Focus returns to the Verify button when the modal closes.
  */
-const StaffActionsCell = ({
+export const StaffActionsCell = ({
   submission,
   reportPackage,
 }: StaffActionsCellProps) => {

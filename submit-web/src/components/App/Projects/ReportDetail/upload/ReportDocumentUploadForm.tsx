@@ -23,7 +23,9 @@ export type ReportUploadSubmission = {
 
 type ReportDocumentUploadFormProps = {
   accountProject: AccountProject;
-  report: ProjectReport;
+  report?: ProjectReport;
+  title?: string;
+  documentInformation?: ReactNode;
   // Folders, headings, descriptions and limits of the two upload sections. Defaults to the
   // built-in report layout; pass the layout read from the item type's upload configuration.
   layout?: ReportUploadLayout;
@@ -51,6 +53,8 @@ type ReportDocumentUploadFormProps = {
 export const ReportDocumentUploadForm = ({
   accountProject,
   report,
+  title,
+  documentInformation,
   layout: layoutProp,
   uploadedByName,
   submitLabel,
@@ -59,7 +63,7 @@ export const ReportDocumentUploadForm = ({
   onSubmit,
   onCancel,
 }: ReportDocumentUploadFormProps) => {
-  const layout = layoutProp ?? getReportUploadLayout(null, report.report_type);
+  const layout = layoutProp ?? getReportUploadLayout(null, report?.report_type);
   const [primaryFiles, setPrimaryFiles] = useState<StagedFile[]>([]);
   const [supportingFiles, setSupportingFiles] = useState<StagedFile[]>([]);
   const [primaryError, setPrimaryError] = useState(false);
@@ -139,7 +143,8 @@ export const ReportDocumentUploadForm = ({
                 border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
               }}
             >
-              <BarTitle title={formatReportPageTitle(report)} />
+              <BarTitle title={title ?? formatReportPageTitle(report)} />
+              {documentInformation}
               <Box sx={{ width: "100%" }}>
                 <BarBlueTitle title="Document(s) Upload" bold={false} />
               </Box>

@@ -3,6 +3,9 @@ from datetime import datetime
 
 from flask import current_app
 
+from submit_api.auth import jwt
+from submit_api.models.account_project import AccountProject
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.enums.item_status import ItemStatus
 from submit_api.exceptions import BadRequestError, PermissionDeniedError, UnprocessableEntityError
 from submit_api.models.user import UserType
@@ -130,7 +133,9 @@ class SubmissionService:
     @classmethod
     def create_submission(cls, item_id, request_data):
         """Create a new submission."""
-        cls._check_assigned_on_package(item_id)
+        item = cls._check_assigned_on_package(item_id)
+        if item.package.is_other_reports is True:
+            raise BadRequestError("Other Reports documents must be filed together as a submission.")
         is_eao_upload = bool(request_data.get("is_eao_upload"))
         if is_eao_upload:
             cls._validate_eao_upload(item_id, request_data)
@@ -261,11 +266,25 @@ class SubmissionService:
             SubmissionService.update_submission_item_status(item_id, status, session)
             return submission
 
+    @staticmethod
+    def validate_other_report_verification(submission, status):
+        """Only staff with report edit access can verify an Entity filing."""
+        user = UserModel.get_by_guid(TokenInfo.get_username())
+        project = AccountProject.find_by_id(submission.item.package.account_project_id)
+        if not user or user.type != UserType.STAFF or not authorization.can_view_other_reports(user, project) or not (
+            jwt.contains_role([EpicSubmitRole.EAO_EDIT.value, EpicSubmitRole.FULL_ACCESS.value])
+        ):
+            raise PermissionDeniedError("Staff report verification access is required.")
+        if submission.is_eao_uploaded or status != SubmissionStatus.VERIFIED.value:
+            raise BadRequestError("Only Entity documents can be verified in Other Reports.")
+
     @classmethod
     def update_submission_status(cls, submission_id, status):
         """Update the status of the submission."""
         with session_scope() as session:
             submission = cls.get_submission_by_id(submission_id)
+            if submission.item.package.is_other_reports is True:
+                cls.validate_other_report_verification(submission, status)
             existing_status = submission.status
             if existing_status != status:
                 # Resolve the approval type from the submission's package
@@ -500,6 +519,7 @@ class SubmissionService:
         if item.package:
             item.package.ensure_not_archived()
         cls._authorize_staff_contact_info_edit(item)
+        return item
 
     @staticmethod
     def _authorize_staff_contact_info_edit(item):

@@ -91,6 +91,7 @@ class SubmissionSchema(Schema):
     id = fields.Int(data_key="id")
     item_id = fields.Int(data_key="item_id")
     type = fields.Str(data_key="type")
+    report_group_id = fields.Int(allow_none=True)
     submitted_document_id = fields.Int(data_key="submitted_document_id")
     submitted_form_id = fields.Int(data_key="submitted_form_id")
     submitted_form = fields.Nested(SubmittedFormSchema, data_key="submitted_form")
