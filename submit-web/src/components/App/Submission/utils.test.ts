@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   getMissingMainDocumentMessage,
+  isOptionalSubmissionItem,
+  isOfficialMainPackage,
   isSubmissionItemReadyToSubmit,
   orderDocumentsBySortOrder,
 } from "./utils";
@@ -298,5 +300,28 @@ describe("isSubmissionItemReadyToSubmit", () => {
       });
       expect(result).toBe(true);
     });
+  });
+});
+
+describe("isOptionalSubmissionItem", () => {
+  it("is optional when the package type does not require the item", () => {
+    expect(isOptionalSubmissionItem({ is_required: false })).toBe(true);
+  });
+
+  it("is not optional when the item is required", () => {
+    expect(isOptionalSubmissionItem({ is_required: true })).toBe(false);
+  });
+
+  it("is not optional when the flag is missing", () => {
+    expect(isOptionalSubmissionItem({})).toBe(false);
+  });
+});
+describe("isOfficialMainPackage", () => {
+  it("treats a mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: true })).toBe(true);
+  });
+
+  it("does not treat a non-mandatory package type as an official main EA package", () => {
+    expect(isOfficialMainPackage({ mandatory: false })).toBe(false);
   });
 });

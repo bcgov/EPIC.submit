@@ -1,0 +1,203 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PackageType, SubmissionPackageType } from "@/models/Package";
+import { getPackageTypeKey } from "@/utils/packageTypeKey";
+import { NewWorkPackageSubmissionForm } from "./NewWorkPackageSubmissionForm";
+
+const mockNavigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => mockNavigate,
+  useParams: () => ({ projectId: "7" }),
+}));
+
+const mockStore = vi.fn();
+vi.mock("@/store/newSubmissionStore", () => ({
+  useNewSubmissionStore: () => mockStore(),
+}));
+
+const mockPackageTypes = vi.fn();
+vi.mock("@/hooks/api/usePackageTypes", () => ({
+  useGetPackageTypesByPhaseId: () => ({ data: mockPackageTypes() }),
+}));
+
+vi.mock("./AdditionalInformationForm", () => ({
+  AdditionalInformationForm: () => <div data-testid="additional-info-form" />,
+}));
+
+const buildType = (overrides: Partial<PackageType>): PackageType => ({
+  id: 1,
+  name: SubmissionPackageType.IPD,
+  title: "Initial Project Description",
+  versioning_enabled: true,
+  start_phase_id: 1,
+  end_phase_id: 2,
+  ...overrides,
+});
+
+// Same name, different phase ranges
+const firstIpd = buildType({
+  id: 1,
+  title: "IPD (first range)",
+  start_phase_id: 1,
+  end_phase_id: 2,
+});
+const secondIpd = buildType({
+  id: 2,
+  title: "IPD (second range)",
+  start_phase_id: 3,
+  end_phase_id: 4,
+});
+
+const setStore = (overrides = {}) => {
+  // The mocked store keeps the selected type like the real zustand store does
+  const state = {
+    submissionPackageType: null as SubmissionPackageType | null,
+    setSubmissionPackageType: vi.fn((value: SubmissionPackageType | null) => {
+      state.submissionPackageType = value;
+    }),
+    mappedPackages: [],
+    accountProject: {
+      account_project_works: [
+        { id: 55, work: { current_phase: { id: 9 } } },
+      ],
+    },
+    currentPhase: { id: 9 },
+    ...overrides,
+  };
+  mockStore.mockImplementation(() => state);
+  return state;
+};
+
+const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(screen.getByRole("combobox"));
+  await user.click(
+    within(screen.getByRole("listbox")).getByText(name, { exact: false }),
+  );
+};
+
+describe("NewWorkPackageSubmissionForm", () => {
+  const onSubmit = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPackageTypes.mockReturnValue([firstIpd, secondIpd]);
+  });
+
+  it("offers each same-name package type as its own option", async () => {
+    setStore();
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("combobox"));
+
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(
+      options
+        .map((option) => option.textContent)
+        .filter((text) => text?.startsWith("•")),
+    ).toEqual(["• IPD (first range)", "• IPD (second range)"]);
+  });
+
+  it("creates the package on the selected row and posts its phases", async () => {
+    setStore();
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await choose(user, "IPD (second range)");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: "IPD (second range)",
+      description: undefined,
+      type: SubmissionPackageType.IPD,
+      start_phase_id: 3,
+      end_phase_id: 4,
+      account_project_work_id: 55,
+    });
+  });
+
+  it("lists an existing package only under its own package type", async () => {
+    setStore({
+      mappedPackages: [
+        {
+          value: SubmissionPackageType.IPD,
+          typeKey: getPackageTypeKey(firstIpd),
+          label: "My IPD",
+          id: 301,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("combobox"));
+
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    const existing = options.filter((option) =>
+      option.textContent?.includes("My IPD"),
+    );
+    expect(existing).toHaveLength(1);
+    expect(existing[0]).toHaveTextContent("IPD (first range) - My IPD");
+  });
+
+  it("opens an existing package instead of creating one", async () => {
+    setStore({
+      mappedPackages: [
+        {
+          value: SubmissionPackageType.IPD,
+          typeKey: getPackageTypeKey(firstIpd),
+          label: "My IPD",
+          id: 301,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await choose(user, "My IPD");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/proponent/projects/7/submission-packages/301",
+    });
+  });
+
+  it("posts no phases for a phase-less package type", async () => {
+    mockPackageTypes.mockReturnValue([
+      buildType({
+        id: 8,
+        name: SubmissionPackageType.REPORT,
+        title: "Report",
+        start_phase_id: null,
+        end_phase_id: null,
+      }),
+    ]);
+    setStore();
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await choose(user, "Report");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: SubmissionPackageType.REPORT,
+        start_phase_id: null,
+        end_phase_id: null,
+      }),
+    );
+  });
+
+  it("asks the proponent to select a submission before continuing", async () => {
+    setStore();
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByText("Please select a submission.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});

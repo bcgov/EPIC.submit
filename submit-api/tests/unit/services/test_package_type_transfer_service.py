@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from submit_api.enums.package_type import PackageApprovalType
-from submit_api.exceptions import BadRequestError, ResourceExistsError
+from submit_api.exceptions import BadRequestError, ResourceExistsError, UnprocessableEntityError
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.services.package_type_transfer_service import PackageTypeTransferService
 
@@ -71,6 +71,24 @@ class TestResolvePhaseRange:
             with pytest.raises(BadRequestError, match='end phase'):
                 PackageTypeTransferService._resolve_phase_range(  # pylint: disable=protected-access
                     {'ea_act_name': 'A', 'work_type_name': 'W', 'start_phase_name': 'S', 'end_phase_name': 'E'})
+
+
+class TestImportOverlap:
+    """An import cannot add a package type that shares a phase with a same-name one."""
+
+    @patch(f'{MODULE_PATH}.PackageTypeService.ensure_no_phase_overlap', side_effect=ResourceExistsError('shares'))
+    @patch(f'{MODULE_PATH}.PackageType')
+    @patch.object(PackageTypeTransferService, '_apply_item_types', return_value=([], []))
+    @patch.object(PackageTypeTransferService, '_resolve_phase_range')
+    def test_overlapping_import_is_refused(self, mock_range, _items, mock_model, mock_check):
+        """The overlap check runs with the phases from the file and the matched row excluded."""
+        mock_range.return_value = (Mock(id=1), Mock(id=2))
+        mock_model.find_by_name_and_phases.return_value = Mock(id=4)
+
+        with pytest.raises(ResourceExistsError):
+            PackageTypeTransferService._apply({'name': 'IPD', 'item_types': []})  # pylint: disable=protected-access
+
+        mock_check.assert_called_once_with('IPD', 1, 2, exclude_id=4)
 
 
 class TestApplyItemType:
@@ -150,6 +168,26 @@ class TestApplyItemType:
         with pytest.raises(ResourceExistsError):
             self._apply({'name': 'X', 'submission_method': 'DOCUMENT_UPLOAD', 'upload_config': _layout('other')},
                         existing, used_folders={7: {'dpds': {'count': 1, 'role': 'main'}}})
+
+    def test_geospatial_folder_is_refused_for_another_item_type(self):
+        """An import cannot give another item type the geospatial folder."""
+        with pytest.raises(UnprocessableEntityError, match='geospatial'):
+            self._apply({'name': 'X', 'submission_method': 'DOCUMENT_UPLOAD', 'upload_config': _layout('geospatial')},
+                        _item_type('X', upload_config=_layout('dpds')))
+
+    def test_new_item_type_cannot_use_the_geospatial_folder(self):
+        """A created item type goes through the folder check as well."""
+        with pytest.raises(UnprocessableEntityError, match='geospatial'):
+            self._apply({'name': 'Maps', 'submission_method': 'DOCUMENT_UPLOAD',
+                         'upload_config': _layout('geospatial')}, None)
+
+    def test_geospatial_item_type_keeps_the_geospatial_folder(self):
+        """The Geospatial Information item type may use its folder in an import."""
+        existing = _item_type('Geospatial Information', upload_config=None)
+        _, action = self._apply(
+            {'name': 'Geospatial Information', 'submission_method': 'DOCUMENT_UPLOAD',
+             'upload_config': _layout('geospatial')}, existing)
+        assert action == 'layout_updated' and existing.upload_config == _layout('geospatial')
 
 
 class TestImportTransaction:

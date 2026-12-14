@@ -1,4 +1,5 @@
 import { S3_FOLDER } from "@/models/documentUploadConfig";
+import { GEO_ACCEPTED_FILE_TYPES, getGeoUploadLayout } from "./geoUploadLayout";
 import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useGetAccountProject } from "@/hooks/api/useProjects";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
@@ -27,7 +28,7 @@ import {
   GeoSpatialSubmissionForm,
   geospatialSubmissionSchema,
 } from "./constants";
-import { GeoSpatialGuidelines } from "./GeoSpatialGuidelines";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQueryClient } from "@tanstack/react-query";
 import { SubmissionItem } from "@/models/SubmissionItem";
@@ -299,13 +300,18 @@ export const GeoSpatialProponentView = () => {
   const isReviewPending =
     previewDocument !== null || reviewQueue.length > 0 || hasUnapprovedUploads;
 
+  const uploadConfig = submissionItem?.type?.upload_config;
+  const layout = useMemo(() => getGeoUploadLayout(uploadConfig), [uploadConfig]);
   const documentUploadSections: UploadSectionConfig[] = useMemo(
     () => [
       {
         name: "geospatial",
-        label: "Geospatial Files",
+        label: layout.label,
+        heading: layout.heading,
+        tableHeader: layout.tableHeader,
+        description: layout.description,
         destination: S3_FOLDER.GEOSPATIAL,
-        acceptedFileTypes: ["shp", "zip"],
+        acceptedFileTypes: GEO_ACCEPTED_FILE_TYPES,
         acceptedFileTypesCriteria: "Must contain shape files",
         onUploadComplete,
         onDocumentClick: (documentItem) => {
@@ -327,7 +333,7 @@ export const GeoSpatialProponentView = () => {
         },
       },
     ],
-    [uploads, onUploadComplete],
+    [uploads, onUploadComplete, layout],
   );
 
   if (!accountProject) return <Navigate to="/error" />;
@@ -337,13 +343,15 @@ export const GeoSpatialProponentView = () => {
       <FormProvider {...methods}>
         <Form methods={methods}>
           <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-            <Grid size={12}>
-              <GeoSpatialGuidelines />
-            </Grid>
+            {layout.intro && (
+              <Grid size={12}>
+                <UploadIntro intro={layout.intro} />
+              </Grid>
+            )}
             <Grid size={12}>
               <GenericDocumentUploadSection
                 sections={documentUploadSections}
-                title="Geospatial File(s) Upload"
+                title={layout.title}
               />
             </Grid>
 

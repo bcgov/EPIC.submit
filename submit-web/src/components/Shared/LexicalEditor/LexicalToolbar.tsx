@@ -1,18 +1,16 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
-import {
-  FormatBoldRounded,
-  FormatItalicRounded,
-  FormatStrikethroughRounded,
-  FormatUnderlinedRounded,
-  RedoRounded,
-  UndoRounded,
-  FormatIndentDecreaseRounded,
-  FormatIndentIncreaseRounded,
-  FormatListBulletedRounded,
-  FormatListNumberedRounded,
-  LinkRounded,
-} from "@mui/icons-material";
+import FormatBoldRounded from "@mui/icons-material/FormatBoldRounded";
+import FormatItalicRounded from "@mui/icons-material/FormatItalicRounded";
+import FormatStrikethroughRounded from "@mui/icons-material/FormatStrikethroughRounded";
+import FormatUnderlinedRounded from "@mui/icons-material/FormatUnderlinedRounded";
+import RedoRounded from "@mui/icons-material/RedoRounded";
+import UndoRounded from "@mui/icons-material/UndoRounded";
+import FormatIndentDecreaseRounded from "@mui/icons-material/FormatIndentDecreaseRounded";
+import FormatIndentIncreaseRounded from "@mui/icons-material/FormatIndentIncreaseRounded";
+import FormatListBulletedRounded from "@mui/icons-material/FormatListBulletedRounded";
+import FormatListNumberedRounded from "@mui/icons-material/FormatListNumberedRounded";
+import LinkRounded from "@mui/icons-material/LinkRounded";
 import {
   $getSelection,
   $isRangeSelection,

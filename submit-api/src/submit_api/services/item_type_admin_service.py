@@ -11,6 +11,7 @@ from submit_api.exceptions import ResourceExistsError, ResourceNotFoundError, Un
 from submit_api.models import Item, ItemType, PackageItemType, PackageType, Submission, SubmittedDocument, db
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.models.submission import MAIN_DOCUMENT_SORT_ORDER, SubmissionType
+from submit_api.utils.constants import GIS_ITEM_TYPE_NAME
 
 
 # Item types whose upload sections are coded in the application (hand-written proponent and update forms),
@@ -18,6 +19,11 @@ from submit_api.models.submission import MAIN_DOCUMENT_SORT_ORDER, SubmissionTyp
 BUILT_IN_LAYOUT_ITEM_TYPES = frozenset({
     'Management Plan', 'IEM Terms of Engagement', 'Consultation Record(s)',
 })
+
+# Folders that trigger platform behaviour (GIS processing), mapped to the only item type allowed to use them.
+RESTRICTED_FOLDERS = {
+    'geospatial': GIS_ITEM_TYPE_NAME,
+}
 
 
 class ItemTypeAdminService:
@@ -68,6 +74,7 @@ class ItemTypeAdminService:
         method = SubmissionMethod(data['submission_method'])
         config = data.get('upload_config')
         cls._ensure_config_allowed(method, config)
+        cls.ensure_folders_allowed(name, config)
 
         item_type = ItemType(name=name, submission_method=method, upload_config=config)
         db.session.add(item_type)
@@ -111,6 +118,7 @@ class ItemTypeAdminService:
         if 'upload_config' in data:
             config = data['upload_config']
             cls._ensure_config_allowed(item_type.submission_method, config)
+            cls.ensure_folders_allowed(item_type.name, config)
             used_folders = cls.used_folders_by_item_type().get(item_type.id, {})
             cls.validate_config_against_documents(
                 config, used_folders, had_config=item_type.upload_config is not None
@@ -206,6 +214,22 @@ class ItemTypeAdminService:
                     role = None
                 folded[item_type_id][folder] = {'count': count, 'role': role}
         return folded
+
+    @staticmethod
+    def ensure_folders_allowed(item_type_name: str, config: dict[str, Any] | None) -> None:
+        """Refuse folders that belong to another item type, such as geospatial outside Geospatial Information."""
+        if not config:
+            return
+        folders = {section.get('folder') for section in config.get('sections', [])}
+        misplaced = sorted(
+            folder for folder, owner in RESTRICTED_FOLDERS.items()
+            if folder in folders and owner != item_type_name
+        )
+        if misplaced:
+            raise UnprocessableEntityError(
+                f"Folder(s) reserved by the platform: {', '.join(misplaced)}. "
+                f"Only the '{RESTRICTED_FOLDERS[misplaced[0]]}' item type can use them."
+            )
 
     @staticmethod
     def _ensure_config_allowed(method: SubmissionMethod, config: dict[str, Any] | None) -> None:

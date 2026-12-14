@@ -174,6 +174,9 @@ class PackageTypeAdminService:
         duplicate = PackageType.find_by_name_and_phases(package_type.name, start_phase.id, end_phase.id)
         if duplicate and duplicate.id != package_type.id:
             raise ResourceExistsError(f"A '{package_type.name}' package type already exists for that phase range.")
+        PackageTypeService.ensure_no_phase_overlap(
+            package_type.name, start_phase.id, end_phase.id, exclude_id=package_type.id
+        )
         package_type.start_phase = start_phase
         package_type.end_phase = end_phase
 

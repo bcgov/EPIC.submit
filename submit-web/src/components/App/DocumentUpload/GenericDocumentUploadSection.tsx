@@ -2,7 +2,7 @@ import { UploadDestination } from "@/models/documentUploadConfig";
 import { useCallback, useEffect, useMemo } from "react";
 import { Box, Grid, Typography, Link } from "@mui/material";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { BCDesignTokens, EAOColors } from "epic.theme";
+import { BCDesignTokens } from "epic.theme";
 import { Navigate, useParams } from "@tanstack/react-router";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import {
@@ -23,11 +23,11 @@ import { getSubmissionFolderName } from "@/components/Shared/Table/utils";
 import {
   DEFAULT_ACCEPTED_FILE_TYPES,
   DEFAULT_MAX_FILE_SIZE_MB,
-  EXTENSION_TO_MIME_TYPE_MAP,
   GEO_MAX_FILE_SIZE_BYTES,
   GEO_MAX_FILE_SIZE_MB,
 } from "@/utils/constants";
-import { Accept } from "react-dropzone";
+import { buildAccept } from "@/components/App/DocumentUpload/uploadAccept";
+import { UploadSectionView } from "@/components/App/DocumentUpload/UploadSectionView";
 
 export interface UploadSectionConfig {
   name: string;
@@ -40,6 +40,14 @@ export interface UploadSectionConfig {
   description?: string;
   acceptedFileTypes?: string[];
   acceptedFileTypesCriteria?: string;
+  /** Shown verbatim as the section heading; without it the heading is "Upload {label}". */
+  heading?: string;
+  /** Largest accepted file in MB. Without it, geospatial sections use the geo limit and others are not limited. */
+  maxFileSizeMb?: number;
+  /** Treat the section as geospatial. Defaults to a section named "geospatial". */
+  isGeoSpatial?: boolean;
+  /** Show the built-in helper text when there is no description. Defaults to true. */
+  showDefaultHelperText?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
 }
@@ -100,37 +108,6 @@ export const GenericDocumentUploadSection: React.FC<
     [accountProject],
   );
 
-  const acceptedFileTypes = useMemo(() => {
-    const acceptedFileTypes = sections
-      .map((section) => section.acceptedFileTypes || [])
-      .flat();
-    return acceptedFileTypes.length > 0
-      ? acceptedFileTypes
-      : DEFAULT_ACCEPTED_FILE_TYPES;
-  }, [sections]);
-
-  const fileUploadAccept = useMemo(() => {
-    const acceptObj: Accept = {};
-
-    acceptedFileTypes.forEach((ext) => {
-      const cleanExt = ext.replace(/^\./, "").toLowerCase(); // remove leading dot if any
-      const mimeTypes = EXTENSION_TO_MIME_TYPE_MAP[cleanExt] || [
-        "application/octet-stream",
-      ]; // fallback
-
-      mimeTypes.forEach((mime) => {
-        if (!acceptObj[mime]) {
-          acceptObj[mime] = [];
-        }
-        if (!acceptObj[mime].includes(`.${cleanExt}`)) {
-          acceptObj[mime].push(`.${cleanExt}`);
-        }
-      });
-    });
-
-    return acceptObj;
-  }, [acceptedFileTypes]);
-
   if (!submissionItemId) {
     notify.error("Failed to load submission item");
     return <Navigate to="/error" />;
@@ -155,28 +132,51 @@ export const GenericDocumentUploadSection: React.FC<
           (document) => document.folder === section.destination.value,
         );
 
-        const isGeoSpatialSection = section.name === "geospatial";
-        const sectionMaxSize = isGeoSpatialSection
-          ? GEO_MAX_FILE_SIZE_BYTES
-          : undefined;
-        const sectionMaxSizeMb = isGeoSpatialSection
-          ? GEO_MAX_FILE_SIZE_MB
-          : DEFAULT_MAX_FILE_SIZE_MB;
+        const isGeoSpatialSection =
+          section.isGeoSpatial ?? section.name === "geospatial";
+        let sectionMaxSize: number | undefined;
+        let sectionMaxSizeMb = DEFAULT_MAX_FILE_SIZE_MB;
+        if (section.maxFileSizeMb) {
+          sectionMaxSizeMb = section.maxFileSizeMb;
+          sectionMaxSize = section.maxFileSizeMb * 1024 * 1024;
+        } else if (isGeoSpatialSection) {
+          sectionMaxSizeMb = GEO_MAX_FILE_SIZE_MB;
+          sectionMaxSize = GEO_MAX_FILE_SIZE_BYTES;
+        }
+        const sectionFileTypes = section.acceptedFileTypes?.length
+          ? section.acceptedFileTypes
+          : DEFAULT_ACCEPTED_FILE_TYPES;
 
         return (
           <Grid key={section.name} size={12}>
-            <Box sx={{ flexDirection: "column", display: "flex" }}>
-              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: BCDesignTokens.layoutMarginMedium }}>
-                <Typography
-                  variant="body1"
-                  color={BCDesignTokens.typographyColorPrimary}
-                  sx={{
-                    fontWeight: 700
-                  }}
-                >
-                  Upload {section.label}
-                </Typography>
-                {onRequestUpdate && itemTypeId && itemTypeName && (
+            <UploadSectionView
+              heading={section.heading ?? `Upload ${section.label}`}
+              description={section.description}
+              fallbackHelperText={
+                section.showDefaultHelperText === false ? null : (
+                  <>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: BCDesignTokens.typographyColorPlaceholder,
+                      }}
+                    >
+                      {section.acceptedFileTypesCriteria ||
+                        "Must be unlocked PDF document (i.e., not password protected)."}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: BCDesignTokens.typographyColorPlaceholder,
+                      }}
+                    >
+                      Any proposed changes must be in tracked changes.
+                    </Typography>
+                  </>
+                )
+              }
+              headerAction={
+                onRequestUpdate && itemTypeId && itemTypeName ? (
                   <Link
                     component="button"
                     onClick={() => onRequestUpdate(itemTypeId, itemTypeName)}
@@ -193,59 +193,24 @@ export const GenericDocumentUploadSection: React.FC<
                     <RefreshIcon sx={{ fontSize: "16px" }} />
                     Request Update
                   </Link>
-                )}
-              </Box>
-              {section.description ? (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: BCDesignTokens.typographyColorPlaceholder,
-                  }}
-                >
-                  {section.description}
-                </Typography>
-              ) : (
-                <>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: BCDesignTokens.typographyColorPlaceholder,
-                    }}
-                  >
-                    {section.acceptedFileTypesCriteria ||
-                      "Must be unlocked PDF document (i.e., not password protected)."}
-                  </Typography>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: BCDesignTokens.typographyColorPlaceholder,
-                    }}
-                  >
-                    Any proposed changes must be in tracked changes.
-                  </Typography>
-                </>
-              )}
-            </Box>
-            <ControlledFileUpload
-              name={section.name}
-              height={"13.125rem"}
-              onDrop={(acceptedFiles) =>
-                handleOnDrop(acceptedFiles, section.destination.value)
+                ) : undefined
               }
-              maxFiles={section.maxFiles}
-              maxFilesErrorMessage={section.maxFilesErrorMessage}
-              maxSize={sectionMaxSize}
-              accept={fileUploadAccept}
-            />
-            <Typography
-              variant="body2"
-              sx={{
-                color: EAOColors.ProponentDark,
-              }}
+              headingRowSx={{ mt: BCDesignTokens.layoutMarginMedium }}
+              acceptedFileTypes={sectionFileTypes}
+              maxFileSizeMb={sectionMaxSizeMb}
             >
-              Accepted file types: {acceptedFileTypes.join(", ")}. Max file
-              size: {sectionMaxSizeMb} MB.
-            </Typography>
+              <ControlledFileUpload
+                name={section.name}
+                height={"13.125rem"}
+                onDrop={(acceptedFiles) =>
+                  handleOnDrop(acceptedFiles, section.destination.value)
+                }
+                maxFiles={section.maxFiles}
+                maxFilesErrorMessage={section.maxFilesErrorMessage}
+                maxSize={sectionMaxSize}
+                accept={buildAccept(sectionFileTypes)}
+              />
+            </UploadSectionView>
 
             <Box sx={{
               my: BCDesignTokens.layoutMarginLarge
@@ -258,7 +223,7 @@ export const GenericDocumentUploadSection: React.FC<
                   projectName: projectName,
                   sectionName: section.destination.value,
                 })}
-                isGeoSpatial={section.name === "geospatial"}
+                isGeoSpatial={isGeoSpatialSection}
                 formFieldName={section.name}
                 onDocumentClick={section.onDocumentClick}
                 onUploadComplete={section.onUploadComplete}

@@ -150,6 +150,21 @@ class TestApplyPhases:
 
     @patch(f'{MODULE_PATH}.PackageType')
     @patch(f'{MODULE_PATH}.PackageTypeService')
+    def test_overlapping_phase_is_a_conflict(self, mock_service, mock_model):
+        """A same-name package type sharing a phase blocks the change, and the row itself is excluded."""
+        mock_service._resolve_phases.return_value = (_phase(3), _phase(4))  # pylint: disable=protected-access
+        mock_model.find_by_name_and_phases.return_value = None
+        mock_service.ensure_no_phase_overlap.side_effect = ResourceExistsError('shares a phase')
+
+        with pytest.raises(ResourceExistsError, match='shares a phase'):
+            PackageTypeAdminService._apply_phases(  # pylint: disable=protected-access
+                _package_type(), self.DATA, locked=False)
+
+        call = mock_service.ensure_no_phase_overlap.call_args
+        assert call.args[1:] == (3, 4) and call.kwargs == {'exclude_id': 5}
+
+    @patch(f'{MODULE_PATH}.PackageType')
+    @patch(f'{MODULE_PATH}.PackageTypeService')
     def test_valid_change_assigns_the_phases(self, mock_service, mock_model):
         """A free range is applied to the package type."""
         start, end = _phase(3, sort_order=1), _phase(4, sort_order=2)

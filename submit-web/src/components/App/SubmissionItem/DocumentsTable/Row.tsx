@@ -27,6 +27,11 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import DocumentsSubTable from "@/components/App/Submission/ItemsTable/DocumentsSubTable";
 import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants";
 import { SecurityRejectedBadge } from "@/components/Shared/SecurityRejectedBadge";
+import {
+  FileLimits,
+  getFileLimitError,
+  toAcceptAttribute,
+} from "./fileLimits";
 
 type DocumentRowProps = Readonly<{
   documentSubmission: Submission;
@@ -35,7 +40,8 @@ type DocumentRowProps = Readonly<{
   isGeoSpatial?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
-}>;
+}> &
+  FileLimits;
 
 export default function Row({
   documentSubmission,
@@ -44,6 +50,8 @@ export default function Row({
   isGeoSpatial = false,
   onDocumentClick,
   onUploadComplete,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: DocumentRowProps) {
   const queryClient = useQueryClient();
   const { submissionPackageId } = useParams({
@@ -134,6 +142,14 @@ export default function Row({
       notify.error(
         `Geospatial files must be ${GEO_MAX_FILE_SIZE_MB} MB or smaller.`,
       );
+      return;
+    }
+    const limitError = getFileLimitError(fileToUpload, {
+      acceptedFileTypes,
+      maxFileSizeMb,
+    });
+    if (limitError) {
+      notify.error(limitError);
       return;
     }
     try {
@@ -264,7 +280,9 @@ export default function Row({
             <FileUploadButton
               onChange={replaceDocument}
               loading={isReplacingDocument}
-              accept={isGeoSpatial ? ".zip,.shp" : undefined}
+              accept={
+                isGeoSpatial ? ".zip,.shp" : toAcceptAttribute(acceptedFileTypes)
+              }
             >
               Replace
             </FileUploadButton>

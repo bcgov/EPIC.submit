@@ -15,14 +15,16 @@ EXTENSION_PATTERN = r'^[a-z0-9]{1,10}$'
 MAX_FILE_TYPES = 20
 MAX_FILE_SIZE_MB_LIMIT = 500
 MAX_FILES_LIMIT = 20
+INTRO_MAX_LENGTH = 5000
 
-# Folders that already carry behaviour in the platform (GIS processing, S3 roots). The report folders (reports,
+# Folders that already carry behaviour in the platform (S3 roots). The report folders (reports,
 # report_supporting_documents) are intentionally not reserved: report package types are configured to use them.
 RESERVED_FOLDERS = frozenset({
-    'geospatial', 'submissions', 'internal_staff_documents',
+    'submissions', 'internal_staff_documents',
 })
 
 _MARKUP_CHARS = re.compile(r'[<>]')
+_HTML_TAG = re.compile(r'<[^>]*>')
 
 
 def _plain_text(value: str):
@@ -103,8 +105,8 @@ class UploadConfigSchema(Schema):
         metadata={"description": "Page section title"}
     )
     intro = fields.Str(
-        required=False, allow_none=True, validate=[validate.Length(max=2000), _plain_text],
-        metadata={"description": "Plain text shown above the sections"}
+        required=False, allow_none=True, validate=validate.Length(max=INTRO_MAX_LENGTH),
+        metadata={"description": "Rich-text HTML shown above the sections; it is sanitized when displayed"}
     )
     sections = fields.List(
         fields.Nested(UploadSectionSchema), required=True,
@@ -131,6 +133,8 @@ class UploadConfigSchema(Schema):
     def normalize(self, data, **kwargs):  # pylint: disable=unused-argument
         """Persist the resolved folder and drop empty optional values."""
         data['sections'] = [self._normalized_section(section) for section in data['sections']]
+        if data.get('intro') is not None and not _HTML_TAG.sub('', data['intro']).strip():
+            data.pop('intro')
         return {key: value for key, value in data.items() if value is not None}
 
     @staticmethod

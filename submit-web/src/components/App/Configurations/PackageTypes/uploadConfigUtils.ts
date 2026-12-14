@@ -4,6 +4,7 @@ import {
   UploadSectionRole,
   UsedFolder,
 } from "@/models/PackageTypeAdmin";
+import { INTRO_MAX_LENGTH, isBlankRichText } from "@/components/App/DocumentUpload/introHtml";
 
 export const SLUG_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_SECTIONS = 6;
@@ -14,7 +15,6 @@ const EXTENSION_PATTERN = /^[a-z0-9]{1,10}$/;
 
 /** Folders that already carry behaviour in the platform; the API rejects them too. */
 export const RESERVED_FOLDERS: readonly string[] = [
-  "geospatial",
   "submissions",
   "internal_staff_documents",
 ];
@@ -162,8 +162,9 @@ export const validateUploadConfig = (
   const errors: UploadConfigErrors = { general: [], sections: {} };
   const title = textError(config.title, 255);
   if (title) errors.title = title;
-  const intro = textError(config.intro, 2000);
-  if (intro) errors.intro = intro;
+  if ((config.intro ?? "").length > INTRO_MAX_LENGTH) {
+    errors.intro = `Use ${INTRO_MAX_LENGTH} characters or fewer, formatting included.`;
+  }
 
   const { sections } = config;
   if (sections.length < 1) errors.general.push("Add at least one section.");
@@ -204,7 +205,7 @@ const blankToUndefined = (value: string | undefined) => {
 export const cleanUploadConfig = (config: UploadConfig): UploadConfig => ({
   kind: "document_upload",
   ...(blankToUndefined(config.title) ? { title: blankToUndefined(config.title) } : {}),
-  ...(blankToUndefined(config.intro) ? { intro: blankToUndefined(config.intro) } : {}),
+  ...(isBlankRichText(config.intro) ? {} : { intro: config.intro?.trim() }),
   sections: config.sections.map((section) => ({
     role: section.role,
     label: section.label.trim(),

@@ -19,3 +19,7 @@ class ItemTypeSchema(Schema):
     id = fields.Int(data_key="id")
     name = fields.Str(data_key="name")
     submission_method = fields.Enum(data_key="submission_method", enum=SubmissionMethod)
+    upload_config = fields.Raw(
+        data_key="upload_config", allow_none=True,
+        metadata={"description": "Upload layout of a DOCUMENT_UPLOAD item type; null when none is saved"}
+    )

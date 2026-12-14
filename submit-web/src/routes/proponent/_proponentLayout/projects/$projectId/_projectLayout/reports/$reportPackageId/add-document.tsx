@@ -1,5 +1,4 @@
 import { UploadDestination } from "@/models/documentUploadConfig";
-import { S3_FOLDER } from "@/models/documentUploadConfig";
 import { useMemo } from "react";
 import { Grid } from "@mui/material";
 import {
@@ -35,14 +34,12 @@ import {
   SUBMIT_SUCCESS_MESSAGE,
   SUBMIT_FAILURE_MESSAGE,
 } from "@/components/App/Projects/ReportDetail/reportUpload";
+import { getReportUploadLayout } from "@/components/App/Projects/ReportDetail/reportUploadLayout";
 import { StagedFile } from "@/components/App/Projects/ReportDetail/upload/ReportUploadSection";
 import {
   ReportDocumentUploadForm,
   ReportUploadSubmission,
 } from "@/components/App/Projects/ReportDetail/upload/ReportDocumentUploadForm";
-
-const ROUTE_ID =
-  "/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document";
 
 const PendingComponent = () => (
   <PageGrid>
@@ -52,7 +49,9 @@ const PendingComponent = () => (
   </PageGrid>
 );
 
-export const Route = createFileRoute(ROUTE_ID)({
+export const Route = createFileRoute(
+  "/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document",
+)({
   component: ReportAddDocumentPage,
   loader: ({ context: { queryClient }, params: { reportPackageId } }) =>
     queryClient.ensureQueryData(
@@ -81,7 +80,7 @@ function ReportAddDocumentPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { projectId: accountProjectIdParam, reportPackageId } = useParams({
-    from: ROUTE_ID,
+    from: Route.id,
   });
   const accountProjectId = Number(accountProjectIdParam);
   const packageId = Number(reportPackageId);
@@ -116,6 +115,12 @@ function ReportAddDocumentPage() {
   if (!accountProject || !reportPackage || !report) {
     return <Navigate to="/error" />;
   }
+
+  // Folders, labels and limits come from the item type's saved upload configuration.
+  const layout = getReportUploadLayout(
+    reportPackage.items?.[0]?.type?.upload_config,
+    report.report_type,
+  );
 
   const uploadSection = async (
     staged: StagedFile[],
@@ -155,11 +160,11 @@ function ReportAddDocumentPage() {
       // once all uploads succeed so a mid-way failure leaves nothing partial.
       await uploadSection(
         primaryFiles,
-        S3_FOLDER.REPORTS,
+        layout.primary.destination,
       );
       await uploadSection(
         supportingFiles,
-        S3_FOLDER.REPORT_SUPPORTING_DOCUMENTS,
+        layout.supporting.destination,
       );
       await updatePackageState({
         packageId,
@@ -185,6 +190,7 @@ function ReportAddDocumentPage() {
     <ReportDocumentUploadForm
       accountProject={accountProject}
       report={report}
+      layout={layout}
       uploadedByName={uploadedByName}
       submitLabel="Submit to EAO"
       onSubmit={handleSubmit}

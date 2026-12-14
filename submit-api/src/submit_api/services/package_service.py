@@ -359,14 +359,20 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def _calculate_report_staff_card_statuses(package):
-        """Derive the EAO report card status from the Regulated Party's documents.
+        """Derive the EAO report card status.
 
         Returns:
+            [UPLOADED_BY_EAO] when EAO uploaded the newest main document, matching the
+            Regulated Party card, even if an older document is still unverified,
             [] when no document has been submitted (card shows "-"),
             [NEW_SUBMISSION] while any Regulated Party document is still unverified,
             None when every Regulated Party document is processed, so the caller keeps
             the package-level verified/acknowledged mapping.
         """
+        newest_main = PackageService._get_newest_main_report_submission(package)
+        if getattr(newest_main, "is_eao_uploaded", False):
+            return [PackageStatus.UPLOADED_BY_EAO.value]
+
         documents = [
             submission
             for item in package.items
@@ -410,13 +416,14 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
         # Regulated Party report/notification cards show the badge of the newest
         # main document only (SUBMIT-1027), which differs from the whole-package
-        # aggregation used elsewhere. The EAO/staff card keeps the aggregate.
+        # aggregation used elsewhere.
         is_report_package = bool(package.type and package.type.name in REPORT_RELATED_TYPES)
         if user_type == UserType.PROPONENT and is_report_package:
             return PackageService._calculate_report_card_statuses(package)
 
-        # The EAO report card shows New Submission while any Regulated Party document
-        # is unverified. That follows the documents, not the package aggregate, which
+        # The EAO report card shows Uploaded by EAO when EAO uploaded the newest main
+        # document, else New Submission while any Regulated Party document is unverified.
+        # That follows the documents, not the package aggregate, which
         # becomes INTERNAL_VERIFICATION (shown as "-") once only some are verified.
         if user_type == UserType.STAFF and is_report_package:
             staff_statuses = PackageService._calculate_report_staff_card_statuses(package)
@@ -497,14 +504,40 @@ class PackageService:  # pylint: disable=too-many-public-methods
     @classmethod
     def create_first_package(cls, account_project_id, request_data):
         """Create a package for a configured submission type."""
-        if request_data.get("type_id"):
-            package_type = PackageTypeModel.find_by_id(request_data["type_id"])
-        else:
-            package_type = PackageTypeModel.find_by_name(request_data.get("type"))
+        package_type = cls._resolve_package_type(request_data)
         if not package_type:
             raise BadRequestError("Invalid package type.")
         with session_scope() as session:
             return cls._create_first_version(session, account_project_id, request_data, package_type)
+
+    @staticmethod
+    def _resolve_package_type(request_data):
+        """Find the package type a create request refers to.
+
+        Package type names are not unique, so the type is identified by name plus phases:
+        1. ``type_id`` (internal callers that already hold the row),
+        2. the name with the start and end phase sent by the client,
+        3. the name with the current phase of the work the package belongs to,
+        4. the name alone, which must match exactly one package type.
+        Raises BadRequestError when the name is ambiguous, so no package is created on an arbitrary type.
+        """
+        if request_data.get("type_id"):
+            return PackageTypeModel.find_by_id(request_data["type_id"])
+        name = request_data.get("type")
+        start_phase_id = request_data.get("start_phase_id")
+        end_phase_id = request_data.get("end_phase_id")
+        if start_phase_id is not None or end_phase_id is not None:
+            return PackageTypeModel.find_by_name_and_phases(name, start_phase_id, end_phase_id)
+
+        work_id = request_data.get("account_project_work_id")
+        account_project_work = AccountProjectWorkModel.find_by_id(work_id) if work_id else None
+        work = account_project_work.work if account_project_work else None
+        matches = PackageTypeModel.find_for_work_phase(name, work.current_phase_id if work else None)
+        if len(matches) > 1:
+            raise BadRequestError(
+                f"Package type '{name}' is ambiguous for the work's current phase. Specify the phase range."
+            )
+        return matches[0] if matches else PackageTypeModel.find_unique_by_name(name)
 
     @classmethod
     def _create_first_version(cls, session, account_project_id, payload, package_type):
@@ -581,7 +614,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """
         report_type = obligation.report_type
         name = obligation.display_name or report_type or "Report"
-        package_type = PackageTypeModel.find_by_name(PackageTypeEnum.REPORT.value)
+        package_type = PackageTypeModel.find_unique_by_name(PackageTypeEnum.REPORT.value)
         if not package_type:
             raise BadRequestError(
                 f"Package type '{PackageTypeEnum.REPORT.value}' is not configured."

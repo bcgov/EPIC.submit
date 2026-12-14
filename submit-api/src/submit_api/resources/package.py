@@ -18,11 +18,13 @@ from http import HTTPStatus
 from flask import request
 from flask_cors import cross_origin
 from flask_restx import Namespace, Resource, abort
+from marshmallow import ValidationError
 
 from submit_api.auth import auth, jwt
 from submit_api.enums.package_operation import PackageOperation
 from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
 from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.exceptions import UnprocessableEntityError
 from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.project import StartManagementPlanSchema
@@ -108,7 +110,10 @@ class PackageByAccountProject(Resource):
             [ProponentPermissionsEnum.CREATE_PACKAGE.value],
             [account_project_id]
         )
-        create_package_data = PostPackageRequestSchema().load(API.payload)
+        try:
+            create_package_data = PostPackageRequestSchema().load(API.payload)
+        except ValidationError as err:
+            raise UnprocessableEntityError(str(err.messages)) from err
         if create_package_data.get("type") in MANAGEMENT_PLAN_RELATED_TYPES:
             if User.get_by_guid(TokenInfo.get_username()).type != UserType.PROPONENT:
                 abort(HTTPStatus.FORBIDDEN)

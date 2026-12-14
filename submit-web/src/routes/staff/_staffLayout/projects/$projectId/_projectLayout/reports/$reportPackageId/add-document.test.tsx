@@ -7,16 +7,23 @@ import { useFormContext } from "react-hook-form";
 // Capture the component passed to createFileRoute so we can render it directly.
 const routeHolder = vi.hoisted(() => ({
   component: undefined as (() => JSX.Element) | undefined,
+  id: undefined as string | undefined,
+  paramsFrom: [] as (string | undefined)[],
 }));
 
 const mockNavigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component: () => JSX.Element }) => {
-    routeHolder.component = options.component;
-    return {};
-  },
+  createFileRoute:
+    (id: string) => (options: { component: () => JSX.Element }) => {
+      routeHolder.component = options.component;
+      routeHolder.id = id;
+      return { id };
+    },
   useNavigate: () => mockNavigate,
-  useParams: () => ({ projectId: "7", reportPackageId: "42" }),
+  useParams: (options?: { from?: string }) => {
+    routeHolder.paramsFrom.push(options?.from);
+    return { projectId: "7", reportPackageId: "42" };
+  },
   Navigate: () => <div data-testid="navigate-error" />,
   notFound: () => new Error("not found"),
 }));
@@ -149,6 +156,22 @@ const REPORT_PACKAGE = {
   },
 };
 
+const CONFIGURED_PACKAGE = {
+  ...REPORT_PACKAGE,
+  items: [
+    {
+      id: 99,
+      type: {
+        upload_config: {
+          sections: [
+            { role: "main", label: "Upload Compliance Report", folder: "compliance_reports" },
+            { role: "supporting", label: "Upload Appendices", folder: "appendices" },
+          ],
+        },
+      },
+    },
+  ],
+};
 const setQueries = (accountProject: unknown, reportPackage: unknown) => {
   mockUseSuspenseQuery.mockImplementation((options: { key: string }) => {
     if (options.key === "project") return { data: accountProject };
@@ -176,6 +199,15 @@ describe("Staff add-document page", () => {
     setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
   });
 
+
+  it("reads its params from its own route", () => {
+    routeHolder.paramsFrom = [];
+    render(<Page />);
+    expect(routeHolder.id).toBe(
+      "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document",
+    );
+    expect(routeHolder.paramsFrom).toContain(routeHolder.id);
+  });
   it("ends with an 'Add Documents' button instead of 'Submit to EAO'", () => {
     render(<Page />);
     expect(screen.getByRole("button", { name: "Add Documents" })).toBeInTheDocument();
@@ -283,5 +315,35 @@ describe("Staff add-document page", () => {
     setQueries(ACCOUNT_PROJECT, { id: 42, items: [], project_report: null });
     render(<Page />);
     expect(screen.getByTestId("navigate-error")).toBeInTheDocument();
+  });
+
+  it("saves files to the folders of the item type's upload configuration", async () => {
+    const user = userEvent.setup();
+    setQueries(ACCOUNT_PROJECT, CONFIGURED_PACKAGE);
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Compliance Report" }));
+    await user.click(screen.getByRole("button", { name: "add to Upload Appendices" }));
+    await user.click(screen.getByRole("button", { name: "set past date" }));
+    await user.click(screen.getByRole("button", { name: "Add Documents" }));
+
+    await waitFor(() => expect(addDocuments).toHaveBeenCalledTimes(1));
+    const args = addDocuments.mock.calls[0][0];
+    expect(args.primaryDestination.value).toBe("compliance_reports");
+    expect(args.supportingDestination.value).toBe("appendices");
+  });
+
+  it("uses the built-in report folders when no upload configuration is saved", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(screen.getByRole("button", { name: "add to Upload Report" }));
+    await user.click(screen.getByRole("button", { name: "set past date" }));
+    await user.click(screen.getByRole("button", { name: "Add Documents" }));
+
+    await waitFor(() => expect(addDocuments).toHaveBeenCalledTimes(1));
+    const args = addDocuments.mock.calls[0][0];
+    expect(args.primaryDestination.value).toBe("reports");
+    expect(args.supportingDestination.value).toBe("report_supporting_documents");
   });
 });

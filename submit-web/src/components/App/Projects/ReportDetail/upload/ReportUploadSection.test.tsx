@@ -67,4 +67,32 @@ describe("ReportUploadSection", () => {
       screen.queryByText("Please upload a document."),
     ).not.toBeInTheDocument();
   });
+
+  it("shows the configured size limit in the caption", () => {
+    render(<ReportUploadSection {...baseProps} maxFileSizeMb={100} />);
+    expect(
+      screen.getByText("Accepted file types: pdf. Max file size: 100 MB."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the line breaks of a multi-line description", () => {
+    render(
+      <ReportUploadSection
+        {...baseProps}
+        description={"Must be a PDF.\nNo password."}
+      />,
+    );
+    expect(screen.getByText(/Must be a PDF\./).textContent).toBe(
+      "Must be a PDF.\nNo password.",
+    );
+  });
+
+  it("lists every configured file type in the caption", () => {
+    render(
+      <ReportUploadSection {...baseProps} acceptedFileTypes={["pdf", "docx"]} />,
+    );
+    expect(
+      screen.getByText("Accepted file types: pdf, docx. Max file size: 500 MB."),
+    ).toBeInTheDocument();
+  });
 });

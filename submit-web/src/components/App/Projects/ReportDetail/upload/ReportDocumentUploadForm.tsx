@@ -10,13 +10,7 @@ import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
 import { AccountProject } from "@/models/Project";
 import { ProjectReport } from "@/models/Package";
 import { formatReportPageTitle } from "../reportTitle";
-import {
-  getPrimaryUploadLabel,
-  PRIMARY_ACCEPTED_FILE_TYPES,
-  PRIMARY_UPLOAD_CRITERIA,
-  SUPPORTING_ACCEPTED_FILE_TYPES,
-  SUPPORTING_UPLOAD_DESCRIPTION,
-} from "../reportUpload";
+import { getReportUploadLayout, ReportUploadLayout } from "../reportUploadLayout";
 import { ReportUploadSection, StagedFile } from "./ReportUploadSection";
 
 let stagedIdCounter = 0;
@@ -30,6 +24,9 @@ export type ReportUploadSubmission = {
 type ReportDocumentUploadFormProps = {
   accountProject: AccountProject;
   report: ProjectReport;
+  // Folders, headings, descriptions and limits of the two upload sections. Defaults to the
+  // built-in report layout; pass the layout read from the item type's upload configuration.
+  layout?: ReportUploadLayout;
   // Name shown in each staged file's "Uploaded by" column.
   uploadedByName: string;
   // Label of the final action button, e.g. "Submit to EAO" or "Add Documents".
@@ -54,6 +51,7 @@ type ReportDocumentUploadFormProps = {
 export const ReportDocumentUploadForm = ({
   accountProject,
   report,
+  layout: layoutProp,
   uploadedByName,
   submitLabel,
   beforeSections,
@@ -61,6 +59,7 @@ export const ReportDocumentUploadForm = ({
   onSubmit,
   onCancel,
 }: ReportDocumentUploadFormProps) => {
+  const layout = layoutProp ?? getReportUploadLayout(null, report.report_type);
   const [primaryFiles, setPrimaryFiles] = useState<StagedFile[]>([]);
   const [supportingFiles, setSupportingFiles] = useState<StagedFile[]>([]);
   const [primaryError, setPrimaryError] = useState(false);
@@ -148,9 +147,10 @@ export const ReportDocumentUploadForm = ({
               {beforeSections}
 
               <ReportUploadSection
-                heading={getPrimaryUploadLabel(report.report_type)}
-                description={PRIMARY_UPLOAD_CRITERIA}
-                acceptedFileTypes={PRIMARY_ACCEPTED_FILE_TYPES}
+                heading={layout.primary.heading}
+                description={layout.primary.description}
+                acceptedFileTypes={layout.primary.acceptedFileTypes}
+                maxFileSizeMb={layout.primary.maxFileSizeMb}
                 uploadedByName={uploadedByName}
                 files={primaryFiles}
                 onAddFiles={addPrimaryFiles}
@@ -162,9 +162,10 @@ export const ReportDocumentUploadForm = ({
               />
 
               <ReportUploadSection
-                heading="Upload Supporting Documents"
-                description={SUPPORTING_UPLOAD_DESCRIPTION}
-                acceptedFileTypes={SUPPORTING_ACCEPTED_FILE_TYPES}
+                heading={layout.supporting.heading}
+                description={layout.supporting.description}
+                acceptedFileTypes={layout.supporting.acceptedFileTypes}
+                maxFileSizeMb={layout.supporting.maxFileSizeMb}
                 uploadedByName={uploadedByName}
                 files={supportingFiles}
                 onAddFiles={addSupportingFiles}

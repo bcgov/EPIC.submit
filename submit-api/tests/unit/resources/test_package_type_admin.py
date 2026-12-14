@@ -146,6 +146,43 @@ class TestPackageTypeCreate:
         assert [(item['id'], item['is_required']) for item in detail['item_types']] == [
             (first.id, True), (second.id, False)]
 
+    def test_same_name_package_type_sharing_a_phase_is_a_conflict(self, client, session, admin_headers):
+        """A second same-name package type may not reuse the start or end phase of the first."""
+        start, middle, end = _phases(session, count=3)
+        name = _unique('IPD')
+        _package_type(session, [], start, middle, name=name)
+
+        response = client.post(
+            PACKAGE_TYPES_URL,
+            json={
+                'package_type_name': name, 'package_type_title': 'IPD',
+                'ea_act_name': middle.ea_act_name, 'work_type_name': middle.work_type_name,
+                'phase_name': middle.name, 'end_phase_name': end.name, 'item_types': [{'id': _item_type(session).id}],
+            },
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert PackageType.find_overlapping(name, end.id, end.id) == []
+
+    def test_same_name_package_type_on_free_phases_is_created(self, client, session, admin_headers):
+        """Same-name package types on separate phases are allowed."""
+        first_start, first_end, second_start, second_end = _phases(session, count=4)
+        name = _unique('IPD')
+        _package_type(session, [], first_start, first_end, name=name)
+
+        response = client.post(
+            PACKAGE_TYPES_URL,
+            json={
+                'package_type_name': name, 'package_type_title': 'IPD',
+                'ea_act_name': second_start.ea_act_name, 'work_type_name': second_start.work_type_name,
+                'phase_name': second_start.name, 'end_phase_name': second_end.name,
+                'item_types': [{'id': _item_type(session).id}],
+            },
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.get_json()['created'] is True
+
 
 class TestPackageTypeReads:
     """Listing, detail and lookups."""
@@ -580,6 +617,35 @@ class TestItemTypes:
             f'{ITEM_TYPES_URL}/{item_type.id}',
             json={'submission_method': 'FORM_SUBMISSION', 'upload_config': _upload_config()}, headers=admin_headers)
 
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    def test_geospatial_folder_is_refused_for_another_item_type(self, client, session, admin_headers):
+        """The geospatial folder triggers GIS handling, so only Geospatial Information may use it."""
+        item_type = _item_type(session)
+        response = client.put(
+            f'{ITEM_TYPES_URL}/{item_type.id}',
+            json={'upload_config': _upload_config(folder='geospatial')}, headers=admin_headers)
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert 'geospatial' in response.get_json()['message']
+
+    def test_geospatial_item_type_can_keep_the_geospatial_folder(self, client, session, admin_headers):
+        """Geospatial Information may save a layout that uses its own folder."""
+        item_type = ItemType.find_by_name('Geospatial Information') or _item_type(
+            session, name='Geospatial Information')
+        response = client.put(
+            f'{ITEM_TYPES_URL}/{item_type.id}',
+            json={'upload_config': _upload_config(folder='geospatial', label='Geospatial Files')},
+            headers=admin_headers)
+        assert response.status_code == HTTPStatus.OK
+        assert response.get_json()['upload_config']['sections'][0]['folder'] == 'geospatial'
+
+    def test_creating_an_item_type_with_the_geospatial_folder_is_refused(self, client, session, admin_headers):
+        """A new item type cannot take the geospatial folder either."""
+        response = client.post(
+            ITEM_TYPES_URL,
+            json={'name': _unique('Maps'), 'submission_method': 'DOCUMENT_UPLOAD',
+                  'upload_config': _upload_config(folder='geospatial')},
+            headers=admin_headers)
         assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
     def test_update_rejects_config_for_form_item_type(self, client, session, admin_headers):

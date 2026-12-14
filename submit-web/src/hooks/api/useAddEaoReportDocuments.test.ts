@@ -110,4 +110,22 @@ describe("addEaoReportDocuments", () => {
     expect(createEaoDocumentSubmission).not.toHaveBeenCalled();
     expect(deleteSubmission).not.toHaveBeenCalled();
   });
+
+  it("saves files to the configured destinations when they are given", async () => {
+    const primaryDestination = { value: "compliance_reports", label: "Reports", sortOrder: 0 };
+    const supportingDestination = { value: "appendices", label: "Appendices", sortOrder: 1 };
+
+    await addEaoReportDocuments({ ...params, primaryDestination, supportingDestination });
+
+    const calls = vi.mocked(createEaoDocumentSubmission).mock.calls;
+    expect(calls[0][1]).toBe(primaryDestination);
+    expect(calls[1][1]).toBe(supportingDestination);
+    expect(calls[2][1]).toBe(supportingDestination);
+    expect(vi.mocked(saveObject).mock.calls[0][0].fileDetails.folder).toBe(
+      "carribooGold/compliance_reports",
+    );
+    expect(vi.mocked(saveObject).mock.calls[1][0].fileDetails.folder).toBe(
+      "carribooGold/appendices",
+    );
+  });
 });

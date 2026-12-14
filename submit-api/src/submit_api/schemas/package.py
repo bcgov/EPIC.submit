@@ -71,6 +71,8 @@ class PostPackageRequestSchema(Schema):
     description = fields.Str(data_key="description", required=False)
     metadata = fields.Dict(data_key="metadata")
     type = fields.Str(data_key="type")
+    start_phase_id = fields.Int(data_key="start_phase_id", required=False, allow_none=True)
+    end_phase_id = fields.Int(data_key="end_phase_id", required=False, allow_none=True)
     account_project_work_id = fields.Int(data_key="account_project_work_id", required=False, allow_none=True)
 
 

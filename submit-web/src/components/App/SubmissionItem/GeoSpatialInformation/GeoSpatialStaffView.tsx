@@ -1,4 +1,5 @@
 import { S3_FOLDER } from "@/models/documentUploadConfig";
+import { GEO_ACCEPTED_FILE_TYPES, getGeoUploadLayout } from "./geoUploadLayout";
 import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { Navigate, useParams } from "@tanstack/react-router";
 import { useGetAccountProjectForStaff } from "@/hooks/api/useProjects";
@@ -21,7 +22,7 @@ import { useGetGeoUploads, GeoUpload } from "@/hooks/api/useGeo";
 import {
   Submission,
 } from "@/models/Submission";
-import { GeoSpatialGuidelines } from "./GeoSpatialGuidelines";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
 
 const MapPreviewModal = lazy(() =>
   import("@/components/App/Map/MapPreviewModal").then((m) => ({
@@ -69,13 +70,18 @@ export const GeoSpatialStaffView = () => {
   });
   const uploads = geoUploads as unknown as GeoUpload[];
 
+  const uploadConfig = submissionItem.type?.upload_config;
+  const layout = useMemo(() => getGeoUploadLayout(uploadConfig), [uploadConfig]);
   const documentUploadSections: UploadSectionConfig[] = useMemo(
     () => [
       {
         name: "geospatial",
-        label: "Geospatial Files",
+        label: layout.label,
+        heading: layout.heading,
+        tableHeader: layout.tableHeader,
+        description: layout.description,
         destination: S3_FOLDER.GEOSPATIAL,
-        acceptedFileTypes: ["shp", "zip"],
+        acceptedFileTypes: GEO_ACCEPTED_FILE_TYPES,
         acceptedFileTypesCriteria: "Must contain shape files",
         onDocumentClick: (documentItem) => {
           const url = documentItem.submitted_document?.url;
@@ -100,7 +106,7 @@ export const GeoSpatialStaffView = () => {
         },
       },
     ],
-    [uploads],
+    [uploads, layout],
   );
 
   const sentRequests: SentRequest[] = useMemo(() => {
@@ -172,13 +178,15 @@ export const GeoSpatialStaffView = () => {
   return (
     <SubmissionFormContainer>
       <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-        <Grid size={12}>
-          <GeoSpatialGuidelines />
-        </Grid>
+        {layout.intro && (
+          <Grid size={12}>
+            <UploadIntro intro={layout.intro} />
+          </Grid>
+        )}
         <Grid size={12}>
           <GenericDocumentUploadSection
             sections={documentUploadSections}
-            title="Geospatial File(s) Upload"
+            title={layout.title}
             onRequestUpdate={handleFlagSection}
             itemTypeId={submissionItem.type_id}
             itemTypeName={submissionItem.type.name}
