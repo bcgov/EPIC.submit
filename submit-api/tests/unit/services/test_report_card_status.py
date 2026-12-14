@@ -40,6 +40,7 @@ def _make_document_submission(status, created_offset_days=0,
     submission.status = status
     submission.created_date = _BASE_DATE + timedelta(days=created_offset_days)
     submission.is_eao_uploaded = is_eao_uploaded
+    submission.is_updated = False
     submission.received_date = received_date
     document = Mock()
     document.folder = folder
@@ -157,7 +158,7 @@ class TestReportCardStatusForProponent:
 
 
 class TestReportCardStatusForStaff:
-    """EAO card: New Submission while any Regulated Party document is unverified."""
+    """EAO card: Uploaded by EAO when newest, else New Submission while any holder document is unverified."""
 
     @staticmethod
     def _package(statuses, aggregate, package_type=PackageTypeEnum.REPORT):
@@ -236,7 +237,7 @@ class TestReportCardStatusForStaff:
         assert result == [PackageStatus.UPLOADED_BY_EAO.value]
 
     def test_eao_document_beside_unverified_holder_document_is_new_submission(self):
-        """A holder document still awaiting verification wins over EAO-uploaded ones."""
+        """A newer holder document awaiting verification wins over an EAO-uploaded one."""
         package = _make_report_package([
             _make_document_submission(SubmissionStatus.SUBMITTED.value, is_eao_uploaded=True),
             _make_document_submission(SubmissionStatus.SUBMITTED.value, created_offset_days=1),
@@ -255,6 +256,59 @@ class TestReportCardStatusForStaff:
         package.status = [PackageStatus.NEW.value]
 
         assert PackageService.calculate_package_statuses(package, UserType.STAFF) == []
+
+    def test_newest_eao_upload_shows_uploaded_by_eao_to_both_audiences(self):
+        """A newer EAO upload beside a verified holder document reads the same for EAO and entity."""
+        package = _make_report_package([
+            _make_document_submission(SubmissionStatus.VERIFIED.value),
+            _make_document_submission(SubmissionStatus.SUBMITTED.value, is_eao_uploaded=True,
+                                      created_offset_days=1),
+        ])
+        package.status = [PackageStatus.VERIFIED.value]
+
+        for user_type in (UserType.STAFF, UserType.PROPONENT):
+            result = PackageService.calculate_package_statuses(package, user_type)
+            assert result == [PackageStatus.UPLOADED_BY_EAO.value]
+
+    def test_newest_eao_upload_wins_over_older_unverified_holder_document(self):
+        """An older unverified holder document does not hold the card on New Submission."""
+        package = _make_report_package([
+            _make_document_submission(SubmissionStatus.SUBMITTED.value),
+            _make_document_submission(SubmissionStatus.SUBMITTED.value, is_eao_uploaded=True,
+                                      created_offset_days=1),
+        ])
+        package.status = [PackageStatus.SUBMITTED.value]
+
+        result = PackageService.calculate_package_statuses(package, UserType.STAFF)
+
+        assert result == [PackageStatus.UPLOADED_BY_EAO.value]
+
+    def test_eao_upload_received_earlier_keeps_verified(self):
+        """An EAO upload received before the holder's document does not change the card."""
+        package = _make_report_package([
+            _make_document_submission(SubmissionStatus.VERIFIED, created_offset_days=10),
+            _make_document_submission(SubmissionStatus.SUBMITTED, is_eao_uploaded=True,
+                                      created_offset_days=30, received_date=date(2026, 1, 5)),
+        ])
+        package.status = [PackageStatus.VERIFIED.value]
+
+        result = PackageService.calculate_package_statuses(package, UserType.STAFF)
+
+        assert result == [PackageStatus.VERIFIED.value]
+
+    def test_newer_eao_supporting_document_keeps_verified(self):
+        """An EAO-uploaded supporting document does not change the card."""
+        package = _make_report_package([
+            _make_document_submission(SubmissionStatus.VERIFIED),
+            _make_document_submission(SubmissionStatus.SUBMITTED, is_eao_uploaded=True,
+                                      created_offset_days=1,
+                                      folder=REPORT_SUPPORTING_DOCUMENTS_FOLDER),
+        ])
+        package.status = [PackageStatus.VERIFIED.value]
+
+        result = PackageService.calculate_package_statuses(package, UserType.STAFF)
+
+        assert result == [PackageStatus.VERIFIED.value]
 
 
 class TestReportCardUsesReceivedDate:

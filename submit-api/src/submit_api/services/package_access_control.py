@@ -38,6 +38,15 @@ EAO_REPORT_UPLOAD_ROLES = (
     EpicSubmitRole.FULL_ACCESS,
 )
 
+# Staff roles that can pass a package CREATE check (full_access is added by the decorator).
+# Used to keep proponents off staff-only CREATE endpoints (review decisions, staff notes).
+STAFF_CREATE_ROLES = [
+    EpicSubmitRole.MP_CREATE.value,
+    EpicSubmitRole.W_CREATE.value,
+    EpicSubmitRole.EAO_CREATE.value,
+    EpicSubmitRole.GIS_EXTENDED_EDIT.value,
+]
+
 
 class PackageAccessControl:
     """Centralized package access control service."""

@@ -1,6 +1,8 @@
 """Test submission item review creation."""
 
+import copy
 from http import HTTPStatus
+from unittest.mock import patch
 
 from faker import Faker
 
@@ -9,7 +11,9 @@ from submit_api.enums.package_type import PackageTypeId
 from submit_api.models.item_type import SubmissionItemTypeId
 from submit_api.models.submission_review import SubmissionReviewStatus
 from submit_api.models.submission_review_entry import SubmissionReviewEntryType
+from submit_api.models.submission_review import SubmissionReview
 from submit_api.schemas.submission_review import SubmissionReviewSchema
+from submit_api.utils.roles import EpicSubmitRole
 from tests.utilities.factory_scenarios import TestJwtClaims
 from tests.utilities.factory_utils import create_contact_info_submission
 from tests.utilities.factory_utils import factory_auth_header
@@ -17,6 +21,7 @@ from tests.utilities.factory_utils import factory_item_model
 from tests.utilities.factory_utils import factory_package_model
 from tests.utilities.factory_utils import factory_user_model
 from tests.utilities.factory_utils import set_global_token_info
+from tests.utilities.factory_utils import setup_authenticated_proponent
 
 from submit_api.models import AccountUser, db
 
@@ -564,3 +569,94 @@ def test_fail_iem_item(client, session, jwt):
 
     assert versions_response.status_code == HTTPStatus.OK
     assert len(versions) == 2
+
+
+def _submitted_mp_item(session, account_project=None):
+    """Create a submitted Management Plan package and return its MP form item."""
+    package = factory_package_model(account_project=account_project,
+                                    package_type_id=PackageTypeId.MANAGEMENT_PLAN.value)
+    package.submitted_on = fake.date_time_this_year()
+    session.add(package)
+    session.flush()
+    mp_item = factory_item_model(package=package, item_type_id=SubmissionItemTypeId.MANAGEMENT_PLAN_FORM.value,
+                                 status=ItemStatus.SUBMITTED.value)
+    session.flush()
+    return mp_item
+
+
+# Sending a recommendation queues a manager email, which looks up staff in Keycloak.
+EMAIL_QUEUE = "submit_api.services.submission_review_service.PackageVersionService.create_email_queue"
+
+STAFF_RECOMMENDATION_PAYLOAD = {
+    "form_answers": {},
+    "status": SubmissionReviewStatus.PENDING_MANAGER_REVIEW.value,
+    "type": SubmissionReviewEntryType.STAFF_RECOMMENDATION.value,
+}
+
+
+def test_proponent_cannot_post_review(client, session, jwt):
+    """A proponent admin cannot record the EAO decision on their own submitted Management Plan."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    mp_item = _submitted_mp_item(session, account_project)
+    payload = {
+        "form_answers": {},
+        "status": SubmissionReviewStatus.APPROVED.value,
+        "type": SubmissionReviewEntryType.MANAGER_CONFIRMATION.value,
+    }
+
+    response = client.post(f"{ITEMS_URL}/{mp_item.id}/review", json=payload, headers=headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    assert mp_item.status == ItemStatus.SUBMITTED
+    assert SubmissionReview.get_active_review_by_item_id(mp_item.id) is None
+
+
+def test_proponent_cannot_undo_staff_recommendation(client, session, jwt):
+    """A proponent admin cannot undo the staff recommendation on their own Management Plan."""
+    staff_claims = TestJwtClaims.staff_admin_role
+    factory_user_model(auth_guid=staff_claims["preferred_username"])
+    staff_headers = factory_auth_header(jwt=jwt, claims=staff_claims)
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    mp_item = _submitted_mp_item(session, account_project)
+    with patch(EMAIL_QUEUE):
+        staff_response = client.post(f"{ITEMS_URL}/{mp_item.id}/review", json=STAFF_RECOMMENDATION_PAYLOAD,
+                                     headers=staff_headers)
+    assert staff_response.status_code == HTTPStatus.OK
+
+    response = client.delete(f"{ITEMS_URL}/{mp_item.id}/review", headers=headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    review = SubmissionReview.get_active_review_by_item_id(mp_item.id)
+    assert review.status == SubmissionReviewStatus.PENDING_MANAGER_REVIEW
+
+
+def test_staff_with_mp_create_only_can_post_review(client, session, jwt):
+    """Staff without full_access but with mp_create can still record a review on a Management Plan."""
+    claims = copy.deepcopy(TestJwtClaims.staff_admin_role.value)
+    claims["preferred_username"] = f"{fake.user_name()}@idir"
+    claims["realm_access"]["roles"] = [EpicSubmitRole.MP_CREATE.value, EpicSubmitRole.MP_VIEW.value]
+    factory_user_model(auth_guid=claims["preferred_username"])
+    headers = factory_auth_header(jwt=jwt, claims=claims)
+    mp_item = _submitted_mp_item(session)
+
+    with patch(EMAIL_QUEUE):
+        response = client.post(f"{ITEMS_URL}/{mp_item.id}/review", json=STAFF_RECOMMENDATION_PAYLOAD,
+                               headers=headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.get_json()["status"] == SubmissionReviewStatus.PENDING_MANAGER_REVIEW.value
+
+
+def test_proponent_with_create_package_can_still_create_version(client, session, jwt):
+    """Package-version creation keeps the proponent CREATE_PACKAGE shortcut."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=account_project)
+
+    # Only the access gate is under test; the version-copy itself needs a fully built package.
+    with patch("submit_api.resources.package.PackageService.create_new_package_version_with_contacts",
+               return_value=package) as create_version:
+        response = client.post(f"/api/packages/{package.version.original_package_id}/versions",
+                               json={"package_id": package.id}, headers=headers)
+
+    assert response.status_code == HTTPStatus.CREATED
+    create_version.assert_called_once_with(package.id)

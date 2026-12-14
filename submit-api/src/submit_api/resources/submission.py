@@ -22,6 +22,7 @@ from flask_restx import Namespace, Resource, abort
 from submit_api.auth import auth
 from submit_api.enums.package_operation import PackageOperation
 from submit_api.models import Submission as SubmissionModel
+from submit_api.models.submission import SubmissionStatus
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.submission import CreateSubmissionRequestSchema, SubmissionSchema, UpdateSubmissionStatusSchema
 from submit_api.services.authorization import has_gis_extended_edit_role
@@ -233,12 +234,16 @@ class SubmissionUpdateStatus(Resource):
     @cross_origin(origins=allowedorigins())
     @auth.require
     def patch(submission_id):
-        """Edit a submission status."""
-        # Get the submission to check if it's a GIS document
+        """Edit a submission status.
+
+        Verifying a document, or undoing that, is a staff decision: it needs the package's
+        edit role (the GIS role for GIS documents). Acknowledging also needs the package's
+        approve role. Authorization runs before the payload is read.
+        """
         submission = SubmissionModel.find_by_id(submission_id)
         if not submission:
             abort(HTTPStatus.NOT_FOUND, "Submission not found")
-        # Check if this is a GIS document (item type name "Geospatial Information") and validate GIS role
+        package_id = submission.item.package_id
         if (
             submission.item
             and submission.item.type
@@ -247,8 +252,12 @@ class SubmissionUpdateStatus(Resource):
             # For GIS documents, user must have GIS extended edit role or full access
             if not has_gis_extended_edit_role():
                 abort(HTTPStatus.FORBIDDEN, "GIS extended edit role required for GIS documents")
+        else:
+            PackageAccessControl.check_package_access(package_id, PackageOperation.EDIT)
 
         edit_submission_data = UpdateSubmissionStatusSchema().load(API.payload)
         status = edit_submission_data.get("status")
+        if status == SubmissionStatus.ACKNOWLEDGED.value:
+            PackageAccessControl.check_package_access(package_id, PackageOperation.APPROVE)
         edited_submission = SubmissionService.update_submission_status(submission_id, status)
         return SubmissionSchema().dump(edited_submission), HTTPStatus.OK
