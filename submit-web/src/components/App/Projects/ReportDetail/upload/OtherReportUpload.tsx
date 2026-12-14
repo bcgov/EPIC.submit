@@ -12,7 +12,7 @@ import { isAxiosError } from "axios";
 import { AccountProject } from "@/models/Project";
 import { submitRequest } from "@/utils/axiosUtils";
 import { useReportPhases } from "@/hooks/api/useReportPhases";
-import { useGetConditions } from "@/hooks/useConditions";
+import { useApprovedReportConditions } from "@/hooks/useConditions";
 import { saveObject } from "@/hooks/api/useObjectStorage";
 import { QUERY_KEY } from "@/hooks/api/constants";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
@@ -60,10 +60,7 @@ export function OtherReportUpload({
   const client = useQueryClient();
   const [requestId] = useState(() => crypto.randomUUID());
   const uploaded = useRef(new Map<string, string>());
-  const conditions = useGetConditions({
-    projectId: accountProject.project.epic_guid,
-    includeAttributes: true,
-  });
+  const conditions = useApprovedReportConditions(accountProject.project.epic_guid);
   const phases = useReportPhases();
   const choices = new Map<string, string>();
   for (const row of conditions.data ?? []) {
@@ -183,7 +180,7 @@ export function OtherReportUpload({
       {conditions.isError && (
         <Alert severity="warning">
           The condition list is unavailable. Select Other to enter the
-          certificate number.
+          condition number.
         </Alert>
       )}
       <TextField

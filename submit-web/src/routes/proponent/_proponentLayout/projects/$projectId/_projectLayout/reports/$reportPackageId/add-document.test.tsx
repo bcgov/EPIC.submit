@@ -44,7 +44,7 @@ vi.mock("@/hooks/api/useAccounts", () => ({
 }));
 const fileReport = vi.hoisted(() => vi.fn());
 vi.mock("@/utils/axiosUtils", () => ({ submitRequest: fileReport }));
-vi.mock("@/hooks/useConditions", () => ({ useGetConditions: () => ({ data: [] }) }));
+vi.mock("@/hooks/useConditions", () => ({ useApprovedReportConditions: () => ({ data: [] }) }));
 const saveObject = vi.fn();
 vi.mock("@/hooks/api/useObjectStorage", () => ({
   saveObject: (...args: unknown[]) => saveObject(...args),
