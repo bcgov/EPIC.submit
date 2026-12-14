@@ -32,9 +32,7 @@ vi.mock("@/hooks/api/usePackageTypeAdmin", () => ({
   useGetAdminPackageTypes: vi.fn(),
   useGetPackageTypeLookups: vi.fn(),
   useUpdatePackageType: vi.fn(),
-  useCreateItemType: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useExportPackageType: vi.fn(() => ({ mutate: exportMutate, isPending: false })),
-  useUpdateItemType: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
 const phaseMutate = vi.fn();
@@ -185,8 +183,8 @@ describe("PackageTypeForm: create", () => {
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
     choose("End phase", "Readiness Decision");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
-    choose("Add an existing item type", "Geospatial Information (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Geospatial Information (Document upload)");
     fireEvent.click(within(screen.getByRole("group", { name: "Geospatial Information" })).getByRole("switch"));
     fireEvent.click(screen.getByRole("switch", { name: "Versioning enabled" }));
     submit("Create package type");
@@ -225,7 +223,7 @@ describe("PackageTypeForm: create", () => {
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
     await waitFor(() => expect(createMutate).toHaveBeenCalled());
@@ -245,7 +243,7 @@ describe("PackageTypeForm: create", () => {
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
     choose("End phase", "Readiness Decision");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
     expect(await screen.findByText(/already exists\. Edit it instead/)).toBeInTheDocument();
@@ -255,8 +253,8 @@ describe("PackageTypeForm: create", () => {
   it("lets an item type be added, reordered and removed", () => {
     render(<PackageTypeForm />);
 
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
-    choose("Add an existing item type", "Geospatial Information (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Geospatial Information (Document upload)");
     fireEvent.click(screen.getByRole("button", { name: "Move Geospatial Information up" }));
 
     const names = screen
@@ -331,7 +329,7 @@ describe("PackageTypeForm: edit", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/package-types" });
   });
 
-  it("marks built-in layout item types and opens their layout read-only", () => {
+  it("marks built-in layout item types", () => {
     const plan = itemType(20, "Management Plan", { built_in_layout: true });
     setup({
       detailData: detail({ item_types: [{ ...plan, is_required: true, sort_order: 1, in_use: false }] }),
@@ -340,12 +338,8 @@ describe("PackageTypeForm: edit", () => {
 
     const group = within(screen.getByRole("group", { name: "Management Plan" }));
     expect(group.getByText("Built-in layout")).toBeInTheDocument();
-    expect(group.queryByRole("button", { name: "Configure upload" })).not.toBeInTheDocument();
-
-    fireEvent.click(group.getByRole("button", { name: "View upload layout" }));
-
-    expect(screen.getByText(/coded in the application/)).toBeInTheDocument();
   });
+
   it("exports the saved configuration as a file", () => {
     setup({ detailData: detail() });
     render(<PackageTypeForm packageTypeId={5} />);
@@ -377,35 +371,22 @@ describe("PackageTypeForm: edit", () => {
     const group = within(screen.getByRole("group", { name: "Detailed Project Description" }));
     expect(group.getByRole("button", { name: "Remove Detailed Project Description" })).toBeDisabled();
     expect(group.getByRole("switch")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "New item type" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Add an item type" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Move Geospatial Information up" })).toBeEnabled();
   });
 
-  it("allows a method change only for item types that no package contains", () => {
+  it("only assigns item types: no creating, method change or upload configuration here", () => {
     setup({
       detailData: detail({
-        item_types: [
-          { ...DPD_ITEM, item_count: 3, is_required: true, sort_order: 1, in_use: true },
-          { ...GEO_ITEM, item_count: 0, is_required: false, sort_order: 2, in_use: false },
-        ],
+        item_types: [{ ...GEO_ITEM, is_required: false, sort_order: 1, in_use: false }],
       }),
     });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(
-      screen.getByRole("button", { name: "Change submission method of Detailed Project Description" }),
-    ).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Change submission method of Geospatial Information" }));
-
-    expect(screen.getByText("Submission method: Geospatial Information")).toBeInTheDocument();
-  });
-
-  it("does not allow a method change for built-in item types", () => {
-    const plan = itemType(20, "Management Plan", { built_in_layout: true, item_count: 0 });
-    setup({ detailData: detail({ item_types: [{ ...plan, is_required: true, sort_order: 1, in_use: false }] }) });
-    render(<PackageTypeForm packageTypeId={5} />);
-
-    expect(screen.getByRole("button", { name: "Change submission method of Management Plan" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New item type" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Change submission method/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /upload/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Item Types tab/)).toBeInTheDocument();
   });
 
   it("does not mark item types that have a saved upload layout", () => {

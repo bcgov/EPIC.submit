@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Alert,
   Box,
@@ -142,23 +142,17 @@ const PackageTypeFormBody = ({
   });
   const { handleSubmit, control, setError, formState } = methods;
 
-  // Item types created or changed on this screen, until the lookups refetch.
-  const [localItemTypes, setLocalItemTypes] = useState<Record<number, AdminItemType>>({});
   const catalog = useMemo(() => {
     const byId = new Map(catalogFromLookups.map((item) => [item.id, item]));
     detail?.item_types.forEach((item) => {
       if (!byId.has(item.id)) byId.set(item.id, item);
     });
-    Object.values(localItemTypes).forEach((item) => byId.set(item.id, item));
     return Array.from(byId.values());
-  }, [catalogFromLookups, detail, localItemTypes]);
+  }, [catalogFromLookups, detail]);
   const inUseIds = useMemo(
     () => new Set(detail?.item_types.filter((item) => item.in_use).map((item) => item.id)),
     [detail],
   );
-  const rememberItemType = (item: AdminItemType) =>
-    setLocalItemTypes((current) => ({ ...current, [item.id]: item }));
-
   const { mutate: createPackageType, isPending: creating } = useCreatePackageType();
   const { mutate: updatePackageType, isPending: updating } = useUpdatePackageType();
   const { mutate: exportPackageType, isPending: exporting } = useExportPackageType();
@@ -330,8 +324,6 @@ const PackageTypeFormBody = ({
             inUseIds={inUseIds}
             fixed={Boolean(detail?.item_types_fixed)}
             error={formState.errors.item_types?.message ?? formState.errors.item_types?.root?.message}
-            onItemTypeCreated={rememberItemType}
-            onItemTypeUpdated={rememberItemType}
           />
 
           <Stack direction="row" spacing={2} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>

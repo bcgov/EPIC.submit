@@ -14,11 +14,28 @@ vi.mock("@/components/Shared/Snackbar/snackbarStore", () => ({
 
 const mutate = vi.fn();
 
+const geospatial = {
+  id: 5,
+  name: "Geospatial Information",
+  submission_method: "DOCUMENT_UPLOAD",
+  upload_config: { sections: [{ role: "main", label: "Shapefiles", folder: "shapes" }] },
+  package_types: [],
+  used_folders: [],
+};
+const form = {
+  id: 6,
+  name: "Contact Form",
+  submission_method: "FORM_SUBMISSION",
+  upload_config: null,
+  package_types: [],
+  used_folders: [],
+};
+
 const renderDialog = (props: Record<string, unknown> = {}) =>
   render(
     <NewItemTypeDialog
       open
-      existingNames={["Geospatial Information"]}
+      itemTypes={[geospatial, form]}
       onClose={vi.fn()}
       onCreated={vi.fn()}
       {...props}
@@ -79,13 +96,13 @@ describe("NewItemTypeDialog", () => {
   it("creates a form item type without an upload configuration", () => {
     renderDialog();
 
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Contact form" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Intake form" } });
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Submission method" }));
     fireEvent.click(screen.getByRole("option", { name: "Form submission" }));
     fireEvent.click(screen.getByRole("button", { name: "Create item type" }));
 
     expect(mutate.mock.calls[0][0]).toEqual({
-      data: { name: "Contact form", submission_method: "FORM_SUBMISSION" },
+      data: { name: "Intake form", submission_method: "FORM_SUBMISSION" },
     });
   });
 
@@ -107,5 +124,35 @@ describe("NewItemTypeDialog", () => {
     mutate.mock.calls[0][1].onError(new Error("x"));
 
     expect(notify.error).toHaveBeenCalledWith("Failed to create the item type");
+  });
+
+  it("copies the method and upload configuration of an existing item type", () => {
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Shapes v2" } });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Copy from" }));
+    fireEvent.click(screen.getByRole("option", { name: "Geospatial Information" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create item type" }));
+
+    expect(mutate.mock.calls[0][0]).toEqual({
+      data: {
+        name: "Shapes v2",
+        submission_method: "DOCUMENT_UPLOAD",
+        upload_config: geospatial.upload_config,
+      },
+    });
+  });
+
+  it("copies a form item type without an upload configuration", () => {
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Contact Form 2" } });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Copy from" }));
+    fireEvent.click(screen.getByRole("option", { name: "Contact Form" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create item type" }));
+
+    expect(mutate.mock.calls[0][0]).toEqual({
+      data: { name: "Contact Form 2", submission_method: "FORM_SUBMISSION" },
+    });
   });
 });
