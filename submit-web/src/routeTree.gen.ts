@@ -11,88 +11,73 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as NotFoundRouteImport } from './routes/not-found'
-import { Route as NeedAccessRouteImport } from './routes/need-access'
-import { Route as LogoutRouteImport } from './routes/logout'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ErrorRouteImport } from './routes/error'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as StaffIndexRouteImport } from './routes/staff/index'
-import { Route as ProponentIndexRouteImport } from './routes/proponent/index'
+import { Route as ErrorRouteImport } from './routes/error'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as LogoutRouteImport } from './routes/logout'
+import { Route as NeedAccessRouteImport } from './routes/need-access'
+import { Route as NotFoundRouteImport } from './routes/not-found'
 import { Route as OidcCallbackIndexRouteImport } from './routes/oidc-callback/index'
-import { Route as StaffNoRolesRouteImport } from './routes/staff/no-roles'
-import { Route as StaffStaffLayoutRouteImport } from './routes/staff/_staffLayout'
+import { Route as ProponentIndexRouteImport } from './routes/proponent/index'
 import { Route as ProponentProponentLayoutRouteImport } from './routes/proponent/_proponentLayout'
 import { Route as ProponentAccountRegistrationRouteRouteImport } from './routes/proponent/account-registration/route'
-import { Route as ProponentAccountRegistrationIndexRouteImport } from './routes/proponent/account-registration/index'
-import { Route as ProponentAccountRegistrationSecondAdminRouteImport } from './routes/proponent/account-registration/second-admin'
-import { Route as ProponentAccountRegistrationRegistrationErrorRouteImport } from './routes/proponent/account-registration/registration-error'
-import { Route as ProponentAccountRegistrationCreateAccountRouteImport } from './routes/proponent/account-registration/create-account'
-import { Route as ProponentAccountRegistrationConfirmProjectsRouteImport } from './routes/proponent/account-registration/confirm-projects'
-import { Route as ProponentAccountRegistrationCompletedRouteImport } from './routes/proponent/account-registration/completed'
+import { Route as StaffIndexRouteImport } from './routes/staff/index'
+import { Route as StaffStaffLayoutRouteImport } from './routes/staff/_staffLayout'
+import { Route as StaffNoRolesRouteImport } from './routes/staff/no-roles'
 import { Route as ProponentProponentLayoutProfileRouteImport } from './routes/proponent/_proponentLayout/profile'
+import { Route as ProponentAccountRegistrationIndexRouteImport } from './routes/proponent/account-registration/index'
+import { Route as ProponentAccountRegistrationCompletedRouteImport } from './routes/proponent/account-registration/completed'
+import { Route as ProponentAccountRegistrationConfirmProjectsRouteImport } from './routes/proponent/account-registration/confirm-projects'
+import { Route as ProponentAccountRegistrationCreateAccountRouteImport } from './routes/proponent/account-registration/create-account'
+import { Route as ProponentAccountRegistrationRegistrationErrorRouteImport } from './routes/proponent/account-registration/registration-error'
+import { Route as ProponentAccountRegistrationSecondAdminRouteImport } from './routes/proponent/account-registration/second-admin'
 import { Route as StaffStaffLayoutConfigurationsRouteRouteImport } from './routes/staff/_staffLayout/configurations/route'
-import { Route as StaffStaffLayoutProponentsIndexRouteImport } from './routes/staff/_staffLayout/proponents/index'
-import { Route as StaffStaffLayoutProjectsIndexRouteImport } from './routes/staff/_staffLayout/projects/index'
-import { Route as StaffStaffLayoutDocumentsIndexRouteImport } from './routes/staff/_staffLayout/documents/index'
-import { Route as StaffStaffLayoutConfigurationsIndexRouteImport } from './routes/staff/_staffLayout/configurations/index'
-import { Route as ProponentProponentLayoutUserManagementIndexRouteImport } from './routes/proponent/_proponentLayout/user-management/index'
-import { Route as ProponentProponentLayoutProjectsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/index'
 import { Route as ProponentProponentLayoutDocumentsIndexRouteImport } from './routes/proponent/_proponentLayout/documents/index'
-import { Route as StaffStaffLayoutProponentsProponentIdRouteImport } from './routes/staff/_staffLayout/proponents/$proponentId'
-import { Route as StaffStaffLayoutConfigurationsPhasesRouteImport } from './routes/staff/_staffLayout/configurations/phases'
-import { Route as ProponentProponentLayoutUserManagementUserDetailsRouteImport } from './routes/proponent/_proponentLayout/user-management/user-details'
-import { Route as ProponentProponentLayoutUserManagementProfileRouteImport } from './routes/proponent/_proponentLayout/user-management/profile'
-import { Route as ProponentProponentLayoutUserManagementNewUserRouteImport } from './routes/proponent/_proponentLayout/user-management/new-user'
+import { Route as ProponentProponentLayoutProjectsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/index'
+import { Route as ProponentProponentLayoutUserManagementIndexRouteImport } from './routes/proponent/_proponentLayout/user-management/index'
 import { Route as ProponentProponentLayoutUserManagementEditProfileRouteImport } from './routes/proponent/_proponentLayout/user-management/edit-profile'
-import { Route as StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport } from './routes/staff/_staffLayout/configurations/package-types/index'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout'
-import { Route as StaffStaffLayoutConfigurationsPackageTypesNewRouteImport } from './routes/staff/_staffLayout/configurations/package-types/new'
-import { Route as StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport } from './routes/staff/_staffLayout/configurations/package-types/$packageTypeId'
+import { Route as ProponentProponentLayoutUserManagementNewUserRouteImport } from './routes/proponent/_proponentLayout/user-management/new-user'
+import { Route as ProponentProponentLayoutUserManagementProfileRouteImport } from './routes/proponent/_proponentLayout/user-management/profile'
+import { Route as ProponentProponentLayoutUserManagementUserDetailsRouteImport } from './routes/proponent/_proponentLayout/user-management/user-details'
+import { Route as StaffStaffLayoutConfigurationsIndexRouteImport } from './routes/staff/_staffLayout/configurations/index'
+import { Route as StaffStaffLayoutConfigurationsPhasesRouteImport } from './routes/staff/_staffLayout/configurations/phases'
+import { Route as StaffStaffLayoutDocumentsIndexRouteImport } from './routes/staff/_staffLayout/documents/index'
+import { Route as StaffStaffLayoutProjectsIndexRouteImport } from './routes/staff/_staffLayout/projects/index'
+import { Route as StaffStaffLayoutProponentsIndexRouteImport } from './routes/staff/_staffLayout/proponents/index'
+import { Route as StaffStaffLayoutProponentsProponentIdRouteImport } from './routes/staff/_staffLayout/proponents/$proponentId'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/index'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport } from './routes/staff/_staffLayout/configurations/package-types/index'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport } from './routes/staff/_staffLayout/configurations/package-types/$packageTypeId'
+import { Route as StaffStaffLayoutConfigurationsPackageTypesNewRouteImport } from './routes/staff/_staffLayout/configurations/package-types/new'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/index'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/index'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
-import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/index'
+import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/index'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/index'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
-import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
-import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/index'
+import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/index'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/index'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/index'
+import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutInternalDocumentsIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/internal-documents/index'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId'
-import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId'
 
 const ProponentProponentLayoutAboutpageLazyRouteImport = createFileRoute(
   '/proponent/_proponentLayout/aboutpage',
 )()
 
-const NotFoundRoute = NotFoundRouteImport.update({
-  id: '/not-found',
-  path: '/not-found',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NeedAccessRoute = NeedAccessRouteImport.update({
-  id: '/need-access',
-  path: '/need-access',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LogoutRoute = LogoutRouteImport.update({
-  id: '/logout',
-  path: '/logout',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ErrorRoute = ErrorRouteImport.update({
@@ -100,19 +85,24 @@ const ErrorRoute = ErrorRouteImport.update({
   path: '/error',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StaffIndexRoute = StaffIndexRouteImport.update({
-  id: '/staff/',
-  path: '/staff/',
+const LogoutRoute = LogoutRouteImport.update({
+  id: '/logout',
+  path: '/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProponentIndexRoute = ProponentIndexRouteImport.update({
-  id: '/proponent/',
-  path: '/proponent/',
+const NeedAccessRoute = NeedAccessRouteImport.update({
+  id: '/need-access',
+  path: '/need-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotFoundRoute = NotFoundRouteImport.update({
+  id: '/not-found',
+  path: '/not-found',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OidcCallbackIndexRoute = OidcCallbackIndexRouteImport.update({
@@ -120,14 +110,9 @@ const OidcCallbackIndexRoute = OidcCallbackIndexRouteImport.update({
   path: '/oidc-callback/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StaffNoRolesRoute = StaffNoRolesRouteImport.update({
-  id: '/staff/no-roles',
-  path: '/staff/no-roles',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StaffStaffLayoutRoute = StaffStaffLayoutRouteImport.update({
-  id: '/staff/_staffLayout',
-  path: '/staff',
+const ProponentIndexRoute = ProponentIndexRouteImport.update({
+  id: '/proponent/',
+  path: '/proponent/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProponentProponentLayoutRoute =
@@ -142,12 +127,21 @@ const ProponentAccountRegistrationRouteRoute =
     path: '/proponent/account-registration',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ProponentAccountRegistrationIndexRoute =
-  ProponentAccountRegistrationIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
-  } as any)
+const StaffIndexRoute = StaffIndexRouteImport.update({
+  id: '/staff/',
+  path: '/staff/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffStaffLayoutRoute = StaffStaffLayoutRouteImport.update({
+  id: '/staff/_staffLayout',
+  path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffNoRolesRoute = StaffNoRolesRouteImport.update({
+  id: '/staff/no-roles',
+  path: '/staff/no-roles',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProponentProponentLayoutAboutpageLazyRoute =
   ProponentProponentLayoutAboutpageLazyRouteImport.update({
     id: '/aboutpage',
@@ -158,28 +152,16 @@ const ProponentProponentLayoutAboutpageLazyRoute =
       (d) => d.Route,
     ),
   )
-const ProponentAccountRegistrationSecondAdminRoute =
-  ProponentAccountRegistrationSecondAdminRouteImport.update({
-    id: '/second-admin',
-    path: '/second-admin',
-    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
+const ProponentProponentLayoutProfileRoute =
+  ProponentProponentLayoutProfileRouteImport.update({
+    id: '/profile',
+    path: '/profile',
+    getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
-const ProponentAccountRegistrationRegistrationErrorRoute =
-  ProponentAccountRegistrationRegistrationErrorRouteImport.update({
-    id: '/registration-error',
-    path: '/registration-error',
-    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
-  } as any)
-const ProponentAccountRegistrationCreateAccountRoute =
-  ProponentAccountRegistrationCreateAccountRouteImport.update({
-    id: '/create-account',
-    path: '/create-account',
-    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
-  } as any)
-const ProponentAccountRegistrationConfirmProjectsRoute =
-  ProponentAccountRegistrationConfirmProjectsRouteImport.update({
-    id: '/confirm-projects',
-    path: '/confirm-projects',
+const ProponentAccountRegistrationIndexRoute =
+  ProponentAccountRegistrationIndexRouteImport.update({
+    id: '/',
+    path: '/',
     getParentRoute: () => ProponentAccountRegistrationRouteRoute,
   } as any)
 const ProponentAccountRegistrationCompletedRoute =
@@ -188,11 +170,29 @@ const ProponentAccountRegistrationCompletedRoute =
     path: '/completed',
     getParentRoute: () => ProponentAccountRegistrationRouteRoute,
   } as any)
-const ProponentProponentLayoutProfileRoute =
-  ProponentProponentLayoutProfileRouteImport.update({
-    id: '/profile',
-    path: '/profile',
-    getParentRoute: () => ProponentProponentLayoutRoute,
+const ProponentAccountRegistrationConfirmProjectsRoute =
+  ProponentAccountRegistrationConfirmProjectsRouteImport.update({
+    id: '/confirm-projects',
+    path: '/confirm-projects',
+    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
+  } as any)
+const ProponentAccountRegistrationCreateAccountRoute =
+  ProponentAccountRegistrationCreateAccountRouteImport.update({
+    id: '/create-account',
+    path: '/create-account',
+    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
+  } as any)
+const ProponentAccountRegistrationRegistrationErrorRoute =
+  ProponentAccountRegistrationRegistrationErrorRouteImport.update({
+    id: '/registration-error',
+    path: '/registration-error',
+    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
+  } as any)
+const ProponentAccountRegistrationSecondAdminRoute =
+  ProponentAccountRegistrationSecondAdminRouteImport.update({
+    id: '/second-admin',
+    path: '/second-admin',
+    getParentRoute: () => ProponentAccountRegistrationRouteRoute,
   } as any)
 const StaffStaffLayoutConfigurationsRouteRoute =
   StaffStaffLayoutConfigurationsRouteRouteImport.update({
@@ -200,34 +200,10 @@ const StaffStaffLayoutConfigurationsRouteRoute =
     path: '/configurations',
     getParentRoute: () => StaffStaffLayoutRoute,
   } as any)
-const StaffStaffLayoutProponentsIndexRoute =
-  StaffStaffLayoutProponentsIndexRouteImport.update({
-    id: '/proponents/',
-    path: '/proponents/',
-    getParentRoute: () => StaffStaffLayoutRoute,
-  } as any)
-const StaffStaffLayoutProjectsIndexRoute =
-  StaffStaffLayoutProjectsIndexRouteImport.update({
-    id: '/projects/',
-    path: '/projects/',
-    getParentRoute: () => StaffStaffLayoutRoute,
-  } as any)
-const StaffStaffLayoutDocumentsIndexRoute =
-  StaffStaffLayoutDocumentsIndexRouteImport.update({
+const ProponentProponentLayoutDocumentsIndexRoute =
+  ProponentProponentLayoutDocumentsIndexRouteImport.update({
     id: '/documents/',
     path: '/documents/',
-    getParentRoute: () => StaffStaffLayoutRoute,
-  } as any)
-const StaffStaffLayoutConfigurationsIndexRoute =
-  StaffStaffLayoutConfigurationsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
-  } as any)
-const ProponentProponentLayoutUserManagementIndexRoute =
-  ProponentProponentLayoutUserManagementIndexRouteImport.update({
-    id: '/user-management/',
-    path: '/user-management/',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
 const ProponentProponentLayoutProjectsIndexRoute =
@@ -236,40 +212,10 @@ const ProponentProponentLayoutProjectsIndexRoute =
     path: '/projects/',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
-const ProponentProponentLayoutDocumentsIndexRoute =
-  ProponentProponentLayoutDocumentsIndexRouteImport.update({
-    id: '/documents/',
-    path: '/documents/',
-    getParentRoute: () => ProponentProponentLayoutRoute,
-  } as any)
-const StaffStaffLayoutProponentsProponentIdRoute =
-  StaffStaffLayoutProponentsProponentIdRouteImport.update({
-    id: '/proponents/$proponentId',
-    path: '/proponents/$proponentId',
-    getParentRoute: () => StaffStaffLayoutRoute,
-  } as any)
-const StaffStaffLayoutConfigurationsPhasesRoute =
-  StaffStaffLayoutConfigurationsPhasesRouteImport.update({
-    id: '/phases',
-    path: '/phases',
-    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
-  } as any)
-const ProponentProponentLayoutUserManagementUserDetailsRoute =
-  ProponentProponentLayoutUserManagementUserDetailsRouteImport.update({
-    id: '/user-management/user-details',
-    path: '/user-management/user-details',
-    getParentRoute: () => ProponentProponentLayoutRoute,
-  } as any)
-const ProponentProponentLayoutUserManagementProfileRoute =
-  ProponentProponentLayoutUserManagementProfileRouteImport.update({
-    id: '/user-management/profile',
-    path: '/user-management/profile',
-    getParentRoute: () => ProponentProponentLayoutRoute,
-  } as any)
-const ProponentProponentLayoutUserManagementNewUserRoute =
-  ProponentProponentLayoutUserManagementNewUserRouteImport.update({
-    id: '/user-management/new-user',
-    path: '/user-management/new-user',
+const ProponentProponentLayoutUserManagementIndexRoute =
+  ProponentProponentLayoutUserManagementIndexRouteImport.update({
+    id: '/user-management/',
+    path: '/user-management/',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
 const ProponentProponentLayoutUserManagementEditProfileRoute =
@@ -278,22 +224,70 @@ const ProponentProponentLayoutUserManagementEditProfileRoute =
     path: '/user-management/edit-profile',
     getParentRoute: () => ProponentProponentLayoutRoute,
   } as any)
+const ProponentProponentLayoutUserManagementNewUserRoute =
+  ProponentProponentLayoutUserManagementNewUserRouteImport.update({
+    id: '/user-management/new-user',
+    path: '/user-management/new-user',
+    getParentRoute: () => ProponentProponentLayoutRoute,
+  } as any)
+const ProponentProponentLayoutUserManagementProfileRoute =
+  ProponentProponentLayoutUserManagementProfileRouteImport.update({
+    id: '/user-management/profile',
+    path: '/user-management/profile',
+    getParentRoute: () => ProponentProponentLayoutRoute,
+  } as any)
+const ProponentProponentLayoutUserManagementUserDetailsRoute =
+  ProponentProponentLayoutUserManagementUserDetailsRouteImport.update({
+    id: '/user-management/user-details',
+    path: '/user-management/user-details',
+    getParentRoute: () => ProponentProponentLayoutRoute,
+  } as any)
+const StaffStaffLayoutConfigurationsIndexRoute =
+  StaffStaffLayoutConfigurationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
+const StaffStaffLayoutConfigurationsPhasesRoute =
+  StaffStaffLayoutConfigurationsPhasesRouteImport.update({
+    id: '/phases',
+    path: '/phases',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
+const StaffStaffLayoutDocumentsIndexRoute =
+  StaffStaffLayoutDocumentsIndexRouteImport.update({
+    id: '/documents/',
+    path: '/documents/',
+    getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
+const StaffStaffLayoutProjectsIndexRoute =
+  StaffStaffLayoutProjectsIndexRouteImport.update({
+    id: '/projects/',
+    path: '/projects/',
+    getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
+const StaffStaffLayoutProponentsIndexRoute =
+  StaffStaffLayoutProponentsIndexRouteImport.update({
+    id: '/proponents/',
+    path: '/proponents/',
+    getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
+const StaffStaffLayoutProponentsProponentIdRoute =
+  StaffStaffLayoutProponentsProponentIdRouteImport.update({
+    id: '/proponents/$proponentId',
+    path: '/proponents/$proponentId',
+    getParentRoute: () => StaffStaffLayoutRoute,
+  } as any)
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport.update({
+    id: '/projects/$projectId/_projectLayout',
+    path: '/projects/$projectId',
+    getParentRoute: () => ProponentProponentLayoutRoute,
+  } as any)
 const StaffStaffLayoutConfigurationsPackageTypesIndexRoute =
   StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport.update({
     id: '/package-types/',
     path: '/package-types/',
-    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
-  } as any)
-const StaffStaffLayoutProjectsProjectIdProjectLayoutRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport.update({
-    id: '/projects/$projectId/_projectLayout',
-    path: '/projects/$projectId',
-    getParentRoute: () => StaffStaffLayoutRoute,
-  } as any)
-const StaffStaffLayoutConfigurationsPackageTypesNewRoute =
-  StaffStaffLayoutConfigurationsPackageTypesNewRouteImport.update({
-    id: '/package-types/new',
-    path: '/package-types/new',
     getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
   } as any)
 const StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute =
@@ -302,17 +296,17 @@ const StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRoute =
     path: '/package-types/$packageTypeId',
     getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
   } as any)
-const ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute =
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport.update({
+const StaffStaffLayoutConfigurationsPackageTypesNewRoute =
+  StaffStaffLayoutConfigurationsPackageTypesNewRouteImport.update({
+    id: '/package-types/new',
+    path: '/package-types/new',
+    getParentRoute: () => StaffStaffLayoutConfigurationsRouteRoute,
+  } as any)
+const StaffStaffLayoutProjectsProjectIdProjectLayoutRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport.update({
     id: '/projects/$projectId/_projectLayout',
     path: '/projects/$projectId',
-    getParentRoute: () => ProponentProponentLayoutRoute,
-  } as any)
-const StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+    getParentRoute: () => StaffStaffLayoutRoute,
   } as any)
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRouteImport.update(
@@ -332,44 +326,17 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute =
         ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport.update(
-    {
-      id: '/other-reports/',
-      path: '/other-reports/',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
-    } as any,
-  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+  } as any)
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport.update(
     {
       id: '/other-reports/',
       path: '/other-reports/',
-      getParentRoute: () =>
-        ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
-    } as any,
-  )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport.update(
-    {
-      id: '/reports/$reportPackageId',
-      path: '/reports/$reportPackageId',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
-    } as any,
-  )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport.update(
-    {
-      id: '/other-reports/add-document',
-      path: '/other-reports/add-document',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
-    } as any,
-  )
-const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport.update(
-    {
-      id: '/reports/$reportPackageId',
-      path: '/reports/$reportPackageId',
       getParentRoute: () =>
         ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
@@ -383,13 +350,37 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocum
         ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport.update(
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport.update(
     {
-      id: '/',
-      path: '/',
+      id: '/reports/$reportPackageId',
+      path: '/reports/$reportPackageId',
       getParentRoute: () =>
-        StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport.update(
+    {
+      id: '/other-reports/',
+      path: '/other-reports/',
+      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport.update(
+    {
+      id: '/other-reports/add-document',
+      path: '/other-reports/add-document',
+      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport.update(
+    {
+      id: '/reports/$reportPackageId',
+      path: '/reports/$reportPackageId',
+      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute =
@@ -401,21 +392,13 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackage
         ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
     } as any,
   )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport.update(
-    {
-      id: '/submission-packages/$submissionPackageId/_submissionLayout',
-      path: '/submission-packages/$submissionPackageId',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
-    } as any,
-  )
-const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute =
-  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport.update(
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport.update(
     {
       id: '/add-document',
       path: '/add-document',
       getParentRoute: () =>
-        StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
     } as any,
   )
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute =
@@ -427,13 +410,39 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSu
         ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
-const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute =
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport.update(
+const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport.update(
+    {
+      id: '/',
+      path: '/',
+      getParentRoute: () =>
+        StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
+    } as any,
+  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport.update(
     {
       id: '/add-document',
       path: '/add-document',
       getParentRoute: () =>
-        ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
+        StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute,
+    } as any,
+  )
+const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport.update(
+    {
+      id: '/submission-packages/$submissionPackageId/_submissionLayout',
+      path: '/submission-packages/$submissionPackageId',
+      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport.update(
+    {
+      id: '/',
+      path: '/',
+      getParentRoute: () =>
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute,
     } as any,
   )
 const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRoute =
@@ -445,11 +454,11 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmission
         StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute,
     } as any,
   )
-const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRoute =
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport.update(
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport.update(
     {
-      id: '/',
-      path: '/',
+      id: '/submissions/$submissionId',
+      path: '/submissions/$submissionId',
       getParentRoute: () =>
         ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute,
     } as any,
@@ -470,15 +479,6 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmission
       path: '/submissions/$submissionId',
       getParentRoute: () =>
         StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute,
-    } as any,
-  )
-const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRoute =
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport.update(
-    {
-      id: '/submissions/$submissionId',
-      path: '/submissions/$submissionId',
-      getParentRoute: () =>
-        ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute,
     } as any,
   )
 
@@ -856,32 +856,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/not-found': {
-      id: '/not-found'
-      path: '/not-found'
-      fullPath: '/not-found'
-      preLoaderRoute: typeof NotFoundRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/need-access': {
-      id: '/need-access'
-      path: '/need-access'
-      fullPath: '/need-access'
-      preLoaderRoute: typeof NeedAccessRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/logout': {
-      id: '/logout'
-      path: '/logout'
-      fullPath: '/logout'
-      preLoaderRoute: typeof LogoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/error': {
@@ -891,25 +870,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/staff/': {
-      id: '/staff/'
-      path: '/staff'
-      fullPath: '/staff/'
-      preLoaderRoute: typeof StaffIndexRouteImport
+    '/logout': {
+      id: '/logout'
+      path: '/logout'
+      fullPath: '/logout'
+      preLoaderRoute: typeof LogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/proponent/': {
-      id: '/proponent/'
-      path: '/proponent'
-      fullPath: '/proponent/'
-      preLoaderRoute: typeof ProponentIndexRouteImport
+    '/need-access': {
+      id: '/need-access'
+      path: '/need-access'
+      fullPath: '/need-access'
+      preLoaderRoute: typeof NeedAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/not-found': {
+      id: '/not-found'
+      path: '/not-found'
+      fullPath: '/not-found'
+      preLoaderRoute: typeof NotFoundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oidc-callback/': {
@@ -919,18 +905,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OidcCallbackIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/staff/no-roles': {
-      id: '/staff/no-roles'
-      path: '/staff/no-roles'
-      fullPath: '/staff/no-roles'
-      preLoaderRoute: typeof StaffNoRolesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/staff/_staffLayout': {
-      id: '/staff/_staffLayout'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof StaffStaffLayoutRouteImport
+    '/proponent/': {
+      id: '/proponent/'
+      path: '/proponent'
+      fullPath: '/proponent/'
+      preLoaderRoute: typeof ProponentIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/proponent/_proponentLayout': {
@@ -947,12 +926,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentAccountRegistrationRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/proponent/account-registration/': {
-      id: '/proponent/account-registration/'
-      path: '/'
-      fullPath: '/proponent/account-registration/'
-      preLoaderRoute: typeof ProponentAccountRegistrationIndexRouteImport
-      parentRoute: typeof ProponentAccountRegistrationRouteRoute
+    '/staff/': {
+      id: '/staff/'
+      path: '/staff'
+      fullPath: '/staff/'
+      preLoaderRoute: typeof StaffIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff/_staffLayout': {
+      id: '/staff/_staffLayout'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffStaffLayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff/no-roles': {
+      id: '/staff/no-roles'
+      path: '/staff/no-roles'
+      fullPath: '/staff/no-roles'
+      preLoaderRoute: typeof StaffNoRolesRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/proponent/_proponentLayout/aboutpage': {
       id: '/proponent/_proponentLayout/aboutpage'
@@ -961,32 +954,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutAboutpageLazyRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
-    '/proponent/account-registration/second-admin': {
-      id: '/proponent/account-registration/second-admin'
-      path: '/second-admin'
-      fullPath: '/proponent/account-registration/second-admin'
-      preLoaderRoute: typeof ProponentAccountRegistrationSecondAdminRouteImport
-      parentRoute: typeof ProponentAccountRegistrationRouteRoute
+    '/proponent/_proponentLayout/profile': {
+      id: '/proponent/_proponentLayout/profile'
+      path: '/profile'
+      fullPath: '/proponent/profile'
+      preLoaderRoute: typeof ProponentProponentLayoutProfileRouteImport
+      parentRoute: typeof ProponentProponentLayoutRoute
     }
-    '/proponent/account-registration/registration-error': {
-      id: '/proponent/account-registration/registration-error'
-      path: '/registration-error'
-      fullPath: '/proponent/account-registration/registration-error'
-      preLoaderRoute: typeof ProponentAccountRegistrationRegistrationErrorRouteImport
-      parentRoute: typeof ProponentAccountRegistrationRouteRoute
-    }
-    '/proponent/account-registration/create-account': {
-      id: '/proponent/account-registration/create-account'
-      path: '/create-account'
-      fullPath: '/proponent/account-registration/create-account'
-      preLoaderRoute: typeof ProponentAccountRegistrationCreateAccountRouteImport
-      parentRoute: typeof ProponentAccountRegistrationRouteRoute
-    }
-    '/proponent/account-registration/confirm-projects': {
-      id: '/proponent/account-registration/confirm-projects'
-      path: '/confirm-projects'
-      fullPath: '/proponent/account-registration/confirm-projects'
-      preLoaderRoute: typeof ProponentAccountRegistrationConfirmProjectsRouteImport
+    '/proponent/account-registration/': {
+      id: '/proponent/account-registration/'
+      path: '/'
+      fullPath: '/proponent/account-registration/'
+      preLoaderRoute: typeof ProponentAccountRegistrationIndexRouteImport
       parentRoute: typeof ProponentAccountRegistrationRouteRoute
     }
     '/proponent/account-registration/completed': {
@@ -996,12 +975,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentAccountRegistrationCompletedRouteImport
       parentRoute: typeof ProponentAccountRegistrationRouteRoute
     }
-    '/proponent/_proponentLayout/profile': {
-      id: '/proponent/_proponentLayout/profile'
-      path: '/profile'
-      fullPath: '/proponent/profile'
-      preLoaderRoute: typeof ProponentProponentLayoutProfileRouteImport
-      parentRoute: typeof ProponentProponentLayoutRoute
+    '/proponent/account-registration/confirm-projects': {
+      id: '/proponent/account-registration/confirm-projects'
+      path: '/confirm-projects'
+      fullPath: '/proponent/account-registration/confirm-projects'
+      preLoaderRoute: typeof ProponentAccountRegistrationConfirmProjectsRouteImport
+      parentRoute: typeof ProponentAccountRegistrationRouteRoute
+    }
+    '/proponent/account-registration/create-account': {
+      id: '/proponent/account-registration/create-account'
+      path: '/create-account'
+      fullPath: '/proponent/account-registration/create-account'
+      preLoaderRoute: typeof ProponentAccountRegistrationCreateAccountRouteImport
+      parentRoute: typeof ProponentAccountRegistrationRouteRoute
+    }
+    '/proponent/account-registration/registration-error': {
+      id: '/proponent/account-registration/registration-error'
+      path: '/registration-error'
+      fullPath: '/proponent/account-registration/registration-error'
+      preLoaderRoute: typeof ProponentAccountRegistrationRegistrationErrorRouteImport
+      parentRoute: typeof ProponentAccountRegistrationRouteRoute
+    }
+    '/proponent/account-registration/second-admin': {
+      id: '/proponent/account-registration/second-admin'
+      path: '/second-admin'
+      fullPath: '/proponent/account-registration/second-admin'
+      preLoaderRoute: typeof ProponentAccountRegistrationSecondAdminRouteImport
+      parentRoute: typeof ProponentAccountRegistrationRouteRoute
     }
     '/staff/_staffLayout/configurations': {
       id: '/staff/_staffLayout/configurations'
@@ -1010,39 +1010,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutConfigurationsRouteRouteImport
       parentRoute: typeof StaffStaffLayoutRoute
     }
-    '/staff/_staffLayout/proponents/': {
-      id: '/staff/_staffLayout/proponents/'
-      path: '/proponents'
-      fullPath: '/staff/proponents/'
-      preLoaderRoute: typeof StaffStaffLayoutProponentsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
-    }
-    '/staff/_staffLayout/projects/': {
-      id: '/staff/_staffLayout/projects/'
-      path: '/projects'
-      fullPath: '/staff/projects/'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
-    }
-    '/staff/_staffLayout/documents/': {
-      id: '/staff/_staffLayout/documents/'
+    '/proponent/_proponentLayout/documents/': {
+      id: '/proponent/_proponentLayout/documents/'
       path: '/documents'
-      fullPath: '/staff/documents/'
-      preLoaderRoute: typeof StaffStaffLayoutDocumentsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
-    }
-    '/staff/_staffLayout/configurations/': {
-      id: '/staff/_staffLayout/configurations/'
-      path: '/'
-      fullPath: '/staff/configurations/'
-      preLoaderRoute: typeof StaffStaffLayoutConfigurationsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
-    }
-    '/proponent/_proponentLayout/user-management/': {
-      id: '/proponent/_proponentLayout/user-management/'
-      path: '/user-management'
-      fullPath: '/proponent/user-management/'
-      preLoaderRoute: typeof ProponentProponentLayoutUserManagementIndexRouteImport
+      fullPath: '/proponent/documents/'
+      preLoaderRoute: typeof ProponentProponentLayoutDocumentsIndexRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
     '/proponent/_proponentLayout/projects/': {
@@ -1052,46 +1024,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutProjectsIndexRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
-    '/proponent/_proponentLayout/documents/': {
-      id: '/proponent/_proponentLayout/documents/'
-      path: '/documents'
-      fullPath: '/proponent/documents/'
-      preLoaderRoute: typeof ProponentProponentLayoutDocumentsIndexRouteImport
-      parentRoute: typeof ProponentProponentLayoutRoute
-    }
-    '/staff/_staffLayout/proponents/$proponentId': {
-      id: '/staff/_staffLayout/proponents/$proponentId'
-      path: '/proponents/$proponentId'
-      fullPath: '/staff/proponents/$proponentId'
-      preLoaderRoute: typeof StaffStaffLayoutProponentsProponentIdRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
-    }
-    '/staff/_staffLayout/configurations/phases': {
-      id: '/staff/_staffLayout/configurations/phases'
-      path: '/phases'
-      fullPath: '/staff/configurations/phases'
-      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPhasesRouteImport
-      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
-    }
-    '/proponent/_proponentLayout/user-management/user-details': {
-      id: '/proponent/_proponentLayout/user-management/user-details'
-      path: '/user-management/user-details'
-      fullPath: '/proponent/user-management/user-details'
-      preLoaderRoute: typeof ProponentProponentLayoutUserManagementUserDetailsRouteImport
-      parentRoute: typeof ProponentProponentLayoutRoute
-    }
-    '/proponent/_proponentLayout/user-management/profile': {
-      id: '/proponent/_proponentLayout/user-management/profile'
-      path: '/user-management/profile'
-      fullPath: '/proponent/user-management/profile'
-      preLoaderRoute: typeof ProponentProponentLayoutUserManagementProfileRouteImport
-      parentRoute: typeof ProponentProponentLayoutRoute
-    }
-    '/proponent/_proponentLayout/user-management/new-user': {
-      id: '/proponent/_proponentLayout/user-management/new-user'
-      path: '/user-management/new-user'
-      fullPath: '/proponent/user-management/new-user'
-      preLoaderRoute: typeof ProponentProponentLayoutUserManagementNewUserRouteImport
+    '/proponent/_proponentLayout/user-management/': {
+      id: '/proponent/_proponentLayout/user-management/'
+      path: '/user-management'
+      fullPath: '/proponent/user-management/'
+      preLoaderRoute: typeof ProponentProponentLayoutUserManagementIndexRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
     '/proponent/_proponentLayout/user-management/edit-profile': {
@@ -1101,25 +1038,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutUserManagementEditProfileRouteImport
       parentRoute: typeof ProponentProponentLayoutRoute
     }
+    '/proponent/_proponentLayout/user-management/new-user': {
+      id: '/proponent/_proponentLayout/user-management/new-user'
+      path: '/user-management/new-user'
+      fullPath: '/proponent/user-management/new-user'
+      preLoaderRoute: typeof ProponentProponentLayoutUserManagementNewUserRouteImport
+      parentRoute: typeof ProponentProponentLayoutRoute
+    }
+    '/proponent/_proponentLayout/user-management/profile': {
+      id: '/proponent/_proponentLayout/user-management/profile'
+      path: '/user-management/profile'
+      fullPath: '/proponent/user-management/profile'
+      preLoaderRoute: typeof ProponentProponentLayoutUserManagementProfileRouteImport
+      parentRoute: typeof ProponentProponentLayoutRoute
+    }
+    '/proponent/_proponentLayout/user-management/user-details': {
+      id: '/proponent/_proponentLayout/user-management/user-details'
+      path: '/user-management/user-details'
+      fullPath: '/proponent/user-management/user-details'
+      preLoaderRoute: typeof ProponentProponentLayoutUserManagementUserDetailsRouteImport
+      parentRoute: typeof ProponentProponentLayoutRoute
+    }
+    '/staff/_staffLayout/configurations/': {
+      id: '/staff/_staffLayout/configurations/'
+      path: '/'
+      fullPath: '/staff/configurations/'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsIndexRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
+    }
+    '/staff/_staffLayout/configurations/phases': {
+      id: '/staff/_staffLayout/configurations/phases'
+      path: '/phases'
+      fullPath: '/staff/configurations/phases'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPhasesRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
+    }
+    '/staff/_staffLayout/documents/': {
+      id: '/staff/_staffLayout/documents/'
+      path: '/documents'
+      fullPath: '/staff/documents/'
+      preLoaderRoute: typeof StaffStaffLayoutDocumentsIndexRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
+    }
+    '/staff/_staffLayout/projects/': {
+      id: '/staff/_staffLayout/projects/'
+      path: '/projects'
+      fullPath: '/staff/projects/'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsIndexRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
+    }
+    '/staff/_staffLayout/proponents/': {
+      id: '/staff/_staffLayout/proponents/'
+      path: '/proponents'
+      fullPath: '/staff/proponents/'
+      preLoaderRoute: typeof StaffStaffLayoutProponentsIndexRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
+    }
+    '/staff/_staffLayout/proponents/$proponentId': {
+      id: '/staff/_staffLayout/proponents/$proponentId'
+      path: '/proponents/$proponentId'
+      fullPath: '/staff/proponents/$proponentId'
+      preLoaderRoute: typeof StaffStaffLayoutProponentsProponentIdRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
+    }
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout'
+      path: '/projects/$projectId'
+      fullPath: '/proponent/projects/$projectId'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport
+      parentRoute: typeof ProponentProponentLayoutRoute
+    }
     '/staff/_staffLayout/configurations/package-types/': {
       id: '/staff/_staffLayout/configurations/package-types/'
       path: '/package-types'
       fullPath: '/staff/configurations/package-types/'
       preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
-    }
-    '/staff/_staffLayout/projects/$projectId/_projectLayout': {
-      id: '/staff/_staffLayout/projects/$projectId/_projectLayout'
-      path: '/projects/$projectId'
-      fullPath: '/staff/projects/$projectId'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport
-      parentRoute: typeof StaffStaffLayoutRoute
-    }
-    '/staff/_staffLayout/configurations/package-types/new': {
-      id: '/staff/_staffLayout/configurations/package-types/new'
-      path: '/package-types/new'
-      fullPath: '/staff/configurations/package-types/new'
-      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesNewRouteImport
       parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
     }
     '/staff/_staffLayout/configurations/package-types/$packageTypeId': {
@@ -1129,19 +1122,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesPackageTypeIdRouteImport
       parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
     }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout'
-      path: '/projects/$projectId'
-      fullPath: '/proponent/projects/$projectId'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteImport
-      parentRoute: typeof ProponentProponentLayoutRoute
+    '/staff/_staffLayout/configurations/package-types/new': {
+      id: '/staff/_staffLayout/configurations/package-types/new'
+      path: '/package-types/new'
+      fullPath: '/staff/configurations/package-types/new'
+      preLoaderRoute: typeof StaffStaffLayoutConfigurationsPackageTypesNewRouteImport
+      parentRoute: typeof StaffStaffLayoutConfigurationsRouteRoute
     }
-    '/staff/_staffLayout/projects/$projectId/_projectLayout/': {
-      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/'
-      path: '/'
-      fullPath: '/staff/projects/$projectId/'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
+    '/staff/_staffLayout/projects/$projectId/_projectLayout': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout'
+      path: '/projects/$projectId'
+      fullPath: '/staff/projects/$projectId'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport
+      parentRoute: typeof StaffStaffLayoutRoute
     }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/'
@@ -1157,11 +1150,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRouteImport
       parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
     }
-    '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/': {
-      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/'
-      path: '/other-reports'
-      fullPath: '/staff/projects/$projectId/other-reports/'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/'
+      path: '/'
+      fullPath: '/staff/projects/$projectId/'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/': {
@@ -1171,11 +1164,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport
       parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
     }
-    '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
-      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
+      path: '/other-reports/add-document'
+      fullPath: '/proponent/projects/$projectId/other-reports/add-document'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+    }
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
       path: '/reports/$reportPackageId'
-      fullPath: '/staff/projects/$projectId/reports/$reportPackageId'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport
+      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+    }
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/'
+      path: '/other-reports'
+      fullPath: '/staff/projects/$projectId/other-reports/'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
@@ -1185,18 +1192,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
       path: '/reports/$reportPackageId'
-      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+      fullPath: '/staff/projects/$projectId/reports/$reportPackageId'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
-      path: '/other-reports/add-document'
-      fullPath: '/proponent/projects/$projectId/other-reports/add-document'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/'
+      path: '/'
+      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId/'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
+    }
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
+      path: '/add-document'
+      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId/add-document'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
+    }
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
+      path: '/submission-packages/$submissionPackageId'
+      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport
       parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/': {
@@ -1206,12 +1227,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
     }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/'
-      path: '/'
-      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId/'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
+      path: '/add-document'
+      fullPath: '/staff/projects/$projectId/reports/$reportPackageId/add-document'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
@@ -1220,26 +1241,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
-    '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document': {
-      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
-      path: '/add-document'
-      fullPath: '/staff/projects/$projectId/reports/$reportPackageId/add-document'
-      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport
-      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
-    }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout'
-      path: '/submission-packages/$submissionPackageId'
-      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
-    }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/add-document'
-      path: '/add-document'
-      fullPath: '/proponent/projects/$projectId/reports/$reportPackageId/add-document'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/'
+      path: '/'
+      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId/'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/'
@@ -1248,11 +1255,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute
     }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/'
-      path: '/'
-      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId/'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutIndexRouteImport
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId'
+      path: '/submissions/$submissionId'
+      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId/submissions/$submissionId'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport
       parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/internal-documents/': {
@@ -1268,13 +1275,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/staff/projects/$projectId/submission-packages/$submissionPackageId/submissions/$submissionId'
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute
-    }
-    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId': {
-      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId'
-      path: '/submissions/$submissionId'
-      fullPath: '/proponent/projects/$projectId/submission-packages/$submissionPackageId/submissions/$submissionId'
-      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutSubmissionsSubmissionIdRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute
     }
   }
 }
