@@ -1,11 +1,9 @@
+import { Link, Table, TableBody, Typography } from "@mui/material";
 import {
-  Link,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
-  Typography,
-} from "@mui/material";
+  SubmitTableCell,
+  SubmitTableRow,
+} from "@/components/Shared/Table/common";
+import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
 import { SubmissionPackage } from "@/models/Package";
 import { SubmissionStatusChip } from "@/components/App/SubmissionStatusChip";
 import { ReportsColGroup } from "./ReportsColGroup";
@@ -16,9 +14,7 @@ const title = "Other Reports & Recurring Submissions";
 
 function OtherReportsLink({ projectId, audience }: Props) {
   return (
-    <Link
-      href={`/${audience}/projects/${projectId}/other-reports`}
-    >
+    <Link href={`/${audience}/projects/${projectId}/other-reports`}>
       {title}
     </Link>
   );
@@ -31,7 +27,11 @@ export function OtherReportsIntro({
   projectId?: number;
   audience: ReportsAudience;
 }) {
-  const link = projectId ? <OtherReportsLink projectId={projectId} audience={audience} /> : title;
+  const link = projectId ? (
+    <OtherReportsLink projectId={projectId} audience={audience} />
+  ) : (
+    title
+  );
   if (audience === "staff") {
     return (
       <Typography variant="body2">
@@ -54,21 +54,33 @@ export function OtherReportsIntro({
   );
 }
 
-export function OtherReportsRow({ pkg, projectId, audience }: Props & { pkg?: SubmissionPackage }) {
+export function OtherReportsRow({
+  pkg,
+  projectId,
+  audience,
+}: Props & { pkg?: SubmissionPackage }) {
   const latest = pkg?.other_reports_summary;
   return (
-    <Table size="small" aria-label={title}>
+    <Table
+      sx={{
+        ...separatedRowsTableSx,
+        tableLayout: "fixed",
+        overflowWrap: "anywhere",
+      }}
+      size="small"
+      aria-label={title}
+    >
       <ReportsColGroup />
       <TableBody>
-        <TableRow>
-          <TableCell />
-          <TableCell>
+        <SubmitTableRow>
+          <SubmitTableCell />
+          <SubmitTableCell>
             <OtherReportsLink projectId={projectId} audience={audience} />
-          </TableCell>
-          <TableCell>{latest && "Latest Submission:"}</TableCell>
-          <TableCell>{latest?.report_name}</TableCell>
-          <TableCell>{latest?.submitted_on}</TableCell>
-          <TableCell align="right">
+          </SubmitTableCell>
+          <SubmitTableCell>{latest && "Latest Submission:"}</SubmitTableCell>
+          <SubmitTableCell>{latest?.report_name}</SubmitTableCell>
+          <SubmitTableCell>{latest?.submitted_on}</SubmitTableCell>
+          <SubmitTableCell align="right">
             {latest && (
               <SubmissionStatusChip
                 status={
@@ -78,8 +90,8 @@ export function OtherReportsRow({ pkg, projectId, audience }: Props & { pkg?: Su
                 }
               />
             )}
-          </TableCell>
-        </TableRow>
+          </SubmitTableCell>
+        </SubmitTableRow>
       </TableBody>
     </Table>
   );

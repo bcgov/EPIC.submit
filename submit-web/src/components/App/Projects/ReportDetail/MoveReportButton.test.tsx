@@ -1,3 +1,4 @@
+import ModalProvider from "@/components/Shared/Modals/ModalProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,6 +45,7 @@ it("moves one filing to the selected obligation and lists the same condition fir
   ] as SubmissionPackage[];
   render(
     <QueryClientProvider client={new QueryClient()}>
+      <ModalProvider />
       <MoveReportButton
         projectId={123}
         group={{

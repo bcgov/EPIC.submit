@@ -6,8 +6,11 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { BCDesignTokens } from "epic.theme";
+import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
 import { ConditionBadge } from "@/components/Shared/ConditionBadge";
 import {
+  SubmitTableRow,
   SubmitTableCell,
   SubmitTableHeadCell,
 } from "@/components/Shared/Table/common";
@@ -56,7 +59,14 @@ export function OtherReportsDetail({
     : [90, undefined, 173, 154, 155];
   return (
     <>
-      <Typography>
+      <Typography
+        sx={{
+          border: 1,
+          borderColor: BCDesignTokens.surfaceColorBorderDefault,
+          borderRadius: BCDesignTokens.layoutBorderRadiusMedium,
+          p: 2,
+        }}
+      >
         Upload any report, notification or other recurring submission that is
         not listed in Reports &amp; Recurring Submissions.
       </Typography>
@@ -74,8 +84,7 @@ export function OtherReportsDetail({
               sx={{
                 tableLayout: "fixed",
                 minWidth: staff ? 860 : 740,
-                borderCollapse: "separate",
-                borderSpacing: "0 4px",
+                ...separatedRowsTableSx,
                 mt: index ? 1 : 0,
                 overflowWrap: "anywhere",
                 "& tr > :nth-child(-n+2):not(:last-child), & td:only-child": {
@@ -104,10 +113,12 @@ export function OtherReportsDetail({
                 </TableHead>
               )}
               <TableBody>
-                <TableRow sx={{ bgcolor: "#F1F8FE" }}>
+                <SubmitTableRow sx={{ bgcolor: BCDesignTokens.themeBlue10 }}>
                   <SubmitTableCell
                     colSpan={staff ? columns.length - 1 : columns.length}
-                    sx={{ fontWeight: "bold" }}
+                    sx={{
+                      fontWeight: BCDesignTokens.typographyFontWeightsBold,
+                    }}
                   >
                     {group.report_name} - {group.phase}{" "}
                     <FrequencyBadge frequency={group.frequency} />
@@ -124,9 +135,9 @@ export function OtherReportsDetail({
                       </PermissionsGate>
                     </SubmitTableCell>
                   )}
-                </TableRow>
+                </SubmitTableRow>
                 {files.map((doc) => (
-                  <TableRow key={doc.id}>
+                  <SubmitTableRow key={doc.id}>
                     <SubmitTableCell>
                       <ConditionBadge
                         conditionNumber={group.condition_reference}
@@ -153,7 +164,7 @@ export function OtherReportsDetail({
                         />
                       </SubmitTableCell>
                     )}
-                  </TableRow>
+                  </SubmitTableRow>
                 ))}
               </TableBody>
             </Table>

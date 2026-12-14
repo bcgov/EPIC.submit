@@ -1,9 +1,14 @@
+import { openModal, useModal } from "@/components/Shared/Modals/modalStore";
+import { modalStyle } from "@/components/Shared/Modals/constants";
+import { LoadingButton } from "@/components/Shared/LoadingButton";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import CloseIcon from "@mui/icons-material/Close";
 import { useId, useState } from "react";
 import {
   Alert,
   Button,
-  Dialog,
+  Box,
+  Divider,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -49,24 +54,35 @@ function getDestinations(packages: SubmissionPackage[]) {
     );
 }
 
-export function MoveReportButton({
-  projectId,
-  group,
-  count,
-  packages,
-}: {
+type MoveProps = {
   projectId: number;
   group: Filing;
   count: number;
   packages: SubmissionPackage[];
-}) {
+};
+
+export function MoveReportButton(props: MoveProps) {
+  return (
+    <Button
+      variant="outlined"
+      size="small"
+      startIcon={<ArrowForwardIcon />}
+      onClick={() => openModal(<MoveReportModal {...props} />)}
+    >
+      Move to
+    </Button>
+  );
+}
+
+function MoveReportModal({ projectId, group, count, packages }: MoveProps) {
+  const { setClose } = useModal();
   const client = useQueryClient();
   const titleId = useId();
-  const [open, setOpen] = useState(false);
+
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const destinations = open ? getDestinations(packages) : [];
+  const destinations = getDestinations(packages);
   const condition =
     group.condition_reference.match(/^\d+/)?.[0] ?? group.condition_reference;
   const matching = destinations.filter(
@@ -80,6 +96,7 @@ export function MoveReportButton({
       setError("Select a report package.");
       return;
     }
+    const currentModal = useModal.getState().modalContent;
     setSaving(true);
     try {
       await submitRequest({
@@ -87,7 +104,7 @@ export function MoveReportButton({
         url: `/packages/account-projects/${projectId}/other-reports/${group.id}/move`,
         data: { package_id: target.id },
       });
-      setOpen(false);
+      if (useModal.getState().modalContent === currentModal) setClose();
       notify.success(`Submission moved to ${target.title}.`);
       for (const key of [
         "other-reports",
@@ -109,82 +126,73 @@ export function MoveReportButton({
   }
 
   return (
-    <>
-      <Button
-        variant="outlined"
-        size="small"
-        onClick={() => {
-          setSelected("");
-          setError("");
-          setOpen(true);
-        }}
+    <Box
+      sx={modalStyle}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <DialogTitle id={titleId}>Move Submission</DialogTitle>
+      <IconButton
+        aria-label="Close"
+        disabled={saving}
+        onClick={setClose}
+        sx={{ position: "absolute", top: 8, right: 8 }}
       >
-        Move to
-      </Button>
-      <Dialog
-        open={open}
-        onClose={() => !saving && setOpen(false)}
-        aria-labelledby={titleId}
-      >
-        <DialogTitle id={titleId}>Move Submission</DialogTitle>
-        <IconButton
-          aria-label="Close"
+        <CloseIcon />
+      </IconButton>
+      <Divider />
+      <DialogContent>
+        <Typography sx={{ mb: 2 }}>
+          <strong>{group.report_name}</strong> ({count}{" "}
+          {count === 1 ? "document" : "documents"}) will move to the report
+          package you select. The documents keep their submitter, date and
+          status. This cannot be undone.
+        </Typography>
+        <TextField
+          select
+          fullWidth
+          label="Report package"
           disabled={saving}
-          onClick={() => setOpen(false)}
-          sx={{ position: "absolute", top: 8, right: 8 }}
+          value={selected}
+          slotProps={{
+            select: { native: true },
+            inputLabel: { shrink: true },
+          }}
+          helperText="Packages for the same condition are listed first."
+          onChange={(event) => {
+            setSelected(event.target.value);
+            setError("");
+          }}
         >
-          <CloseIcon />
-        </IconButton>
-        <DialogContent>
-          <Typography sx={{ mb: 2 }}>
-            <strong>{group.report_name}</strong> ({count}{" "}
-            {count === 1 ? "document" : "documents"}) will move to the report
-            package you select. The documents keep their submitter, date and
-            status. This cannot be undone.
-          </Typography>
-          <TextField
-            select
-            fullWidth
-            label="Report package"
-            value={selected}
-            slotProps={{
-              select: { native: true },
-              inputLabel: { shrink: true },
-            }}
-            helperText="Packages for the same condition are listed first."
-            onChange={(event) => {
-              setSelected(event.target.value);
-              setError("");
-            }}
-          >
-            <option value="">Select a report package</option>
-            {[
-              { label: `Condition ${condition}`, rows: matching },
-              { label: "All other report packages", rows: others },
-            ].map(
-              ({ label, rows }) =>
-                rows.length > 0 && (
-                  <optgroup label={label} key={label}>
-                    {rows.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.condition} {row.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ),
-            )}
-          </TextField>
-          {error && <Alert severity="error">{error}</Alert>}
-        </DialogContent>
-        <DialogActions>
-          <Button disabled={saving} onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button disabled={saving} onClick={move}>
-            Move Submission
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </>
+          <option value="">Select a report package</option>
+          {[
+            { label: `Condition ${condition}`, rows: matching },
+            { label: "All other report packages", rows: others },
+          ].map(
+            ({ label, rows }) =>
+              rows.length > 0 && (
+                <optgroup label={label} key={label}>
+                  {rows.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.condition} {row.title}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+          )}
+        </TextField>
+        {error && <Alert severity="error">{error}</Alert>}
+      </DialogContent>
+      <Divider />
+      <DialogActions sx={{ p: 2 }}>
+        <Button variant="text" disabled={saving} onClick={setClose}>
+          Cancel
+        </Button>
+        <LoadingButton variant="contained" loading={saving} onClick={move}>
+          Move Submission
+        </LoadingButton>
+      </DialogActions>
+    </Box>
   );
 }

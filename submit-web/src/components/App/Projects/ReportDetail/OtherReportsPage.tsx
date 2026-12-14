@@ -1,3 +1,4 @@
+import AddIcon from "@mui/icons-material/Add";
 import { Box, Button, Grid } from "@mui/material";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import PermissionsGate from "@/components/Shared/PermissionGate";
@@ -71,8 +72,12 @@ export function OtherReportsPage({
     );
   }
   const add = (
-    <Button onClick={() => navigate({ to: uploadRoute, params })}>
-      + Add Document
+    <Button
+      variant="contained"
+      startIcon={<AddIcon />}
+      onClick={() => navigate({ to: uploadRoute, params })}
+    >
+      Add Document
     </Button>
   );
   return (
@@ -87,12 +92,27 @@ export function OtherReportsPage({
               : ""
           }
         >
-          <Box sx={{ p: 2, display: "grid", gap: 2 }}>
+          <Box
+            sx={{
+              p: 2,
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr)",
+              gap: 2,
+            }}
+          >
             <SubmissionTitle
               customTitle="Reports & Recurring Submissions"
               customStatus={PROJECT_STATUS.POST_DECISION}
             />
-            <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 1,
+                justifyContent: "space-between",
+              }}
+            >
               <BarTitle title={OTHER_REPORTS_TITLE} />
               {staff ? (
                 <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
@@ -109,6 +129,7 @@ export function OtherReportsPage({
             />
             <Button
               sx={{ justifySelf: "start" }}
+              variant="outlined"
               color="secondary"
               onClick={() =>
                 navigate({

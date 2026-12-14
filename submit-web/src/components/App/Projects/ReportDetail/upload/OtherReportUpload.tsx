@@ -6,7 +6,11 @@ import {
   formatDateReceived,
   getDateReceivedError,
 } from "./dateReceived";
-import { Alert, Box, MenuItem, TextField } from "@mui/material";
+import { Alert, Box, Button } from "@mui/material";
+import ControlledSelect from "@/components/Shared/ControlledFormFields/ControlledSelect";
+import ControlledTextField from "@/components/Shared/ControlledFormFields/ControlledTextField";
+import { BCDesignTokens } from "epic.theme";
+import { useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { AccountProject } from "@/models/Project";
@@ -54,13 +58,39 @@ export function OtherReportUpload({
   uploadedByName,
   onClose,
 }: Props) {
-  const dates = useForm<DateReceivedForm>({
-    defaultValues: { receivedDate: null },
+  const form = useForm<
+    DateReceivedForm & {
+      condition: string;
+      number: string;
+      name: string;
+      phase: string;
+      frequency: string;
+    }
+  >({
+    defaultValues: {
+      receivedDate: null,
+      condition: "",
+      number: "",
+      name: "",
+      phase: "",
+      frequency: "",
+    },
   });
   const client = useQueryClient();
   const [requestId] = useState(() => crypto.randomUUID());
   const uploaded = useRef(new Map<string, string>());
-  const conditions = useApprovedReportConditions(accountProject.project.epic_guid);
+  const submitting = useRef(false);
+  useBlocker({
+    enableBeforeUnload: () => submitting.current,
+    shouldBlockFn: () => {
+      if (!submitting.current) return false;
+      notify.info("Please wait for your upload to finish.");
+      return true;
+    },
+  });
+  const conditions = useApprovedReportConditions(
+    accountProject.project.epic_guid,
+  );
   const phases = useReportPhases();
   const choices = new Map<string, string>();
   for (const row of conditions.data ?? []) {
@@ -74,13 +104,7 @@ export function OtherReportUpload({
       );
     }
   }
-  const [condition, setCondition] = useState("");
-  const [number, setNumber] = useState("");
-  const [name, setName] = useState("");
-  const [phase, setPhase] = useState("");
-  const [frequency, setFrequency] = useState("");
-  const [attempted, setAttempted] = useState(false);
-  const section = useRef<HTMLDivElement>(null);
+  const { condition, number, name, phase, frequency } = form.watch();
   const errors = {
     condition:
       condition !== "Other" && !choices.has(condition) && "Select a condition.",
@@ -90,27 +114,25 @@ export function OtherReportUpload({
     phase: !phase && "Select a phase.",
   };
   function validate() {
-    setAttempted(true);
-    const first = Object.entries(errors).find(([, message]) => message);
-    if (first)
-      section.current
-        ?.querySelector<HTMLElement>(`#other-${first[0]}`)
-        ?.focus();
+    const fields = ["condition", "number", "name", "phase"] as const;
+    const first = fields.find((key) => errors[key]);
+    for (const key of fields) {
+      const message = errors[key];
+      if (message)
+        form.setError(key, { message }, { shouldFocus: key === first });
+      else form.clearErrors(key);
+    }
     if (staff) {
-      const message = getDateReceivedError(dates.getValues("receivedDate"));
+      const message = getDateReceivedError(form.getValues("receivedDate"));
       if (message) {
-        dates.setError("receivedDate", { message }, { shouldFocus: !first });
+        form.setError("receivedDate", { message }, { shouldFocus: !first });
         return false;
       }
     }
     return !first;
   }
-  const propsFor = (key: keyof typeof errors, helper?: string) => ({
-    id: `other-${key}`,
-    required: true,
-    error: attempted && !!errors[key],
-    helperText: (attempted && errors[key]) || helper,
-  });
+  const options = (labels: string[]) =>
+    labels.map((label) => ({ label, value: label }));
   async function upload(files: StagedFile[], folder: string) {
     const documents = [];
     for (const { id, file } of files) {
@@ -130,6 +152,7 @@ export function OtherReportUpload({
     primaryFiles,
     supportingFiles,
   }: ReportUploadSubmission) {
+    submitting.current = true;
     try {
       const primary = await upload(
         primaryFiles,
@@ -145,7 +168,7 @@ export function OtherReportUpload({
         data: {
           request_id: requestId,
           ...(staff && {
-            received_date: formatDateReceived(dates.getValues("receivedDate")!),
+            received_date: formatDateReceived(form.getValues("receivedDate")!),
           }),
           report_name: name.trim(),
           condition_reference:
@@ -166,95 +189,107 @@ export function OtherReportUpload({
         void client.invalidateQueries({ queryKey: [key] });
       }
       notify.success(SUBMIT_SUCCESS_MESSAGE);
-      onClose(true);
     } catch (error) {
       notify.error(
         (isAxiosError(error) && error.response?.data?.message) ||
           SUBMIT_FAILURE_MESSAGE,
       );
+      return;
+    } finally {
+      submitting.current = false;
     }
+    onClose(true);
   }
   const information = (
-    <Box ref={section} sx={{ display: "grid", gap: 2, width: "100%" }}>
+    <Box
+      sx={{
+        display: "grid",
+        gap: 2,
+        width: "100%",
+        "& .MuiFormControl-root": { width: "100%", maxWidth: 480 },
+      }}
+    >
       <BarBlueTitle title="Document Information" bold={false} />
       {conditions.isError && (
         <Alert severity="warning">
-          The condition list is unavailable. Select Other to enter the
-          condition number.
+          The condition list is unavailable. Select Other to enter the condition
+          number.
         </Alert>
       )}
-      <TextField
-        select
+      <ControlledSelect
+        name="condition"
+        required
         label="Condition"
-        value={condition}
-        onChange={(e) => setCondition(e.target.value)}
-        {...propsFor(
-          "condition",
-          "Select the condition this document is submitted for. Only conditions that require a management plan are listed. If the condition is not listed, select Other.",
-        )}
-      >
-        {Array.from(choices.keys(), (label) => (
-          <MenuItem key={label} value={label}>
-            {label}
-          </MenuItem>
-        ))}
-        <MenuItem value="Other">Other</MenuItem>
-      </TextField>
+        clearable={false}
+        options={options([...choices.keys(), "Other"])}
+        onChange={() => form.clearErrors("condition")}
+        helperText={
+          form.formState.errors.condition?.message ??
+          "Select the condition this document is submitted for. Only conditions that require a management plan are listed. If the condition is not listed, select Other."
+        }
+        sx={{
+          "& .MuiFormHelperText-root:not(.Mui-error)": {
+            color: BCDesignTokens.typographyColorSecondary,
+          },
+        }}
+      />
       {condition === "Other" && (
-        <TextField
+        <ControlledTextField
+          name="number"
+          required
           label="Condition number"
-          value={number}
-          onChange={(e) => setNumber(e.target.value)}
-          {...propsFor(
-            "number",
-            "As written in your certificate, for example 11.2 or 14.3(b).",
-          )}
+          onChange={(e) => {
+            if (e.target.value.trim()) form.clearErrors("number");
+          }}
+          helperText="As written in your certificate, for example 11.2 or 14.3(b)."
         />
       )}
-      <TextField
+      <ControlledTextField
+        name="name"
+        required
         label="Report Name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        {...propsFor("name", "For example, Caribou Monitoring Report 2026.")}
+        onChange={(e) => {
+          if (e.target.value.trim()) form.clearErrors("name");
+        }}
+        helperText="For example, Caribou Monitoring Report 2026."
       />
       {phases.isError && (
-        <Alert severity="error">
-          Could not load report phases.{" "}
-          <button onClick={() => phases.refetch()}>Retry</button>
+        <Alert
+          severity="error"
+          action={
+            <Button variant="text" onClick={() => phases.refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load report phases.
         </Alert>
       )}
-      <TextField
-        select
+      <ControlledSelect
+        name="phase"
+        required
         label="Phase"
-        value={phase}
-        onChange={(e) => setPhase(e.target.value)}
-        {...propsFor("phase")}
-      >
-        {(phases.data?.phases ?? []).map((p) => (
-          <MenuItem key={p} value={p}>
-            {p}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        select
+        placeholder="Select a phase"
+        clearable={false}
+        options={options(phases.data?.phases ?? [])}
+        onChange={() => form.clearErrors("phase")}
+      />
+      <ControlledSelect
+        name="frequency"
         label="Frequency (optional)"
-        value={frequency || "No frequency"}
-        onChange={(e) =>
-          setFrequency(e.target.value === "No frequency" ? "" : e.target.value)
-        }
-      >
-        {["No frequency", ...frequencies].map((f) => (
-          <MenuItem key={f} value={f}>
-            {f}
-          </MenuItem>
-        ))}
-      </TextField>
+        clearable={false}
+        placeholder="No frequency"
+        options={[
+          { value: "", label: "No frequency" },
+          ...options(frequencies),
+        ]}
+      />
     </Box>
   );
   return (
-    <FormProvider {...dates}>
+    <FormProvider {...form}>
       <ReportDocumentUploadForm
+        protectUpload
         accountProject={accountProject}
         title="Other Reports & Recurring Submissions"
         beforeSections={staff ? <DateReceivedField /> : undefined}

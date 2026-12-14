@@ -42,6 +42,7 @@ type ReportDocumentUploadFormProps = {
   // own errors (the form keeps the files listed either way) and navigates on success.
   onSubmit: (submission: ReportUploadSubmission) => Promise<void>;
   onCancel: () => void;
+  protectUpload?: boolean;
 };
 
 /**
@@ -62,6 +63,7 @@ export const ReportDocumentUploadForm = ({
   validate,
   onSubmit,
   onCancel,
+  protectUpload = false,
 }: ReportDocumentUploadFormProps) => {
   const layout = layoutProp ?? getReportUploadLayout(null, report?.report_type);
   const [primaryFiles, setPrimaryFiles] = useState<StagedFile[]>([]);
@@ -180,10 +182,19 @@ export const ReportDocumentUploadForm = ({
               />
 
               <Box sx={{ display: "flex", gap: 1 }}>
-                <Button color="secondary" onClick={onCancel}>
+                <Button
+                  color="secondary"
+                  variant={protectUpload ? "text" : undefined}
+                  disabled={protectUpload && isSubmitting}
+                  onClick={onCancel}
+                >
                   Cancel
                 </Button>
-                <Button onClick={handleSubmit} loading={isSubmitting}>
+                <Button
+                  variant={protectUpload ? "contained" : undefined}
+                  onClick={handleSubmit}
+                  loading={isSubmitting}
+                >
                   {submitLabel}
                 </Button>
               </Box>

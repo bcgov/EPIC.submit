@@ -21,6 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
     routeHolder.paramsFrom.push(options?.from);
     return { projectId: "7", reportPackageId: "42" };
   },
+  useBlocker: vi.fn(),
   Navigate: () => <div data-testid="navigate-error" />,
   notFound: () => new Error("not found"),
 }));
@@ -205,7 +206,14 @@ describe("Proponent report add-document page", () => {
     await user.click(screen.getByRole("option", {name: "Operations"}));
     await user.click(screen.getByRole("button", {name: "add to Upload Report or Recurring Submission"}));
     await user.click(screen.getByRole("button", {name: "add to Upload Supporting Documents"}));
+    let finishUpload!: () => void;
+    fileReport.mockReturnValueOnce(new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    }));
     await user.click(screen.getByRole("button", {name: "Submit to EAO"}));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    finishUpload();
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(true));
     expect(fileReport).toHaveBeenCalledWith(expect.objectContaining({
       url: "/packages/account-projects/7/other-reports", data: expect.objectContaining({
         ...(staff && {received_date: "2024-03-01"}),
