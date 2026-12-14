@@ -1,9 +1,9 @@
+import { CatchBoundary } from "@/components/Shared/CatchBoundary";
 import { useIsMobile } from "@/hooks/common";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
 import { Box } from "@mui/material";
 import {
-  CatchBoundary,
   createFileRoute,
   Outlet,
   redirect,
