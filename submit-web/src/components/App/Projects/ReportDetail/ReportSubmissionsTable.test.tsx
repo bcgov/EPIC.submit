@@ -345,6 +345,9 @@ it.each([true, false])("keeps identically named filings separate (staff=%s)", (s
   }));
   render(<OtherReportsDetail reportPackage={pkg} staff={staff} />);
   const [latest, previous] = screen.getAllByRole("table");
+  expect(latest.querySelectorAll("col")).toHaveLength(staff ? 6 : 5);
+  expect(previous.querySelector("colgroup")).toEqual(latest.querySelector("colgroup"));
+  expect(previous.querySelector("thead")).toBeNull();
   expect(latest).toHaveTextContent("second.pdf");
   expect(latest).not.toHaveTextContent("first.pdf");
   expect(previous).toHaveTextContent("first.pdf");

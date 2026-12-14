@@ -1,11 +1,16 @@
 import {
   Table,
   TableBody,
-  TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   Typography,
 } from "@mui/material";
+import { ConditionBadge } from "@/components/Shared/ConditionBadge";
+import {
+  SubmitTableCell,
+  SubmitTableHeadCell,
+} from "@/components/Shared/Table/common";
 import { SubmissionPackage } from "@/models/Package";
 import { StatusChip } from "@/components/Shared/StatusChip";
 import { FrequencyBadge } from "../ReportsRecurring/FrequencyBadge";
@@ -45,6 +50,10 @@ export function OtherReportsDetail({
     "Status",
   ];
   if (staff) columns.push("Actions");
+  // Let Document Name take the remaining space in every filing.
+  const widths = staff
+    ? [90, undefined, 147, 147, 147, 120]
+    : [90, undefined, 173, 154, 155];
   return (
     <>
       <Typography>
@@ -54,71 +63,103 @@ export function OtherReportsDetail({
       {groups.length === 0 && (
         <Typography>No documents have been submitted yet.</Typography>
       )}
-      {groups.map((group, index) => {
-        const files = filesByFiling.get(group.id) ?? [];
-        return (
-          <Table key={group.id} size="small" aria-label={group.report_name}>
-            {index === 0 && (
-              <TableHead>
-                <TableRow>
-                  {columns.map((name) => (
-                    <TableCell key={name}>{name}</TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-            )}
-            <TableBody>
-              <TableRow sx={{ bgcolor: "#F1F8FE" }}>
-                <TableCell
-                  colSpan={staff ? columns.length - 1 : columns.length}
-                  sx={{ fontWeight: "bold" }}
-                >
-                  {group.report_name} - {group.phase}{" "}
-                  <FrequencyBadge frequency={group.frequency} />
-                </TableCell>
-                {staff && reportPackage && (
-                  <TableCell align="right">
-                    <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
-                      <MoveReportButton
-                        projectId={reportPackage.account_project_id}
-                        group={group}
-                        count={files.length}
-                        packages={destinations}
-                      />
-                    </PermissionsGate>
-                  </TableCell>
-                )}
-              </TableRow>
-              {files.map((doc) => (
-                <TableRow key={doc.id}>
-                  <TableCell>{group.condition_reference}</TableCell>
-                  <TableCell>
-                    <DocumentNameCell submission={doc} />
-                  </TableCell>
-                  <TableCell>
-                    {doc.is_eao_uploaded ? "EAO" : doc.submitted_by}
-                  </TableCell>
-                  <TableCell>{group.submitted_on}</TableCell>
-                  <TableCell>
-                    <StatusChip
-                      label={getDocumentStatusLabel(doc)}
-                      theme={getDocumentStatusTheme(doc)}
-                    />
-                  </TableCell>
+      <TableContainer sx={{ minWidth: 0 }}>
+        {groups.map((group, index) => {
+          const files = filesByFiling.get(group.id) ?? [];
+          return (
+            <Table
+              key={group.id}
+              size="small"
+              aria-label={group.report_name}
+              sx={{
+                tableLayout: "fixed",
+                minWidth: staff ? 860 : 740,
+                borderCollapse: "separate",
+                borderSpacing: "0 4px",
+                mt: index ? 1 : 0,
+                overflowWrap: "anywhere",
+                "& tr > :nth-child(-n+2):not(:last-child), & td:only-child": {
+                  pl: "16px !important",
+                },
+                "& td:last-of-type": { pr: "16px !important" },
+              }}
+            >
+              <colgroup>
+                {columns.map((name, i) => (
+                  <col key={name} style={{ width: widths[i] }} />
+                ))}
+              </colgroup>
+              {index === 0 && (
+                <TableHead>
+                  <TableRow>
+                    {columns.map((name) => (
+                      <SubmitTableHeadCell
+                        key={name}
+                        align={name === "Actions" ? "right" : "left"}
+                      >
+                        {name}
+                      </SubmitTableHeadCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+              )}
+              <TableBody>
+                <TableRow sx={{ bgcolor: "#F1F8FE" }}>
+                  <SubmitTableCell
+                    colSpan={staff ? columns.length - 1 : columns.length}
+                    sx={{ fontWeight: "bold" }}
+                  >
+                    {group.report_name} - {group.phase}{" "}
+                    <FrequencyBadge frequency={group.frequency} />
+                  </SubmitTableCell>
                   {staff && reportPackage && (
-                    <TableCell align="right">
-                      <StaffActionsCell
-                        submission={doc}
-                        reportPackage={reportPackage}
-                      />
-                    </TableCell>
+                    <SubmitTableCell align="right">
+                      <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
+                        <MoveReportButton
+                          projectId={reportPackage.account_project_id}
+                          group={group}
+                          count={files.length}
+                          packages={destinations}
+                        />
+                      </PermissionsGate>
+                    </SubmitTableCell>
                   )}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        );
-      })}
+                {files.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <SubmitTableCell>
+                      <ConditionBadge
+                        conditionNumber={group.condition_reference}
+                      />
+                    </SubmitTableCell>
+                    <SubmitTableCell>
+                      <DocumentNameCell submission={doc} />
+                    </SubmitTableCell>
+                    <SubmitTableCell>
+                      {doc.is_eao_uploaded ? "EAO" : doc.submitted_by}
+                    </SubmitTableCell>
+                    <SubmitTableCell>{group.submitted_on}</SubmitTableCell>
+                    <SubmitTableCell>
+                      <StatusChip
+                        label={getDocumentStatusLabel(doc)}
+                        theme={getDocumentStatusTheme(doc)}
+                      />
+                    </SubmitTableCell>
+                    {staff && reportPackage && (
+                      <SubmitTableCell align="right">
+                        <StaffActionsCell
+                          submission={doc}
+                          reportPackage={reportPackage}
+                        />
+                      </SubmitTableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          );
+        })}
+      </TableContainer>
     </>
   );
 }
