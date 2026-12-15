@@ -15,7 +15,7 @@ from submit_api.models import ItemType, PackageItemType, PackageType, db
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.schemas.package_type_transfer import EXPORT_FORMAT, EXPORT_VERSION
 from submit_api.services.item_type_admin_service import BUILT_IN_LAYOUT_ITEM_TYPES, ItemTypeAdminService
-from submit_api.services.package_type_admin_service import PackageTypeAdminService
+from submit_api.services.package_type_admin_service import MANDATORY_SYNC_WARNING, PackageTypeAdminService
 from submit_api.services.package_type_service import PackageTypeService
 
 
@@ -121,10 +121,10 @@ class PackageTypeTransferService:
                 warnings.append('Existing packages keep the items they were created with.')
 
         if config['mandatory'] and not was_mandatory:
-            warnings.append('Works already in this phase receive the package on their next phase sync.')
+            warnings.append(MANDATORY_SYNC_WARNING)
         warnings.extend(PackageTypeAdminService._phase_warnings(package_type))  # pylint: disable=protected-access
         warnings.extend(
-            f"'{item['name']}' keeps its built-in upload layout; the layout in the file was not applied."
+            f"{item['name']} keeps its built-in upload layout. The layout in the file wasn't used."
             for item in item_type_results if item['action'] == 'layout_kept'
         )
 

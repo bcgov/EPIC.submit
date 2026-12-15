@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Button, Divider, Skeleton, Stack, Switch, Typography } from "@mui/material";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Box, Button, Skeleton, Stack, Switch, Typography } from "@mui/material";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Controller, FormProvider, Resolver, useForm } from "react-hook-form";
 import { useNavigate } from "@tanstack/react-router";
@@ -41,6 +41,7 @@ const LIST_PATH = "/staff/configurations/package-types";
 const FIELD_SPACING = 4.5;
 
 const APPROVAL_OPTIONS = [
+  { value: "", label: "None" },
   {
     value: "A",
     label: "Type A: verify and acknowledge optional",
@@ -166,6 +167,13 @@ const PackageTypeFormBody = ({
     const pending = takeNotice();
     if (pending) setNotice(pending);
   }, [takeNotice]);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // Bring the saved-with-warnings notice into view and focus, so it is read before anything else.
+  useEffect(() => {
+    if (!notice || !noticeRef.current) return;
+    noticeRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    noticeRef.current.focus();
+  }, [notice]);
 
   const catalog = useMemo(() => {
     const byId = new Map(catalogFromLookups.map((item) => [item.id, item]));
@@ -265,7 +273,7 @@ const PackageTypeFormBody = ({
       <Box component="form" noValidate onSubmit={handleSubmit(onSubmit)} aria-label="Package type">
         <Stack spacing={FIELD_SPACING}>
           {notice && (
-            <Alert severity="warning" onClose={() => setNotice(null)}>
+            <Alert severity="warning" onClose={() => setNotice(null)} ref={noticeRef} tabIndex={-1}>
               <Typography>{notice.heading}</Typography>
               {notice.warnings.map((warning) => (
                 <Typography key={warning}>{warning}</Typography>
@@ -338,15 +346,16 @@ const PackageTypeFormBody = ({
               <ConfigField
                 name="approval_type"
                 label="Approval type"
+                helperText="How staff review documents in this package type. Can't be changed once packages exist."
               >
                 {(field) => (
                   <ControlledSelect
                     name="approval_type"
-                    placeholder="None"
                     options={APPROVAL_OPTIONS}
+                    clearable={false}
                     helperText=""
                     disabled={locked}
-                    slotProps={selectSlotProps(field)}
+                    slotProps={selectSlotProps(field, APPROVAL_OPTIONS)}
                     fullWidth
                   />
                 )}
@@ -413,6 +422,7 @@ const PackageTypeFormBody = ({
                 name="success_message"
                 label="Success message"
                 optional
+                fullWidth
                 controlShowsError
                 helperText="Shown to proponents and holders after they submit. Type {{contact_email}} to add the EAO contact email as a link."
               >
@@ -430,7 +440,6 @@ const PackageTypeFormBody = ({
               </ConfigField>
             </Stack>
           </Box>
-          <Divider />
           {hasPhaseRange ? (
             <PhaseRangeFields lookups={lookups} disabled={locked} />
           ) : (
@@ -438,11 +447,11 @@ const PackageTypeFormBody = ({
               This package type is not tied to a phase range, so there are no phases to configure.
             </Alert>
           )}
-          <Divider />
           <ItemTypesEditor
             catalog={catalog}
             inUseIds={inUseIds}
             fixed={Boolean(detail?.item_types_fixed)}
+            locked={locked}
             error={formState.errors.item_types?.message ?? formState.errors.item_types?.root?.message}
           />
           {errorMessage && <Alert severity="error">{errorMessage}</Alert>}

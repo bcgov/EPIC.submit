@@ -16,18 +16,20 @@ import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useUpdateItemType } from "@/hooks/api/usePackageTypeAdmin";
 import { AdminItemType, ItemTypeMethod } from "@/models/PackageTypeAdmin";
 import { getApiErrorMessage } from "@/utils/apiError";
+import { ConfigField } from "../ConfigField";
 import { defaultUploadConfig } from "./uploadConfigUtils";
 
 type ChangeMethodDialogProps = Readonly<{
   open: boolean;
   itemType: AdminItemType;
   onClose: () => void;
-  onSaved: (itemType: AdminItemType) => void;
+  /** Called after the change is saved; the item type queries refetch on their own. */
+  onSaved?: (itemType: AdminItemType) => void;
 }>;
 
 const METHOD_LABEL: Record<ItemTypeMethod, string> = {
   DOCUMENT_UPLOAD: "Document upload",
-  FORM_SUBMISSION: "Form submission",
+  FORM_SUBMISSION: "Form",
 };
 
 const OTHER_METHOD: Record<ItemTypeMethod, ItemTypeMethod> = {
@@ -38,11 +40,13 @@ const OTHER_METHOD: Record<ItemTypeMethod, ItemTypeMethod> = {
 /** Switch the submission method of an item type that no package contains yet. */
 export const ChangeMethodDialog = ({ open, itemType, onClose, onSaved }: ChangeMethodDialogProps) => {
   const [method, setMethod] = useState<ItemTypeMethod>(OTHER_METHOD[itemType.submission_method]);
+  const [error, setError] = useState<string | null>(null);
   const { mutate: updateItemType, isPending } = useUpdateItemType();
   const unchanged = method === itemType.submission_method;
   const sharedWith = itemType.package_types.map((usage) => usage.title || usage.name);
 
-  const save = () =>
+  const save = () => {
+    setError(null);
     updateItemType(
       {
         itemTypeId: itemType.id,
@@ -54,13 +58,14 @@ export const ChangeMethodDialog = ({ open, itemType, onClose, onSaved }: ChangeM
       {
         onSuccess: (saved: AdminItemType) => {
           notify.success(`Submission method changed to ${METHOD_LABEL[method].toLowerCase()}`);
-          onSaved(saved);
+          onSaved?.(saved);
           onClose();
         },
-        onError: (error: unknown) =>
-          notify.error(getApiErrorMessage(error, "Failed to change the submission method")),
+        onError: (failure: unknown) =>
+          setError(getApiErrorMessage(failure, "Failed to change the submission method")),
       },
     );
+  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="change-method-title">
@@ -76,31 +81,40 @@ export const ChangeMethodDialog = ({ open, itemType, onClose, onSaved }: ChangeM
               Used by {sharedWith.join(", ")}. The change applies to every package type that uses this item type.
             </Alert>
           )}
-          <TextField
-            select
-            label="New submission method"
-            value={method}
-            onChange={(event) => setMethod(event.target.value as ItemTypeMethod)}
-            fullWidth
-          >
-            {(Object.keys(METHOD_LABEL) as ItemTypeMethod[]).map((value) => (
-              <MenuItem key={value} value={value}>
-                {METHOD_LABEL[value]}
-              </MenuItem>
-            ))}
-          </TextField>
+          <ConfigField name="submission_method" label="New submission method">
+            {({ labelId, describedBy }) => (
+              <TextField
+                select
+                value={method}
+                onChange={(event) => setMethod(event.target.value as ItemTypeMethod)}
+                slotProps={{
+                  select: {
+                    labelId,
+                    SelectDisplayProps: { "aria-describedby": describedBy || undefined },
+                  },
+                }}
+                fullWidth
+              >
+                {(Object.keys(METHOD_LABEL) as ItemTypeMethod[]).map((value) => (
+                  <MenuItem key={value} value={value}>
+                    {METHOD_LABEL[value]}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          </ConfigField>
           {!unchanged && method === "FORM_SUBMISSION" && (
             <Alert severity="warning">
               The upload layout of this item type is removed. A form item type needs a form built into the
-              application; without one, the section opens an empty page for proponents.
+              application. Without one, the section opens an empty page for proponents and holders.
             </Alert>
           )}
           {!unchanged && method === "DOCUMENT_UPLOAD" && (
             <Alert severity="info">
-              The item type starts with a single main upload section, which you can change with
-              &quot;Configure upload&quot;.
+              The item type starts with one main upload section. Change it on this page after you save.
             </Alert>
           )}
+          {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>

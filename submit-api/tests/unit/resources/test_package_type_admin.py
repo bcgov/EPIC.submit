@@ -271,7 +271,10 @@ class TestPackageTypeUpdate:
         data = response.get_json()
         assert data['title'] == 'New title' and data['mandatory'] is True
         assert data['approval_type'] == 'A' and data['success_message'] == 'keep me'
-        assert any('next phase sync' in warning for warning in data['warnings'])
+        assert (
+            'Works already in the phase get this package the next time EPIC.submit updates from EPIC.track.'
+            in data['warnings']
+        )
 
     def test_update_allows_approval_and_versioning_changes_without_packages(self, client, session, admin_headers):
         """Locked settings can change while no package uses the package type."""

@@ -32,7 +32,7 @@ type ImportPackageTypeDialogProps = Readonly<{
 
 const ACTION_TEXT: Record<PackageTypeImportResult["action"], string> = {
   created: "A new package type will be created.",
-  updated: "The existing package type with this name and phase range will be updated.",
+  updated: "The existing package type with this system name and phase range will be updated.",
   unchanged: "The package type already matches this file. Nothing will change.",
 };
 
@@ -172,7 +172,7 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
           {preview && (
             <Stack spacing={1} data-testid="import-preview">
               <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>
-                {preview.package_type.title} ({preview.package_type.name})
+                {preview.package_type.title} (system name: {preview.package_type.name})
               </Typography>
               <Typography variant="body2">{describePhaseRange(preview.package_type.phase_range)}</Typography>
               <Alert severity={preview.action === "unchanged" ? "success" : "info"}>

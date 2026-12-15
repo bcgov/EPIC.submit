@@ -2,14 +2,12 @@ import { useMemo } from "react";
 import {
   Alert,
   Box,
-  Chip,
   FormControlLabel,
   IconButton,
   MenuItem,
   Stack,
   Switch,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
@@ -17,7 +15,10 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
 import { BCDesignTokens } from "epic.theme";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
+import { ConfigField } from "../ConfigField";
 import { PackageTypeFormValues } from "./packageTypeFormUtils";
 
 type ItemTypesEditorProps = Readonly<{
@@ -27,6 +28,8 @@ type ItemTypesEditorProps = Readonly<{
   inUseIds: ReadonlySet<number>;
   /** Item types coded in the application (Management Plan, IEM): only their order can change. */
   fixed?: boolean;
+  /** Packages already use the package type, so Required changes reach packages in progress. */
+  locked?: boolean;
   error?: string;
 }>;
 
@@ -39,6 +42,7 @@ export const ItemTypesEditor = ({
   catalog,
   inUseIds,
   fixed = false,
+  locked = false,
   error,
 }: ItemTypesEditorProps) => {
   const { control } = useFormContext<PackageTypeFormValues>();
@@ -53,12 +57,17 @@ export const ItemTypesEditor = ({
 
   return (
     <Box>
-      <Typography variant="h6" sx={{ mb: 0.5 }}>
-        Item types
+      <BarBlueTitle title="Item types" />
+      <Typography variant="body2" sx={{ mt: 1, mb: 2, color: BCDesignTokens.typographyColorSecondary }}>
+        The sections of the package, in the order proponents and holders see them. Only item types from
+        the Item Types tab can be added. Change their upload layout there.
       </Typography>
-      <Typography variant="body2" sx={{ mb: 2, color: BCDesignTokens.typographyColorPlaceholder }}>
-        The sections of the package, in the order proponents see them. Only item types already configured on the Item Types tab can be added; change their upload configuration there.
-      </Typography>
+      {locked && (
+        <Typography variant="body2" sx={{ mb: 2, color: BCDesignTokens.typographyColorSecondary }}>
+          Changes to Required apply straight away, including to packages in progress. Proponents and
+          holders must complete a newly required section before they can submit.
+        </Typography>
+      )}
       {fixed && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The submission flow of this package type is coded in the application, so its item types cannot be
@@ -66,11 +75,6 @@ export const ItemTypesEditor = ({
         </Alert>
       )}
 
-      {error && (
-        <Typography role="alert" variant="body2" sx={{ mb: 1, color: BCDesignTokens.typographyColorDanger }}>
-          {error}
-        </Typography>
-      )}
 
       <Stack spacing={1} sx={{ mb: 2 }}>
         {fields.map((field, index) => {
@@ -88,16 +92,21 @@ export const ItemTypesEditor = ({
                 gap: 1,
                 flexWrap: "wrap",
                 border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
-                borderRadius: "4px",
+                borderRadius: BCDesignTokens.layoutBorderRadiusMedium,
                 p: 1,
                 pl: 2,
               }}
             >
-              <Typography sx={{ fontWeight: 700, flex: 1, minWidth: 200 }}>{name}</Typography>
-              {itemType && (
-                <Chip size="small" variant="outlined" label={METHOD_LABEL[itemType.submission_method]} />
-              )}
-              {itemType?.built_in_layout && <Chip size="small" label="Built-in layout" />}
+              <Box sx={{ flex: 1, minWidth: 200 }}>
+                <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>{name}</Typography>
+                {inUse && !fixed && (
+                  <Typography variant="body2" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+                    Packages already contain this item type, so it can't be removed.
+                  </Typography>
+                )}
+              </Box>
+              {itemType && <StatusChip label={METHOD_LABEL[itemType.submission_method]} theme="neutral" />}
+              {itemType?.built_in_layout && <StatusChip label="Built-in layout" theme="info" />}
               <Controller
                 control={control}
                 name={`item_types.${index}.is_required`}
@@ -128,21 +137,9 @@ export const ItemTypesEditor = ({
               >
                 <ArrowDownwardIcon fontSize="small" />
               </IconButton>
-              <Tooltip
-                title={
-                  fixed
-                    ? "The item types of this package type are fixed"
-                    : inUse
-                      ? "Existing packages already contain this item type"
-                      : ""
-                }
-              >
-                <span>
-                  <IconButton aria-label={`Remove ${name}`} onClick={() => remove(index)} disabled={inUse || fixed}>
-                    <DeleteOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <IconButton aria-label={`Remove ${name}`} onClick={() => remove(index)} disabled={inUse || fixed}>
+                <DeleteOutlinedIcon fontSize="small" />
+              </IconButton>
             </Box>
           );
         })}
@@ -153,25 +150,32 @@ export const ItemTypesEditor = ({
         )}
       </Stack>
 
-      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
-        <TextField
-          select
-          size="small"
-          label="Add an item type"
-          value=""
-          onChange={(event) =>
-            append({ item_type_id: Number(event.target.value), is_required: true })
-          }
-          disabled={available.length === 0 || fixed}
-          sx={{ minWidth: 320 }}
-        >
-          {available.map((itemType) => (
-            <MenuItem key={itemType.id} value={itemType.id}>
-              {itemType.name} ({METHOD_LABEL[itemType.submission_method]})
-            </MenuItem>
-          ))}
-        </TextField>
-      </Stack>
+      <ConfigField name="item_types" label="Add an item type" error={error}>
+        {({ labelId, describedBy }) => (
+          <TextField
+            select
+            size="small"
+            value=""
+            onChange={(event) =>
+              append({ item_type_id: Number(event.target.value), is_required: true })
+            }
+            disabled={available.length === 0 || fixed}
+            slotProps={{
+              select: {
+                labelId,
+                SelectDisplayProps: { "aria-describedby": describedBy || undefined },
+              },
+            }}
+            fullWidth
+          >
+            {available.map((itemType) => (
+              <MenuItem key={itemType.id} value={itemType.id}>
+                {itemType.name} ({METHOD_LABEL[itemType.submission_method]})
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+      </ConfigField>
 
     </Box>
   );

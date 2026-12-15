@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ChangeMethodDialog } from "./ChangeMethodDialog";
 import { useUpdateItemType } from "@/hooks/api/usePackageTypeAdmin";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
@@ -40,8 +40,12 @@ describe("ChangeMethodDialog", () => {
   it("offers the other method and warns that the layout is removed", () => {
     renderDialog();
 
-    expect(screen.getByRole("combobox", { name: "New submission method" })).toHaveTextContent("Form submission");
-    expect(screen.getByText(/upload layout of this item type is removed/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "New submission method" })).toHaveTextContent("Form");
+    expect(
+      screen.getByText(
+        "The upload layout of this item type is removed. A form item type needs a form built into the application. Without one, the section opens an empty page for proponents and holders.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Used by Detailed Project Description/)).toBeInTheDocument();
   });
 
@@ -56,7 +60,7 @@ describe("ChangeMethodDialog", () => {
     expect(variables).toEqual({ itemTypeId: 7, data: { submission_method: "FORM_SUBMISSION" } });
     const saved = itemType({ submission_method: "FORM_SUBMISSION", upload_config: null });
     callbacks.onSuccess(saved);
-    expect(notify.success).toHaveBeenCalledWith("Submission method changed to form submission");
+    expect(notify.success).toHaveBeenCalledWith("Submission method changed to form");
     expect(onSaved).toHaveBeenCalledWith(saved);
     expect(onClose).toHaveBeenCalled();
   });
@@ -64,7 +68,9 @@ describe("ChangeMethodDialog", () => {
   it("switches a form item type to document upload with a starting layout", () => {
     renderDialog({ submission_method: "FORM_SUBMISSION", upload_config: null });
 
-    expect(screen.getByText(/starts with a single main upload section/)).toBeInTheDocument();
+    expect(
+      screen.getByText("The item type starts with one main upload section. Change it on this page after you save."),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Change method" }));
 
     expect(mutate.mock.calls[0][0]).toEqual({
@@ -91,11 +97,33 @@ describe("ChangeMethodDialog", () => {
     renderDialog();
 
     fireEvent.click(screen.getByRole("button", { name: "Change method" }));
-    mutate.mock.calls[0][1].onError({
-      isAxiosError: true,
-      response: { data: { message: "1 package(s) already contain this item type." } },
-    });
+    act(() =>
+      mutate.mock.calls[0][1].onError({
+        isAxiosError: true,
+        response: { data: { message: "1 package already contains this item type." } },
+      }),
+    );
 
-    expect(notify.error).toHaveBeenCalledWith("1 package(s) already contain this item type.");
+    expect(screen.getByText("1 package already contains this item type.")).toBeInTheDocument();
+    expect(notify.error).not.toHaveBeenCalled();
+  });
+
+  it("says document upload in the success message when switching to it", () => {
+    renderDialog({ submission_method: "FORM_SUBMISSION", upload_config: null });
+
+    fireEvent.click(screen.getByRole("button", { name: "Change method" }));
+    mutate.mock.calls[0][1].onSuccess(itemType());
+
+    expect(notify.success).toHaveBeenCalledWith("Submission method changed to document upload");
+  });
+
+  it("works without an onSaved callback", () => {
+    const onClose = vi.fn();
+    render(<ChangeMethodDialog open itemType={itemType()} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Change method" }));
+    mutate.mock.calls[0][1].onSuccess(itemType());
+
+    expect(onClose).toHaveBeenCalled();
   });
 });

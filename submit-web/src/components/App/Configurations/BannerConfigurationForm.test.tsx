@@ -30,7 +30,8 @@ vi.mock("@/components/Shared/LexicalEditor/LexicalEditor", () => ({
   }) => (
     <div>
       <div data-testid="editor-default">{defaultHtml}</div>
-      {errorMsg && <div data-testid="editor-error">{errorMsg}</div>}
+      {/* The real editor shows an error only as a red border. */}
+      {errorMsg && <div data-testid="editor-error-border" />}
       <button
         type="button"
         onClick={() =>
@@ -78,6 +79,27 @@ describe("BannerConfigurationForm", () => {
     expect(screen.getByText("Content")).toBeInTheDocument();
     expect(screen.getByText("edit-content")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toBeInTheDocument();
+  });
+
+  it("lays out Show banner like the other switches, with its helper and On or Off", () => {
+    mockGet.mockReturnValue({ data: [], isLoading: false } as any);
+    render(<BannerConfigurationForm />);
+
+    const toggle = screen.getByRole("switch", { name: "Show banner" });
+    expect(toggle).toHaveAccessibleDescription("Shows the banner on the public welcome page.");
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    expect(screen.queryByText("Disabled")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByText("On")).toBeInTheDocument();
+  });
+
+  it("labels the type select and the content group", () => {
+    mockGet.mockReturnValue({ data: [], isLoading: false } as any);
+    render(<BannerConfigurationForm />);
+
+    expect(screen.getByRole("combobox", { name: "Type" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Content" })).toBeInTheDocument();
   });
 
   it("prefills content from the active banner", () => {
