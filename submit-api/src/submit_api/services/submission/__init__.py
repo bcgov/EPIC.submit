@@ -38,6 +38,13 @@ from submit_api.utils.submission_validation import MISSING_SECTION_FILE_MESSAGE
 from submit_api.utils.constants import BC_TIMEZONE
 from submit_api.utils.token_info import TokenInfo
 
+# Item statuses a client may send when creating or editing a submission.
+CLIENT_SETTABLE_ITEM_STATUSES = frozenset({
+    ItemStatus.NEW.value,
+    ItemStatus.PARTIALLY_COMPLETED.value,
+    ItemStatus.COMPLETED.value,
+})
+
 
 class SubmissionService:
     """Submission management service."""
@@ -143,6 +150,7 @@ class SubmissionService:
             if request_data.get("received_date"):
                 raise UnprocessableEntityError("A received date is only allowed for documents added by the EAO.")
             cls._validate_package_not_acknowledged(item_id)
+            cls._validate_client_item_status(request_data.get("status"))
         is_geospatial = False
         with session_scope() as session:
             submission_type = request_data.get("type")
@@ -255,6 +263,7 @@ class SubmissionService:
     @classmethod
     def edit_submission_form(cls, submission_id, request):
         """Edit a submission form."""
+        cls._validate_client_item_status(request.get("status"))
         with session_scope() as session:
             submission = cls.get_submission_by_id_and_validate_edit(submission_id)
             cls._check_assigned_on_package(submission.item_id)
@@ -347,6 +356,17 @@ class SubmissionService:
                 f"for {approval_type.value} packages. "
                 f"Valid transitions: {sorted(s.value for s in allowed)}"
             )
+
+    @staticmethod
+    def _validate_client_item_status(status):
+        """Reject item statuses a client may not set.
+
+        Clients only move an item through the completion flow. Review and staff
+        outcomes (PROVIDED, APPROVED, ...) are set by their own services.
+        """
+        if status and status not in CLIENT_SETTABLE_ITEM_STATUSES:
+            current_app.logger.warning(f"Rejected client-supplied item status {status!r}.")
+            raise BadRequestError("This status cannot be set on a submission item.")
 
     @classmethod
     def update_submission_item_status(cls, item_id, status, session):
