@@ -37,11 +37,10 @@ def _find_previous_version_item(item_id):
     if package.version.version <= 1:
         return None
 
-    # Find the previous version's package
-    previous_version = PackageVersionModel.query.filter_by(
-        original_package_id=package.version.original_package_id,
-        version=package.version.version - 1
-    ).first()
+    # Find the previous version's package, skipping deleted versions
+    previous_version = PackageVersionModel.get_previous_live(
+        package.version.original_package_id, package.version.version
+    )
 
     if not previous_version or not previous_version.package:
         return None
@@ -448,11 +447,10 @@ class DocumentSubmissionCreator(SubmissionCreatorFactory):
         if package.version.version <= 1:
             return None
 
-        # Find the previous version's package
-        previous_version = PackageVersionModel.query.filter_by(
-            original_package_id=package.version.original_package_id,
-            version=package.version.version - 1
-        ).first()
+        # Find the previous version's package, skipping deleted versions
+        previous_version = PackageVersionModel.get_previous_live(
+            package.version.original_package_id, package.version.version
+        )
 
         if not previous_version or not previous_version.package:
             return None

@@ -376,3 +376,43 @@ class TestReconcileWork:
         """Reconciling a work that does not exist is a not-found error."""
         with pytest.raises(ResourceNotFoundError):
             WorkPhaseSyncService.reconcile_work(-1)
+
+
+def _delete(session, package):
+    """Soft-delete the package."""
+    package.is_deleted = True
+    session.add(package)
+    session.commit()
+
+
+def test_deleted_package_is_not_archived(session):
+    """A deleted draft is left alone, so the work does not report archived packages nobody can see."""
+    scenario = Scenario(session)
+    package = scenario.package(scenario.package_type(PackageApprovalType.A), ["NEW"])
+    _delete(session, package)
+
+    assert WorkPhaseSyncService.archive_out_of_phase_packages(scenario.work.id) == 0
+    assert _archived(package) is None
+    assert AccountProjectWork.query.get(scenario.account_project_work.id).has_archived_packages is False
+
+
+def test_withdrawn_version_is_archived_when_its_draft_was_deleted(session):
+    """The deleted draft does not count as the lineage's latest version, so the withdrawn version is archived."""
+    scenario = Scenario(session)
+    package_type = scenario.package_type(PackageApprovalType.A, mandatory=True)
+    withdrawn = scenario.package(package_type, ["WITHDRAWN"])
+    draft = scenario.package(package_type, ["NEW"], original_package_id=withdrawn.id, version=2)
+    _delete(session, draft)
+
+    assert WorkPhaseSyncService.archive_out_of_phase_packages(scenario.work.id) == 1
+    assert _archived(withdrawn) is not None
+
+
+def test_deleted_package_does_not_count_as_existing_for_the_work(session):
+    """The phase sync can create a mandatory package again once the previous one was deleted."""
+    scenario = Scenario(session)
+    package_type = scenario.package_type(PackageApprovalType.A, mandatory=True)
+    package = scenario.package(package_type, ["NEW"])
+    _delete(session, package)
+
+    assert Package.exists_for_work_and_type(scenario.account_project_work.id, package_type.id) is False

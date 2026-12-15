@@ -610,7 +610,11 @@ export default function SubmissionPage() {
                   packageTypeName={
                     submissionPackage.type.title || submissionPackage.type.name
                   }
-                  nextPackageNumber={(currentPackageVersion?.version || 1) + 1}
+                  nextPackageNumber={
+                    latestVersionNumber > currentVersionNumber
+                      ? latestVersionNumber
+                      : undefined
+                  }
                 />
               </When>
               <When condition={showSubmissionConfirmation}>

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   redirectTo: vi.fn(),
   roles: [] as { account_project_id: number; permissions: string[] }[],
+  versions: [] as unknown[],
 }));
 
 vi.mock("@/store/accountStore", () => ({
@@ -42,7 +43,7 @@ vi.mock("@/hooks/api/usePackages", () => ({
     data: mocks.submissionPackage,
     isFetching: false,
   }),
-  useGetPackageVersionsByOriginalPackageId: () => ({ data: [] }),
+  useGetPackageVersionsByOriginalPackageId: () => ({ data: mocks.versions }),
   useUpdateStateSubmissionPackage: () => ({
     mutate: mocks.mutate,
     isPending: false,
@@ -423,5 +424,40 @@ describe("proponent submission page: delete", () => {
     rerender(<SubmissionPage />);
 
     expect(mocks.redirectTo).not.toHaveBeenCalledWith("/error");
+  });
+});
+
+describe("proponent submission page: withdrawal banner", () => {
+  const packageVersion = (version: number, packageId: number) => ({
+    id: version,
+    original_package_id: 10,
+    package_id: packageId,
+    version,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isItemReady.mockReturnValue(true);
+    mocks.unaddressedSections.mockReturnValue([]);
+    mocks.submissionPackage = makePackage({ status: [PACKAGE_STATUS.WITHDRAWN.value] });
+  });
+
+  afterEach(() => {
+    mocks.versions = [];
+  });
+
+  it("points to the draft the withdrawal created", () => {
+    mocks.versions = [packageVersion(2, 11), packageVersion(1, 10)];
+    render(<SubmissionPage />);
+
+    expect(screen.getByText(/select Package 2 above/)).toBeInTheDocument();
+  });
+
+  it("points to New Submission once that draft was deleted", () => {
+    mocks.versions = [packageVersion(1, 10)];
+    render(<SubmissionPage />);
+
+    expect(screen.getByText(/select "New Submission" above/)).toBeInTheDocument();
+    expect(screen.queryByText(/select Package \d+ above/)).not.toBeInTheDocument();
   });
 });

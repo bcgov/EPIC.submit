@@ -5,7 +5,8 @@ import { BCDesignTokens } from "epic.theme";
 
 type WithdrawalBannerProps = {
   packageTypeName: string;
-  nextPackageNumber: number;
+  // The draft the withdrawal created; absent once that draft has been deleted.
+  nextPackageNumber?: number;
 };
 
 const WithdrawalBanner = ({ packageTypeName, nextPackageNumber }: WithdrawalBannerProps) => {
@@ -19,8 +20,9 @@ const WithdrawalBanner = ({ packageTypeName, nextPackageNumber }: WithdrawalBann
     >
       <Typography variant="body1" color={BCDesignTokens.typographyColorPrimary}>
         Your {packageTypeName} has been withdrawn. To submit a new{" "}
-        {packageTypeName} package, select Package {nextPackageNumber} above,
-        upload your documents, and click the "Submit to EAO" button.
+        {packageTypeName} package, select{" "}
+        {nextPackageNumber ? `Package ${nextPackageNumber}` : '"New Submission"'}{" "}
+        above, upload your documents, and click the "Submit to EAO" button.
       </Typography>
       <Typography
         variant="body1"

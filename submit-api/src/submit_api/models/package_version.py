@@ -41,3 +41,12 @@ class PackageVersion(db.Model):
             package_version for package_version in cls.get_all_by_original_package_id(original_package_id)
             if not (package_version.package and package_version.package.is_deleted)
         ]
+
+    @classmethod
+    def get_previous_live(cls, original_package_id: int, version: int):
+        """Return the highest version below ``version`` whose package is not deleted, or None."""
+        return next(
+            (package_version for package_version in cls.get_live_by_original_package_id(original_package_id)
+             if package_version.version < version),
+            None
+        )

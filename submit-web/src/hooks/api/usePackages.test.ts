@@ -598,11 +598,13 @@ describe("useDeletePackage", () => {
     vi.clearAllMocks();
   });
 
-  it("marks cached version lists stale so a deleted version drops out", async () => {
+  it("drops the deleted package from cache and marks cached version lists stale", async () => {
     mockSubmitRequest.mockResolvedValue({});
     const { queryClient, wrapper } = createWrapper();
     const versionsKey = [QUERY_KEY.PACKAGE_VERSIONS, 30];
+    const packageKey = [QUERY_KEY.SUBMISSION_PACKAGE, 10];
     queryClient.setQueryData(versionsKey, [{ version: 2 }, { version: 1 }]);
+    queryClient.setQueryData(packageKey, pkg);
 
     const { result } = renderHook(() => useDeletePackage(), { wrapper });
 
@@ -619,6 +621,8 @@ describe("useDeletePackage", () => {
       method: "delete",
     });
     expect(queryClient.getQueryState(versionsKey)?.isInvalidated).toBe(true);
+    // Removed, not just invalidated, so Back cannot show the deleted package from cache.
+    expect(queryClient.getQueryState(packageKey)).toBeUndefined();
   });
 });
 

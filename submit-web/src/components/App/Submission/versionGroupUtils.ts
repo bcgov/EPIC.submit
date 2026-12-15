@@ -7,17 +7,27 @@ import {
 // NO_REVISION_REQUIRED is the proponent-facing (non-canonical) mapping of the
 // SATISFIED status (see package_service._map_canonical_statuses), so the entity
 // side must treat it as an eligible terminal success state too.
+// WITHDRAWN: a withdrawal creates the next version as a draft, so a withdrawn package
+// is only the latest version once that draft has been deleted.
 export const PROPONENT_CREATE_ELIGIBLE_STATUSES: (
   | PackageStatus
   | NonCanonicalPackageStatus
-)[] = ["APPROVED", "ACCEPTED", "SATISFIED", "REVIEWED", "NO_REVISION_REQUIRED", "PROVIDED"];
+)[] = [
+  "APPROVED",
+  "ACCEPTED",
+  "SATISFIED",
+  "REVIEWED",
+  "NO_REVISION_REQUIRED",
+  "PROVIDED",
+  "WITHDRAWN",
+];
 
 /**
  * Determines whether the proponent user can create a new package version.
  * Button is visible only when:
  * 1. User is a proponent (not staff)
  * 2. User is viewing the latest package version
- * 3. Package status includes one of the terminal success states (APPROVED, ACCEPTED, SATISFIED, REVIEWED, NO_REVISION_REQUIRED)
+ * 3. Package status includes one of PROPONENT_CREATE_ELIGIBLE_STATUSES
  */
 export function canProponentCreateNewVersion({
   isProponent,

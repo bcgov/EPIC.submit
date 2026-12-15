@@ -98,6 +98,24 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
       expect(result).toBe(true);
     });
 
+    it("returns true for a withdrawn package that is the latest version again (its draft was deleted)", () => {
+      const result = canProponentCreateNewVersion({
+        isProponent: true,
+        isLatestVersion: true,
+        packageStatus: ["WITHDRAWN"],
+      });
+      expect(result).toBe(true);
+    });
+
+    it("returns false for a withdrawn package that has a later draft", () => {
+      const result = canProponentCreateNewVersion({
+        isProponent: true,
+        isLatestVersion: false,
+        packageStatus: ["WITHDRAWN"],
+      });
+      expect(result).toBe(false);
+    });
+
     it("returns false when status is empty array", () => {
       const result = canProponentCreateNewVersion({
         isProponent: true,
@@ -128,7 +146,7 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
   });
 
   describe("PROPONENT_CREATE_ELIGIBLE_STATUSES", () => {
-    it("contains APPROVED, ACCEPTED, SATISFIED, REVIEWED, NO_REVISION_REQUIRED, and PROVIDED", () => {
+    it("contains APPROVED, ACCEPTED, SATISFIED, REVIEWED, NO_REVISION_REQUIRED, PROVIDED and WITHDRAWN", () => {
       expect(PROPONENT_CREATE_ELIGIBLE_STATUSES).toEqual([
         "APPROVED",
         "ACCEPTED",
@@ -136,6 +154,7 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
         "REVIEWED",
         "NO_REVISION_REQUIRED",
         "PROVIDED",
+        "WITHDRAWN",
       ]);
     });
   });

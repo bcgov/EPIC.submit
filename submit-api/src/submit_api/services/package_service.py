@@ -575,7 +575,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Match the original package's main condition, then open its latest version."""
         snapshots = (
             db.session.query(PackageModel.id, PackageModel.name, PackageMetadataModel.json)
-            .filter(PackageModel.account_project_id == account_project_id, PackageModel.type_id == type_id)
+            .filter(PackageModel.account_project_id == account_project_id, PackageModel.type_id == type_id,
+                    PackageModel.is_deleted.is_(False))
             .join(PackageMetadataModel, PackageMetadataModel.package_id == PackageModel.id)
             .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
             .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
@@ -705,10 +706,12 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 if user:
                     new_package.submitted_by = user.auth_guid
 
-            # Update item and package statuses
-            items_to_update = cls._get_items_to_mark_review_not_completed(original_package.items)
-            cls._update_items_status(items_to_update, ItemStatus.REVIEW_NOT_COMPLETED.value, session)
-            cls._update_package_status(original_package.id, session, original_package)
+            # Update item and package statuses. A withdrawn package keeps its status: it is only the
+            # latest version again because the draft its withdrawal created was deleted.
+            if PackageStatus.WITHDRAWN not in original_package.status:
+                items_to_update = cls._get_items_to_mark_review_not_completed(original_package.items)
+                cls._update_items_status(items_to_update, ItemStatus.REVIEW_NOT_COMPLETED.value, session)
+                cls._update_package_status(original_package.id, session, original_package)
 
             ActivityLogService.log_activity(
                 entity_id=(

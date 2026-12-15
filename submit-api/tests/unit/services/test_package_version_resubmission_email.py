@@ -16,7 +16,7 @@ MODULE = "submit_api.services.package_service"
 )
 def test_resubmission_email_only_for_staff_created_version(creator_type, expect_email):
     """Staff-created versions invite the holder to resubmit; holder or unknown creators do not."""
-    original_package = Mock(submitted_by=None, items=[])
+    original_package = Mock(submitted_by=None, items=[], status=[])
     new_package = Mock(id=42)
     creator = Mock(type=creator_type) if creator_type else None
 
