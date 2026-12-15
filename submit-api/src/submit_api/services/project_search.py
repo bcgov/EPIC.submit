@@ -28,6 +28,7 @@ class ProjectMatch:
     package_ids: set[int]
     show_plans: bool
     pending: dict | None
+    show_other_reports: bool = False
 
 
 def search_certificates(guids):

@@ -326,6 +326,22 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  archived_on?: string | null;
+  is_other_reports?: boolean;
+  report_groups?: {
+    id: number;
+    report_name: string;
+    condition_reference: string;
+    phase: string;
+    frequency?: string | null;
+    submitted_on: string;
+  }[];
+  other_reports_summary?: {
+    report_name: string;
+    submitted_on: string;
+    status: "SUBMITTED" | "VERIFIED" | "UPLOADED_BY_EAO";
+    needs_verification: boolean;
+  } | null;
   project_report?: ProjectReport | null;
   meta?: SubmissionPackageMeta;
   days_since_submission?: number;

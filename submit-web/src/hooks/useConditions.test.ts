@@ -5,10 +5,11 @@ import { createElement } from "react";
 
 vi.mock("@/utils/axiosUtils", () => ({
   conditionLibraryRequest: vi.fn(),
+  requestAxios: vi.fn(),
 }));
 
-import { conditionLibraryRequest } from "@/utils/axiosUtils";
-import { getConditionsQueryOptions, useGetConditions } from "./useConditions";
+import { conditionLibraryRequest, requestAxios } from "@/utils/axiosUtils";
+import { getConditionsQueryOptions, useApprovedReportConditions, useGetConditions } from "./useConditions";
 import { QUERY_KEY } from "./api/constants";
 
 const mockRequest = vi.mocked(conditionLibraryRequest);
@@ -98,4 +99,18 @@ describe("useGetConditions", () => {
     });
     expect(mockRequest).not.toHaveBeenCalled();
   });
+});
+
+it("loads approved report conditions without the staff token", async () => {
+  vi.clearAllMocks();
+  vi.mocked(requestAxios).mockResolvedValue({ conditions });
+  const { result } = renderHook(() => useApprovedReportConditions("epic-guid"), {
+    wrapper: createWrapper(),
+  });
+  await waitFor(() => expect(result.current.data).toEqual(conditions));
+  expect(requestAxios).toHaveBeenCalledWith({
+    baseURL: expect.any(String),
+    url: "/conditions/project/epic-guid?include_attributes=true",
+  });
+  expect(mockRequest).not.toHaveBeenCalled();
 });
