@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Box, MenuItem, Stack, Switch, TextField } from "@mui/material";
 import { Column, DataTable } from "@/components/Shared/DataTable";
-import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useGetAdminPhases } from "@/hooks/api/usePhaseAdmin";
 import { AdminPhase } from "@/models/PackageTypeAdmin";
 import { PhaseSubmitDialog } from "./PhaseSubmitDialog";
@@ -18,10 +17,6 @@ export const PhasesList = () => {
   const [workType, setWorkType] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [pending, setPending] = useState<{ phase: AdminPhase; enable: boolean } | null>(null);
-
-  useEffect(() => {
-    if (isError) notify.error("Error fetching phases");
-  }, [isError]);
 
   const workTypes = useMemo(
     () =>
@@ -97,9 +92,11 @@ export const PhasesList = () => {
             <Switch
               checked={row.enable_submit}
               onChange={() => setPending({ phase: row, enable: !row.enable_submit })}
-              slotProps={{ input: { "aria-label": `Submissions for ${row.label}` } }}
+              slotProps={{ input: { "aria-label": row.work_type_name
+                  ? `Submissions for ${row.label}, ${row.work_type_name}`
+                  : `Submissions for ${row.label}` } }}
             />
-            <span>{row.enable_submit ? "Enabled" : "Off"}</span>
+            <span>{row.enable_submit ? "On" : "Off"}</span>
           </Stack>
         ),
       },
@@ -143,8 +140,8 @@ export const PhasesList = () => {
           slotProps={{ select: { displayEmpty: true } }}
         >
           <MenuItem value={ALL}>All</MenuItem>
-          <MenuItem value={ENABLED}>Enabled</MenuItem>
-          <MenuItem value={NOT_ENABLED}>Not enabled</MenuItem>
+          <MenuItem value={ENABLED}>On</MenuItem>
+          <MenuItem value={NOT_ENABLED}>Off</MenuItem>
         </TextField>
       </Stack>
       <DataTable
@@ -152,8 +149,8 @@ export const PhasesList = () => {
         data={rows}
         isLoading={isPending}
         isError={isError}
-        errorMessage="Error fetching phases"
-        emptyMessage="No phases found"
+        errorMessage="Phases could not be loaded. Refresh the page to try again."
+        emptyMessage="No phases match your search or filters."
         getRowId={(row) => row.id}
         defaultSortKey="work_type"
         defaultSortOrder="asc"

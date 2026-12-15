@@ -3,12 +3,14 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import {
+  getAdminItemTypesQueryOptions,
   getAdminPackageTypeQueryOptions,
   getAdminPackageTypesQueryOptions,
   getPackageTypeLookupsQueryOptions,
   useCreateItemType,
   useCreatePackageType,
   useExportPackageType,
+  useGetAdminItemTypes,
   useGetAdminPackageType,
   useGetAdminPackageTypes,
   useGetPackageTypeLookups,
@@ -43,6 +45,7 @@ function createWrapper() {
 const expectInvalidated = (spy: ReturnType<typeof vi.spyOn>) => {
   for (const key of [
     QUERY_KEY.ADMIN_PACKAGE_TYPES,
+    QUERY_KEY.ADMIN_ITEM_TYPES,
     QUERY_KEY.PACKAGE_TYPE_LOOKUPS,
     QUERY_KEY.PACKAGE_TYPES,
   ]) {
@@ -53,6 +56,15 @@ const expectInvalidated = (spy: ReturnType<typeof vi.spyOn>) => {
 describe("package type admin queries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("lists item types", async () => {
+    mockSubmitRequest.mockResolvedValue([{ id: 4 }]);
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useGetAdminItemTypes(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockSubmitRequest).toHaveBeenCalledWith({ method: "GET", url: "staff/item-types" });
+    expect(getAdminItemTypesQueryOptions().queryKey).toEqual([QUERY_KEY.ADMIN_ITEM_TYPES]);
   });
 
   it("lists package types", async () => {

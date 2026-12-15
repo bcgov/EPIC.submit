@@ -179,7 +179,7 @@ class Package(BaseModel):
     @property
     def is_finished(self) -> bool:
         """Return True when the status holds an end status and the package is not awaiting approval."""
-        names = {s.value if isinstance(s, enum.Enum) else s for s in (self.status or [])}
+        names = {getattr(s, 'value', s) for s in (self.status or [])}
         return bool(names & FINISHED_PACKAGE_STATUS_NAMES) and AWAITING_APPROVAL_STATUS_NAME not in names
 
     @property

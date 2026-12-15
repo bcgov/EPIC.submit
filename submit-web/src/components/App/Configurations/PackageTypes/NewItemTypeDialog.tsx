@@ -19,8 +19,8 @@ import { defaultUploadConfig } from "./uploadConfigUtils";
 
 type NewItemTypeDialogProps = Readonly<{
   open: boolean;
-  /** Names that already exist; item type names are unique. */
-  existingNames: string[];
+  /** Existing item types: their names are taken, and any of them can be copied. */
+  itemTypes: AdminItemType[];
   onClose: () => void;
   onCreated: (itemType: AdminItemType) => void;
 }>;
@@ -32,20 +32,23 @@ const METHOD_OPTIONS: { value: ItemTypeMethod; label: string }[] = [
 
 export const NewItemTypeDialog = ({
   open,
-  existingNames,
+  itemTypes,
   onClose,
   onCreated,
 }: NewItemTypeDialogProps) => {
   const [name, setName] = useState("");
   const [method, setMethod] = useState<ItemTypeMethod>("DOCUMENT_UPLOAD");
+  const [copyFromId, setCopyFromId] = useState<number | "">("");
   const [showErrors, setShowErrors] = useState(false);
   const { mutate: createItemType, isPending } = useCreateItemType();
 
+  const source = itemTypes.find((itemType) => itemType.id === copyFromId);
+  const effectiveMethod = source ? source.submission_method : method;
   const trimmed = name.trim();
   const nameError = (() => {
     if (!trimmed) return "Name is required.";
     if (trimmed.length > 255) return "Use 255 characters or fewer.";
-    if (existingNames.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) {
+    if (itemTypes.some((existing) => existing.name.toLowerCase() === trimmed.toLowerCase())) {
       return "An item type with this name already exists.";
     }
     return undefined;
@@ -60,9 +63,9 @@ export const NewItemTypeDialog = ({
       {
         data: {
           name: trimmed,
-          submission_method: method,
-          ...(method === "DOCUMENT_UPLOAD"
-            ? { upload_config: defaultUploadConfig(trimmed) }
+          submission_method: effectiveMethod,
+          ...(effectiveMethod === "DOCUMENT_UPLOAD"
+            ? { upload_config: source?.upload_config ?? defaultUploadConfig(trimmed) }
             : {}),
         },
       },
@@ -70,6 +73,7 @@ export const NewItemTypeDialog = ({
         onSuccess: (created: AdminItemType) => {
           notify.success("Item type created");
           setName("");
+          setCopyFromId("");
           setShowErrors(false);
           onCreated(created);
         },
@@ -85,8 +89,9 @@ export const NewItemTypeDialog = ({
       <DialogContent dividers>
         <Stack spacing={2}>
           <Alert severity="info">
-            The item type is saved as soon as you create it. A document upload item type starts with a
-            single main section, which you can change with "Configure upload".
+            The item type is saved as soon as you create it. It is independent of the item type it was
+            copied from: later changes to either one do not affect the other. A new document upload item
+            type starts with a single main section, which you can change with "Configure upload".
           </Alert>
           <TextField
             label="Name"
@@ -99,8 +104,25 @@ export const NewItemTypeDialog = ({
           />
           <TextField
             select
+            label="Copy from"
+            value={copyFromId}
+            onChange={(event) => setCopyFromId(event.target.value === "" ? "" : Number(event.target.value))}
+            helperText="Start from the submission method and upload configuration of an existing item type."
+            slotProps={{ select: { displayEmpty: true } }}
+            fullWidth
+          >
+            <MenuItem value="">None (start from scratch)</MenuItem>
+            {itemTypes.map((itemType) => (
+              <MenuItem key={itemType.id} value={itemType.id}>
+                {itemType.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
             label="Submission method"
-            value={method}
+            value={effectiveMethod}
+            disabled={Boolean(source)}
             onChange={(event) => setMethod(event.target.value as ItemTypeMethod)}
             helperText="Can be changed later only while no package contains the item type."
             fullWidth
@@ -111,7 +133,7 @@ export const NewItemTypeDialog = ({
               </MenuItem>
             ))}
           </TextField>
-          {method === "FORM_SUBMISSION" && (
+          {effectiveMethod === "FORM_SUBMISSION" && (
             <Alert severity="warning">
               A form item type needs a form built into the application. Without one, the section opens an
               empty page for proponents.

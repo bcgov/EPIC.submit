@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { PackageTypeForm } from "./PackageTypeForm";
 import {
   useCreatePackageType,
@@ -15,7 +15,9 @@ import {
   PackageTypeSummary,
 } from "@/models/PackageTypeAdmin";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { openModal } from "@/components/Shared/Modals/modalStore";
 import { downloadExport } from "./packageTypeTransferUtils";
+import { usePackageTypeNoticeStore } from "./packageTypeNoticeStore";
 
 // These tests drive many MUI selects, which is slow on a busy machine.
 vi.setConfig({ testTimeout: 30000 });
@@ -32,19 +34,14 @@ vi.mock("@/hooks/api/usePackageTypeAdmin", () => ({
   useGetAdminPackageTypes: vi.fn(),
   useGetPackageTypeLookups: vi.fn(),
   useUpdatePackageType: vi.fn(),
-  useCreateItemType: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useExportPackageType: vi.fn(() => ({ mutate: exportMutate, isPending: false })),
-  useUpdateItemType: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
-const phaseMutate = vi.fn();
 const exportMutate = vi.fn();
 
 vi.mock("./packageTypeTransferUtils", () => ({ downloadExport: vi.fn() }));
 
-vi.mock("@/hooks/api/usePhaseAdmin", () => ({
-  useUpdatePhaseSubmit: () => ({ mutate: phaseMutate, isPending: false }),
-}));
+vi.mock("@/components/Shared/Modals/modalStore", () => ({ openModal: vi.fn() }));
 
 vi.mock("@/components/Shared/Snackbar/snackbarStore", () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -154,7 +151,7 @@ describe("PackageTypeForm: create", () => {
 
     submit("Create package type");
 
-    expect(await screen.findByText("Name is required.")).toBeInTheDocument();
+    expect(await screen.findByText("System name is required.")).toBeInTheDocument();
     expect(screen.getByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Select an EA Act.")).toBeInTheDocument();
     expect(screen.getByText("Add at least one item type.")).toBeInTheDocument();
@@ -177,16 +174,16 @@ describe("PackageTypeForm: create", () => {
   it("creates a package type from the entered values", async () => {
     render(<PackageTypeForm />);
 
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: " DPD " } });
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: " DPD " } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Detailed Project Description" } });
-    fireEvent.change(screen.getByLabelText("Phase label"), { target: { value: "Readiness Decision" } });
+    fireEvent.change(screen.getByLabelText("Phase label (optional)"), { target: { value: "Readiness Decision" } });
     choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
     choose("End phase", "Readiness Decision");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
-    choose("Add an existing item type", "Geospatial Information (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Geospatial Information (Document upload)");
     fireEvent.click(within(screen.getByRole("group", { name: "Geospatial Information" })).getByRole("switch"));
     fireEvent.click(screen.getByRole("switch", { name: "Versioning enabled" }));
     submit("Create package type");
@@ -220,18 +217,19 @@ describe("PackageTypeForm: create", () => {
 
   it("shows the API message when creating fails", async () => {
     render(<PackageTypeForm />);
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "DPD" } });
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "DPD" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Title" } });
+    choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
     await waitFor(() => expect(createMutate).toHaveBeenCalled());
-    createMutate.mock.calls[0][1].onError(new Error("x"));
+    act(() => createMutate.mock.calls[0][1].onError(new Error("x")));
 
-    expect(notify.error).toHaveBeenCalledWith("Failed to create the package type");
+    expect(await screen.findByText("Failed to create the package type")).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -239,13 +237,14 @@ describe("PackageTypeForm: create", () => {
     setup({ existing: [detail() as unknown as PackageTypeSummary] });
     render(<PackageTypeForm />);
 
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "DPD" } });
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "DPD" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Another title" } });
+    choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
     choose("Start phase", "DPD Development");
     choose("End phase", "Readiness Decision");
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
     expect(await screen.findByText(/already exists\. Edit it instead/)).toBeInTheDocument();
@@ -255,8 +254,8 @@ describe("PackageTypeForm: create", () => {
   it("lets an item type be added, reordered and removed", () => {
     render(<PackageTypeForm />);
 
-    choose("Add an existing item type", "Detailed Project Description (Document upload)");
-    choose("Add an existing item type", "Geospatial Information (Document upload)");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
+    choose("Add an item type", "Geospatial Information (Document upload)");
     fireEvent.click(screen.getByRole("button", { name: "Move Geospatial Information up" }));
 
     const names = screen
@@ -288,10 +287,10 @@ describe("PackageTypeForm: edit", () => {
 
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(screen.getByLabelText("Name")).toHaveValue("DPD");
-    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("System name")).toHaveValue("DPD");
+    expect(screen.getByLabelText("System name")).toBeDisabled();
     expect(screen.getByLabelText("Title")).toHaveValue("Detailed Project Description");
-    expect(screen.getByLabelText("Success message")).toHaveValue("Thanks {{contact_email}}");
+    expect(screen.getByLabelText("Success message (optional)")).toHaveValue("Thanks {{contact_email}}");
     expect(screen.getByRole("group", { name: "Detailed Project Description" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Geospatial Information" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
@@ -331,7 +330,7 @@ describe("PackageTypeForm: edit", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/package-types" });
   });
 
-  it("marks built-in layout item types and opens their layout read-only", () => {
+  it("marks built-in layout item types", () => {
     const plan = itemType(20, "Management Plan", { built_in_layout: true });
     setup({
       detailData: detail({ item_types: [{ ...plan, is_required: true, sort_order: 1, in_use: false }] }),
@@ -340,33 +339,31 @@ describe("PackageTypeForm: edit", () => {
 
     const group = within(screen.getByRole("group", { name: "Management Plan" }));
     expect(group.getByText("Built-in layout")).toBeInTheDocument();
-    expect(group.queryByRole("button", { name: "Configure upload" })).not.toBeInTheDocument();
-
-    fireEvent.click(group.getByRole("button", { name: "View upload layout" }));
-
-    expect(screen.getByText(/coded in the application/)).toBeInTheDocument();
   });
+
   it("exports the saved configuration as a file", () => {
     setup({ detailData: detail() });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export configuration" }));
 
     const [variables, callbacks] = exportMutate.mock.calls[0];
     expect(variables).toEqual({ packageTypeId: 5 });
     const file = { format: "epic-submit.package-type", version: 1, package_type: { name: "DPD" } };
     callbacks.onSuccess(file);
     expect(downloadExport).toHaveBeenCalledWith(file);
+    expect(notify.success).toHaveBeenCalledWith("Configuration file downloaded");
   });
 
   it("reports a failed export", () => {
     setup({ detailData: detail() });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
-    exportMutate.mock.calls[0][1].onError(new Error("network"));
+    fireEvent.click(screen.getByRole("button", { name: "Export configuration" }));
+    act(() => exportMutate.mock.calls[0][1].onError(new Error("network")));
 
-    expect(notify.error).toHaveBeenCalledWith("Failed to export the package type");
+    expect(screen.getByText("Failed to export the package type")).toBeInTheDocument();
+    expect(notify.error).not.toHaveBeenCalled();
   });
 
   it("locks the item types of Management Plan and IEM except their order", () => {
@@ -377,35 +374,22 @@ describe("PackageTypeForm: edit", () => {
     const group = within(screen.getByRole("group", { name: "Detailed Project Description" }));
     expect(group.getByRole("button", { name: "Remove Detailed Project Description" })).toBeDisabled();
     expect(group.getByRole("switch")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "New item type" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Add an item type" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Move Geospatial Information up" })).toBeEnabled();
   });
 
-  it("allows a method change only for item types that no package contains", () => {
+  it("only assigns item types: no creating, method change or upload configuration here", () => {
     setup({
       detailData: detail({
-        item_types: [
-          { ...DPD_ITEM, item_count: 3, is_required: true, sort_order: 1, in_use: true },
-          { ...GEO_ITEM, item_count: 0, is_required: false, sort_order: 2, in_use: false },
-        ],
+        item_types: [{ ...GEO_ITEM, is_required: false, sort_order: 1, in_use: false }],
       }),
     });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(
-      screen.getByRole("button", { name: "Change submission method of Detailed Project Description" }),
-    ).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Change submission method of Geospatial Information" }));
-
-    expect(screen.getByText("Submission method: Geospatial Information")).toBeInTheDocument();
-  });
-
-  it("does not allow a method change for built-in item types", () => {
-    const plan = itemType(20, "Management Plan", { built_in_layout: true, item_count: 0 });
-    setup({ detailData: detail({ item_types: [{ ...plan, is_required: true, sort_order: 1, in_use: false }] }) });
-    render(<PackageTypeForm packageTypeId={5} />);
-
-    expect(screen.getByRole("button", { name: "Change submission method of Management Plan" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New item type" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Change submission method/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /upload/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Item Types tab/)).toBeInTheDocument();
   });
 
   it("does not mark item types that have a saved upload layout", () => {
@@ -420,24 +404,29 @@ describe("PackageTypeForm: edit", () => {
     setup();
     render(<PackageTypeForm />);
 
-    expect(screen.queryByRole("button", { name: "Export JSON" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export configuration" })).not.toBeInTheDocument();
   });
 
-  it("shows warnings returned by the API", async () => {
+  it("keeps the warnings on the edit page instead of leaving", async () => {
     setup({ detailData: detail() });
     render(<PackageTypeForm packageTypeId={5} />);
 
     submit("Save changes");
     await waitFor(() => expect(updateMutate).toHaveBeenCalled());
-    updateMutate.mock.calls[0][1].onSuccess({
-      ...detail(),
-      warnings: ["Existing packages keep the items they were created with."],
-    });
-
-    expect(notify.warning).toHaveBeenCalledWith(
-      "Package type saved. Existing packages keep the items they were created with.",
-      10000,
+    act(() =>
+      updateMutate.mock.calls[0][1].onSuccess({
+        ...detail(),
+        warnings: ["Existing packages keep the items they were created with."],
+      }),
     );
+
+    const alert = screen.getByText("Package type saved.").closest("[role=alert]") as HTMLElement;
+    expect(alert).toHaveTextContent("Existing packages keep the items they were created with.");
+    expect(notify.warning).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Package type saved.")).not.toBeInTheDocument();
   });
 
   it("shows the API message when saving fails", async () => {
@@ -446,9 +435,10 @@ describe("PackageTypeForm: edit", () => {
 
     submit("Save changes");
     await waitFor(() => expect(updateMutate).toHaveBeenCalled());
-    updateMutate.mock.calls[0][1].onError(new Error("x"));
+    act(() => updateMutate.mock.calls[0][1].onError(new Error("x")));
 
-    expect(notify.error).toHaveBeenCalledWith("Failed to save the package type");
+    expect(screen.getByText("Failed to save the package type")).toBeInTheDocument();
+    expect(notify.error).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -465,7 +455,11 @@ describe("PackageTypeForm: edit", () => {
     });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(screen.getByText(/3 package\(s\) already use this package type/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "3 packages use this package type. You can't change its approval type, versioning or phase range, or remove item types those packages contain.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Approval type" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("switch", { name: "Versioning enabled" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "EA Act" })).toHaveAttribute("aria-disabled", "true");
@@ -549,7 +543,7 @@ describe("PackageTypeForm: phases that do not accept submissions", () => {
     withDisabledEndPhase();
   });
 
-  it("warns and offers to enable the phase, explaining the impact before confirming", async () => {
+  it("warns that submissions are off for the chosen phase, without enable buttons", () => {
     render(<PackageTypeForm />);
 
     choose("EA Act", "EA Act (2018)");
@@ -557,28 +551,198 @@ describe("PackageTypeForm: phases that do not accept submissions", () => {
     choose("Start phase", "DPD Development");
     choose("End phase", "Readiness Decision");
 
-    expect(screen.getByText(/does not accept submissions/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Enable submissions for DPD Development" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Enable submissions for Readiness Decision" }));
-
-    expect(await screen.findByText("Enable submissions for Readiness Decision?")).toBeInTheDocument();
-    expect(screen.getByText(/2 works currently in this phase/)).toBeInTheDocument();
-    expect(screen.getByText(/1 package type configured for this phase/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Enable submissions" }));
-    expect(phaseMutate).toHaveBeenCalledTimes(1);
-    expect(phaseMutate.mock.calls[0][0]).toEqual({ phaseId: 2, enableSubmit: true });
+    expect(
+      screen.getByText(
+        "Submissions are off for Readiness Decision, so proponents won't see this package type there yet. Turn them on in the Phases tab once the package type is ready.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Enable submissions/ })).not.toBeInTheDocument();
   });
 
-  it("does not change anything when the confirmation is cancelled", async () => {
+  it("names both phases when the start and end phase are off", () => {
+    vi.mocked(useGetPackageTypeLookups).mockReturnValue({
+      data: {
+        ...lookups,
+        ea_acts: [
+          {
+            name: "EA Act (2018)",
+            work_types: [
+              {
+                name: "Assessment",
+                phases: [phase(1, "DPD Development", 1, false), phase(2, "Readiness Decision", 2, false)],
+              },
+            ],
+          },
+        ],
+      },
+      isPending: false,
+    } as never);
     render(<PackageTypeForm />);
+
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "Readiness Decision");
+    choose("Start phase", "DPD Development");
+    choose("End phase", "Readiness Decision");
 
-    fireEvent.click(screen.getByRole("button", { name: "Enable submissions for Readiness Decision" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel", hidden: false }));
+    expect(screen.getByText(/Submissions are off for DPD Development and Readiness Decision, so/)).toBeInTheDocument();
+  });
+});
 
-    expect(phaseMutate).not.toHaveBeenCalled();
+describe("PackageTypeForm: approval type and versioning", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const fillRequired = () => {
+    fireEvent.change(screen.getByLabelText("System name"), { target: { value: "DPD" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Title" } });
+    choose("EA Act", "EA Act (2018)");
+    choose("Work type", "Assessment");
+    choose("Start phase", "DPD Development");
+    choose("Add an item type", "Detailed Project Description (Document upload)");
+  };
+  const BLOCKED =
+    "Choose an approval type, or turn off versioning. Staff can't verify documents in a versioned package with no approval type.";
+
+  it("blocks no approval type while versioning is on, and clears the message when versioning is turned off", async () => {
+    setup();
+    render(<PackageTypeForm />);
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: "Create package type" }));
+
+    expect(await screen.findByText(BLOCKED)).toBeInTheDocument();
+    expect(createMutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Versioning enabled" }));
+    await waitFor(() => expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument());
+  });
+
+  it("does not apply the rule to a locked package type", async () => {
+    setup({ detailData: detail({ locked: true, package_count: 2, approval_type: null, versioning_enabled: true }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    submit("Save changes");
+
+    await waitFor(() => expect(updateMutate).toHaveBeenCalled());
+    expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
+  });
+
+  it("does not apply the rule to a package type without a phase range", async () => {
+    setup({
+      detailData: detail({
+        approval_type: null,
+        versioning_enabled: true,
+        ea_act_name: null,
+        work_type_name: null,
+        phase_name: null,
+        end_phase_name: null,
+        start_phase_id: null,
+        end_phase_id: null,
+      }),
+    });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    submit("Save changes");
+
+    await waitFor(() => expect(updateMutate).toHaveBeenCalled());
+    expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
+  });
+});
+
+describe("PackageTypeForm: wording and layout", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("describes the Type A approval option", () => {
+    setup();
+    render(<PackageTypeForm />);
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Approval type" }));
+
+    expect(screen.getByText("Type A: verify and acknowledge optional")).toBeInTheDocument();
+    expect(screen.getByText("Staff verify each document. Acknowledging receipt is optional.")).toBeInTheDocument();
+  });
+
+  it("describes each input by the helper text under its label", () => {
+    setup();
+    render(<PackageTypeForm />);
+
+    const helper = screen.getByText(/Shown to proponents and holders, for example in New Submission/);
+    expect(screen.getByLabelText("Title")).toHaveAttribute("aria-describedby", helper.id);
+  });
+
+  it("adds the error to the description of an invalid input", async () => {
+    setup();
+    render(<PackageTypeForm />);
+
+    submit("Create package type");
+
+    const error = await screen.findByText("Title is required.");
+    expect(screen.getByLabelText("Title").getAttribute("aria-describedby")).toContain(error.id);
+  });
+
+  it("uses singular wording when one package uses the package type", () => {
+    setup({ detailData: detail({ locked: true, package_count: 1 }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    expect(screen.getByText(/^1 package uses this package type\./)).toBeInTheDocument();
+  });
+
+  it("gives each switch its own helper and an On or Off state", () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    const versioning = screen.getByRole("switch", { name: "Versioning enabled" });
+    expect(versioning).toHaveAccessibleDescription(/Lets proponents withdraw a submission/);
+    expect(screen.getByRole("switch", { name: "Created automatically (mandatory)" })).toHaveAccessibleDescription(
+      /creates one package of this type for each onboarded work/,
+    );
+    expect(screen.queryByText(/A mandatory package is created for a work/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("On").length + screen.getAllByText("Off").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("goes back without asking when nothing has changed", () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(openModal).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/package-types" });
+  });
+
+  it("asks before discarding changes", () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Changed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(navigate).not.toHaveBeenCalled();
+    const modal = vi.mocked(openModal).mock.calls[0][0] as React.ReactElement<Record<string, string>>;
+    expect(modal.props.title).toBe("Leave without saving?");
+    expect(modal.props.description).toBe("Your changes to this package type will be lost.");
+    expect(modal.props.confirmText).toBe("Leave without saving");
+    expect(modal.props.cancelText).toBe("Keep editing");
+    (modal.props.onConfirm as unknown as () => void)();
+    expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/package-types" });
+  });
+});
+
+describe("PackageTypeForm: warnings from an import", () => {
+  it("shows the import warnings at the top of the edit page once", () => {
+    vi.clearAllMocks();
+    setup({ detailData: detail() });
+    usePackageTypeNoticeStore
+      .getState()
+      .setNotice({ heading: "Package type imported.", warnings: ["First warning.", "Second warning."] });
+
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    const alert = screen.getByText("Package type imported.").closest("[role=alert]") as HTMLElement;
+    expect(alert).toHaveTextContent("First warning.");
+    expect(alert).toHaveTextContent("Second warning.");
+    expect(usePackageTypeNoticeStore.getState().notice).toBeNull();
   });
 });

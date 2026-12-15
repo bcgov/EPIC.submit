@@ -124,13 +124,13 @@ describe("PackageTypesList", () => {
 
     const planRow = screen.getAllByText("Management Plan")[0].closest("tr") as HTMLElement;
     expect(within(planRow).getByText("No phase range")).toBeInTheDocument();
-    expect(within(planRow).getByText("Not tied to a work")).toBeInTheDocument();
+    expect(within(planRow).getByText("Not tied to a work type")).toBeInTheDocument();
   });
 
-  it("warns when a phase in the range does not accept submissions", () => {
+  it("shows a Submissions off badge when a phase in the range does not accept submissions", () => {
     render(<PackageTypesList />);
 
-    expect(screen.getAllByLabelText("Phase does not accept submissions")).toHaveLength(1);
+    expect(screen.getAllByText("Submissions off")).toHaveLength(1);
   });
 
   it("filters by search text", () => {
@@ -172,7 +172,7 @@ describe("PackageTypesList", () => {
     render(<PackageTypesList />);
     expect(screen.queryByRole("dialog", { name: "Import package type" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import package type" }));
     fireEvent.click(screen.getByRole("button", { name: "Finish import" }));
 
     expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/package-types/12" });
@@ -184,7 +184,7 @@ describe("PackageTypesList", () => {
 
     fireEvent.change(screen.getByLabelText("Search package types"), { target: { value: "zzz" } });
 
-    expect(screen.getByText("No package types found")).toBeInTheDocument();
+    expect(screen.getByText("No package types match your search or filter.")).toBeInTheDocument();
   });
 
   it("reports a loading failure", () => {
@@ -192,6 +192,7 @@ describe("PackageTypesList", () => {
 
     render(<PackageTypesList />);
 
-    expect(notify.error).toHaveBeenCalledWith("Error fetching package types");
+    expect(notify.error).not.toHaveBeenCalled();
+    expect(screen.getByText("Package types could not be loaded. Refresh the page to try again.")).toBeInTheDocument();
   });
 });

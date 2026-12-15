@@ -1,4 +1,4 @@
-﻿import { PhasesList } from "@/components/App/Configurations/Phases/PhasesList";
+import { PhasesList } from "@/components/App/Configurations/Phases/PhasesList";
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import { Grid, Typography } from "@mui/material";
@@ -24,9 +24,9 @@ function PhasesPage() {
           contentBoxVariant="secondary"
         >
           <Typography variant="subtitle1" sx={{ mb: 2 }}>
-            EPIC.submit only accepts submissions for a work while it is in a phase with submissions
-            enabled. Turning a phase on makes the works in it eligible for onboarding and offers the
-            package types configured for the phase.
+            EPIC.submit accepts submissions for a work only while the work is in a phase with submissions
+            turned on. Turning on a phase lets the works in it be onboarded and offers proponents the
+            package types set up for that phase.
           </Typography>
           <PhasesList />
         </ContentBox>
