@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Box,
   Button,
-  Chip,
-  Link as MuiLink,
   MenuItem,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+
 import { useNavigate } from "@tanstack/react-router";
 import { BCDesignTokens } from "epic.theme";
 import { Column, DataTable } from "@/components/Shared/DataTable";
-import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { SubmitLink } from "@/components/Shared/Text/SubmitLink";
 import { useGetAdminPackageTypes } from "@/hooks/api/usePackageTypeAdmin";
 import { PackageTypeSummary } from "@/models/PackageTypeAdmin";
 import { ImportPackageTypeDialog } from "./ImportPackageTypeDialog";
@@ -40,10 +38,6 @@ export const PackageTypesList = () => {
   const [searchText, setSearchText] = useState("");
   const [workType, setWorkType] = useState(ALL_WORK_TYPES);
   const [importing, setImporting] = useState(false);
-
-  useEffect(() => {
-    if (isError) notify.error("Error fetching package types");
-  }, [isError]);
 
   const workTypes = useMemo(
     () =>
@@ -74,9 +68,9 @@ export const PackageTypesList = () => {
         getValue: (row) => row.title ?? row.name,
         renderCell: (row) => (
           <Box>
-            <Typography sx={{ fontWeight: 700 }}>{row.title || row.name}</Typography>
-            <Typography variant="caption" sx={{ color: BCDesignTokens.typographyColorPlaceholder }}>
-              {row.name}
+            <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>{row.title || row.name}</Typography>
+            <Typography variant="caption" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+              System name: {row.name}
             </Typography>
           </Box>
         ),
@@ -87,7 +81,7 @@ export const PackageTypesList = () => {
         width: "16%",
         sortable: true,
         getValue: (row) => `${row.ea_act_name ?? ""} ${row.work_type_name ?? ""}`,
-        renderCell: (row) => (row.ea_act_name ? `${row.ea_act_name} / ${row.work_type_name}` : "Not tied to a work"),
+        renderCell: (row) => (row.ea_act_name ? `${row.ea_act_name} / ${row.work_type_name}` : "Not tied to a work type"),
       },
       {
         id: "phases",
@@ -98,15 +92,7 @@ export const PackageTypesList = () => {
         renderCell: (row) => (
           <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
             <span>{phaseRange(row)}</span>
-            {hidesPackageType(row) && (
-              <Tooltip title="A phase in this range does not accept submissions, so the package type is not offered there.">
-                <WarningAmberOutlinedIcon
-                  fontSize="small"
-                  aria-label="Phase does not accept submissions"
-                  htmlColor={BCDesignTokens.supportBorderColorWarning}
-                />
-              </Tooltip>
-            )}
+            {hidesPackageType(row) && <StatusChip label="Submissions off" theme="warning" />}
           </Stack>
         ),
       },
@@ -125,8 +111,8 @@ export const PackageTypesList = () => {
         sortable: false,
         renderCell: (row) => (
           <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
-            {row.mandatory && <Chip size="small" label="Mandatory" />}
-            <Chip size="small" variant="outlined" label={row.versioning_enabled ? "Versioned" : "No versions"} />
+            {row.mandatory && <StatusChip label="Mandatory" theme="info" />}
+            <StatusChip label={row.versioning_enabled ? "Versioned" : "No versions"} theme="neutral" />
           </Stack>
         ),
       },
@@ -152,14 +138,13 @@ export const PackageTypesList = () => {
         width: "7%",
         sortable: false,
         renderCell: (row) => (
-          <MuiLink
+          <SubmitLink
             component="button"
             aria-label={`Edit ${row.title || row.name}`}
-            sx={{ textDecoration: "none", "&:hover": { textDecoration: "underline", cursor: "pointer" } }}
             onClick={() => navigate({ to: `/staff/configurations/package-types/${row.id}` })}
           >
             Edit
-          </MuiLink>
+          </SubmitLink>
         ),
       },
     ],
@@ -200,7 +185,7 @@ export const PackageTypesList = () => {
         </Stack>
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={() => setImporting(true)}>
-            Import
+            Import package type
           </Button>
           <Button
             variant="contained"
@@ -225,8 +210,8 @@ export const PackageTypesList = () => {
         data={rows}
         isLoading={isPending}
         isError={isError}
-        errorMessage="Error fetching package types"
-        emptyMessage="No package types found"
+        errorMessage="Package types could not be loaded. Refresh the page to try again."
+        emptyMessage="No package types match your search or filter."
         getRowId={(row) => row.id}
         defaultSortKey="name"
         defaultSortOrder="asc"
