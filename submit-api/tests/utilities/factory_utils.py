@@ -305,6 +305,36 @@ def factory_package_model(
     return package
 
 
+def factory_package_of_type(
+    account_project, name=None, approval_type=None, original_package_id=None, version=1, **package_fields
+):
+    """Create a package on a phase-less package type with this name and approval type (default Type A).
+
+    The package type is created when no phase-less type has the name; an existing one gets the approval type.
+    Extra keyword arguments are set on the package (for example submitted_on or archived_on).
+    """
+    from submit_api.enums.package_type import PackageApprovalType
+    from submit_api.models.package_type import PackageType
+
+    name = name or f"Additional Information {fake.uuid4()}"
+    approval_type = approval_type or PackageApprovalType.A
+    package_type = PackageType.find_by_name_and_phases(name, None, None)
+    if package_type is None:
+        package_type = PackageType(name=name, approval_type=approval_type)
+        db.session.add(package_type)
+        db.session.flush()
+    else:
+        package_type.approval_type = approval_type
+    package = factory_package_model(
+        account_project=account_project, package_type_id=package_type.id,
+        original_package_id=original_package_id, version=version)
+    for field, value in package_fields.items():
+        setattr(package, field, value)
+    db.session.add(package)
+    db.session.commit()
+    return package
+
+
 def factory_project_report_model(
     project_id,
     report_id=None,

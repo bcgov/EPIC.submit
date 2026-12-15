@@ -337,4 +337,5 @@ export type SubmissionPackage = {
   enforceable?: boolean;
   // Computed by the backend with the same rules the withdraw endpoint enforces.
   can_withdraw?: boolean;
+  can_delete?: boolean;
 };

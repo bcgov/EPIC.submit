@@ -84,7 +84,7 @@ class PackageAccessControl:
             return None, None
 
         package = PackageModel.find_by_id(package_id)
-        if not package:
+        if not package or package.is_deleted:
             if abort_on_failure:
                 abort(HTTPStatus.NOT_FOUND, "Package not found")
             return None, None

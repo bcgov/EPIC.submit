@@ -768,8 +768,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     @classmethod
     def get_all_package_versions_by_original_package_id(cls, original_package_id):
         """Get all package versions by original package id."""
-        all_package_versions = PackageVersionModel.get_all_by_original_package_id(original_package_id)
-        return all_package_versions
+        return PackageVersionModel.get_live_by_original_package_id(original_package_id)
 
     @staticmethod
     def _create_items(session, package_id, package_type):
@@ -810,6 +809,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _get_and_validate_complete_package(cls, package_id) -> PackageModel:
         """Retrieve and validate that all required items in the package are completed."""
         package = PackageModel.find_by_id(package_id)
+        if not package or package.is_deleted:
+            raise ResourceNotFoundError("Package not found")
         package.ensure_not_archived()
 
         # Report obligations reuse one package for every submission of a recurring
@@ -1693,6 +1694,56 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if not any(status in package.status for status in withdrawable_statuses):
             return "Package can only be withdrawn when it is in Submitted or Acknowledged status"
 
+        return None
+
+    @classmethod
+    def delete_package(cls, package_id):
+        """Soft delete an unsubmitted Type A package for a user who can start submissions in its project.
+
+        The package and its documents stay in the database; the package is hidden from every read path.
+        Only Regulated Party users can delete: the project permission check lets every staff user through.
+        """
+        cls._validate_account_user()
+        package = PackageModel.find_by_id(package_id)
+        if not package or package.is_deleted:
+            raise ResourceNotFoundError("Package not found")
+        authorization.check_has_permissions_on_project(
+            permissions=[ProponentPermissionsEnum.CREATE_PACKAGE.value],
+            account_project_ids=[package.account_project_id]
+        )
+        package.ensure_not_archived()
+        reason = cls.get_delete_blocker(package)
+        if reason:
+            raise BadRequestError(reason)
+
+        with session_scope() as session:
+            package.is_deleted = True
+            session.add(package)
+            cls._log_activity_submission(package, ActivityActionType.DELETED.value, session)
+            current_app.logger.info(f"Package {package_id} deleted")
+
+    @classmethod
+    def can_delete(cls, package):
+        """Return True when the package can be deleted (same rules as the delete endpoint)."""
+        return cls.get_delete_blocker(package) is None
+
+    @staticmethod
+    def get_delete_blocker(package):
+        """Return why a package cannot be deleted, or None when it can.
+
+        Every Type A package can be deleted until it is submitted, except report packages, which have
+        their own screen and are created empty by the report sync. Single source of truth for the delete
+        endpoint validation and the ``can_delete`` flag the proponent UI uses to show the Delete button.
+        """
+        package_type = package.type
+        if package_type.approval_type != PackageApprovalType.A:
+            return "Only Type A packages can be deleted"
+        if package_type.name in REPORT_RELATED_TYPES or package.project_report_id is not None:
+            return "Report packages cannot be deleted"
+        if package.submitted_on:
+            return "Cannot delete a package that has been submitted"
+        if package.is_deleted:
+            return "Package has already been deleted"
         return None
 
     @classmethod

@@ -13,6 +13,7 @@ import {
   useCreatePackageUpdateRequesNote,
   useCreatePackageUpdateRequest,
   useCreateSubmissionPackage,
+  useDeletePackage,
   useGetPackageVersionsByOriginalPackageId,
   useGetStaffSubmissionPackage,
   useGetSubmissionPackage,
@@ -589,6 +590,35 @@ describe("useWithdrawPackage", () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
+  });
+});
+
+describe("useDeletePackage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("marks cached version lists stale so a deleted version drops out", async () => {
+    mockSubmitRequest.mockResolvedValue({});
+    const { queryClient, wrapper } = createWrapper();
+    const versionsKey = [QUERY_KEY.PACKAGE_VERSIONS, 30];
+    queryClient.setQueryData(versionsKey, [{ version: 2 }, { version: 1 }]);
+
+    const { result } = renderHook(() => useDeletePackage(), { wrapper });
+
+    act(() => {
+      result.current.mutate({ packageId: 10, accountProjectId: 20 });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(mockSubmitRequest).toHaveBeenCalledWith({
+      url: "/packages/10",
+      method: "delete",
+    });
+    expect(queryClient.getQueryState(versionsKey)?.isInvalidated).toBe(true);
   });
 });
 

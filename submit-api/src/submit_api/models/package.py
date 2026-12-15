@@ -7,6 +7,7 @@ from __future__ import annotations
 import enum
 
 from sqlalchemy import Column, Enum, ForeignKey
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import joinedload
 
 from submit_api.enums.package_type import (
@@ -124,6 +125,9 @@ class Package(BaseModel):
     archived_on = Column(
         db.DateTime, nullable=True,
         comment="When the package was archived because its work moved past the package type's phase range")
+    is_deleted = Column(
+        db.Boolean, nullable=False, default=False, server_default=sa_false(),
+        comment="Soft delete flag: the package was deleted by the Regulated Party before submission")
     decision_date = Column(db.DateTime, nullable=True)
     meta = db.relationship(
         'PackageMetadata', backref='package', lazy='joined', uselist=False, cascade='all, delete', passive_deletes=True)
@@ -197,18 +201,19 @@ class Package(BaseModel):
         """Return True when this package is the latest version in its version lineage.
 
         A package with no version record is treated as the latest (single-version lineage).
+        Deleted versions do not count.
         """
         if not self.version:
             return True
-        latest = PackageVersion.get_all_by_original_package_id(self.version.original_package_id)
+        latest = PackageVersion.get_live_by_original_package_id(self.version.original_package_id)
         if not latest:
             return True
         return self.version.version == latest[0].version
 
     @classmethod
     def get_package_by_id_with_items(cls, package_id: int):
-        """Return model by package id."""
-        return cls.query.filter_by(id=package_id).options(joinedload(Package.items)).first()
+        """Return model by package id, or None when the package is missing or deleted."""
+        return cls.query.filter_by(id=package_id, is_deleted=False).options(joinedload(Package.items)).first()
 
     @classmethod
     def get_all_package_by_ids(cls, package_ids: list[int]):
@@ -217,18 +222,19 @@ class Package(BaseModel):
 
     @classmethod
     def get_all_latest_packages_by_original_package_ids(cls, original_package_ids: list[int]):
-        """Return all packages with the greatest PackageVersion.version by original package ids."""
+        """Return the package with the greatest version of each original package id, ignoring deleted packages."""
         subquery = (db.session.query(
             PackageVersion.original_package_id,
             db.func.max(PackageVersion.version).label('max_version')
-        ).filter(PackageVersion.original_package_id.in_(original_package_ids))
+        ).join(cls, cls.version_id == PackageVersion.id)
+                    .filter(PackageVersion.original_package_id.in_(original_package_ids), cls.is_deleted.is_(False))
                     .group_by(PackageVersion.original_package_id).subquery())
 
         return cls.query.join(PackageVersion).join(
             subquery,
             (PackageVersion.original_package_id == subquery.c.original_package_id) &
             (PackageVersion.version == subquery.c.max_version)
-        ).all()
+        ).filter(cls.is_deleted.is_(False)).all()
 
     @classmethod
     def get_account_project_id_by_package_id(cls, package_id: int) -> int | None:
@@ -238,11 +244,12 @@ class Package(BaseModel):
 
     @classmethod
     def exists_for_work_and_type(cls, account_project_work_id: int, type_id: int) -> bool:
-        """Return True if a package of the given type already exists for the account project work."""
+        """Return True if a package of the given type exists (and is not deleted) for the account project work."""
         return db.session.query(
             cls.query.filter_by(
                 account_project_work_id=account_project_work_id,
-                type_id=type_id
+                type_id=type_id,
+                is_deleted=False
             ).exists()
         ).scalar()
 
@@ -268,6 +275,7 @@ class Package(BaseModel):
         return db.session.query(
             cls.query.filter_by(
                 account_project_id=account_project_id,
-                type_id=type_id
+                type_id=type_id,
+                is_deleted=False
             ).exists()
         ).scalar()

@@ -70,7 +70,7 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
         abort(HTTPStatus.BAD_REQUEST)
 
     package = PackageModel.find_by_id(package_id)
-    if not package:
+    if not package or package.is_deleted:
         abort(HTTPStatus.NOT_FOUND)
 
     user: UserModel = UserModel.get_by_guid(TokenInfo.get_username())

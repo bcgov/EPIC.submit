@@ -64,8 +64,8 @@ create_update_request_note_model = ApiHelper.convert_ma_schema_to_restx_model(
 )
 
 
-@cors_preflight("GET, OPTIONS, POST")
-@API.route("/<int:package_id>", methods=["POST", "GET", "OPTIONS"])
+@cors_preflight("GET, OPTIONS, POST, DELETE")
+@API.route("/<int:package_id>", methods=["POST", "GET", "DELETE", "OPTIONS"])
 class Package(Resource):
     """Resource for managing projects."""
 
@@ -88,6 +88,22 @@ class Package(Resource):
         if is_staff:
             return StaffPackageSchema().dump(package), HTTPStatus.OK
         return PackageSchema().dump(package), HTTPStatus.OK
+
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Delete an unsubmitted Type A package"
+    )
+    @API.response(HTTPStatus.NO_CONTENT, "Package deleted")
+    @API.response(HTTPStatus.BAD_REQUEST, "The package cannot be deleted")
+    @API.response(HTTPStatus.FORBIDDEN, "Forbidden - CREATE_PACKAGE permission on the project required")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @API.response(HTTPStatus.CONFLICT, "The package is archived")
+    @cross_origin(origins=allowedorigins())
+    @auth.require
+    def delete(package_id):
+        """Soft delete an unsubmitted Type A package."""
+        PackageService.delete_package(package_id)
+        return {}, HTTPStatus.NO_CONTENT
 
 
 @cors_preflight("GET, OPTIONS, POST")

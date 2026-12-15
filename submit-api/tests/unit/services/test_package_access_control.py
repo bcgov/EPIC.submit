@@ -19,6 +19,7 @@ def mock_package():
     package.id = 1
     package.account_project_id = 42
     package.account_project_work_id = None
+    package.is_deleted = False
     package.type = Mock()
     package.type.name = "Management Plan"
     return package
