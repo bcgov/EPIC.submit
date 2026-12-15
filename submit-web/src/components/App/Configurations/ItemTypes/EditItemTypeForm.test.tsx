@@ -512,3 +512,30 @@ describe("ItemTypeView", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/staff/configurations/item-types" });
   });
 });
+
+describe("EditItemTypeForm: preview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useUpdateItemType).mockReturnValue({ mutate, isPending: false } as never);
+  });
+
+  it("previews the unsaved layout without saving it", () => {
+    renderForm(configured);
+
+    fireEvent.change(within(screen.getByRole("group", { name: "Section 1" })).getByLabelText("Label"), {
+      target: { value: "Unsaved label" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview item" }));
+
+    const preview = within(screen.getByTestId("preview-content"));
+    expect(preview.getByText("Upload Unsaved label")).toBeInTheDocument();
+    expect(preview.getByText("Upload Supporting Documents")).toBeInTheDocument();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("is not offered for a form item type", () => {
+    renderForm({ ...baseItemType, submission_method: "FORM_SUBMISSION" });
+
+    expect(screen.queryByRole("button", { name: "Preview item" })).not.toBeInTheDocument();
+  });
+});

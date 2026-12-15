@@ -25,6 +25,7 @@ import {
   focusFirstInvalid,
   toEditorConfig,
 } from "./itemTypeFormUtils";
+import { ItemTypePreviewButton } from "../Preview/ItemTypePreviewButton";
 import { UploadLayoutFields } from "./UploadLayoutFields";
 
 // 36px between fields; no BC Design token has this value.
@@ -305,6 +306,7 @@ export const NewItemTypeForm = ({ itemTypes }: NewItemTypeFormProps) => {
           <Button variant="outlined" onClick={cancel} disabled={isPending}>
             Cancel
           </Button>
+          {hasLayout && config && <ItemTypePreviewButton name={trimmed} config={config} />}
         </Stack>
       </Stack>
     </Box>
