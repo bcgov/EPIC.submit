@@ -33,6 +33,10 @@ export const PhaseRangeFields = ({ lookups, disabled }: PhaseRangeFieldsProps) =
   const phases = phasesFor(lookups, eaAct, workType);
   const toOption = (label: string) => ({ value: label, label });
   const hiddenPhases = disabledPhaseLabels(phases, phaseName, endPhaseName);
+  const endPhaseOptions = [
+    { value: SAME_AS_START, label: "Same as the start phase" },
+    ...endPhasesFor(phases, phaseName).map((phase) => toOption(phase.label)),
+  ];
   const resetFrom = (...fields: (keyof PackageTypeFormValues)[]) =>
     fields.forEach((field) => setValue(field, "" as never));
 
@@ -95,15 +99,11 @@ export const PhaseRangeFields = ({ lookups, disabled }: PhaseRangeFieldsProps) =
           {(field) => (
             <ControlledSelect
               name="end_phase_name"
-              options={[
-                { value: SAME_AS_START, label: "Same as the start phase" },
-                ...endPhasesFor(phases, phaseName).map((phase) => toOption(phase.label)),
-              ]}
+              options={endPhaseOptions}
               clearable={false}
-              placeholder="Same as the start phase"
               helperText=""
               disabled={disabled || !phaseName}
-              slotProps={selectSlotProps(field)}
+              slotProps={selectSlotProps(field, endPhaseOptions)}
               fullWidth
             />
           )}

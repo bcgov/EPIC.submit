@@ -131,6 +131,13 @@ describe("PackageTypesList", () => {
     render(<PackageTypesList />);
 
     expect(screen.getAllByText("Submissions off")).toHaveLength(1);
+
+    // The badge sits under the phase range, in a column.
+    const badge = screen.getByText("Submissions off");
+    const cell = badge.closest("td") as HTMLElement;
+    expect(within(cell).getByText(/Readiness Decision|Early Engagement|DPD Development/).parentElement).toHaveStyle({
+      flexDirection: "column",
+    });
   });
 
   it("filters by search text", () => {
@@ -194,5 +201,13 @@ describe("PackageTypesList", () => {
 
     expect(notify.error).not.toHaveBeenCalled();
     expect(screen.getByText("Package types could not be loaded. Refresh the page to try again.")).toBeInTheDocument();
+  });
+
+  it("underlines the Edit link", () => {
+    render(<PackageTypesList />);
+
+    expect(screen.getByRole("button", { name: "Edit Detailed Project Description" })).toHaveStyle({
+      textDecoration: "underline",
+    });
   });
 });

@@ -1,47 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { Box, Button, Chip, Link as MuiLink, MenuItem, Stack, TextField, Tooltip } from "@mui/material";
+import { useMemo, useState } from "react";
+import { Box, Button, MenuItem, Stack, TextField } from "@mui/material";
+import { useNavigate } from "@tanstack/react-router";
+import { BCDesignTokens } from "epic.theme";
 import { Column, DataTable } from "@/components/Shared/DataTable";
-import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { SubmitLink } from "@/components/Shared/Text/SubmitLink";
 import { useGetAdminItemTypes } from "@/hooks/api/usePackageTypeAdmin";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
-import { ChangeMethodDialog } from "../PackageTypes/ChangeMethodDialog";
-import { NewItemTypeDialog } from "../PackageTypes/NewItemTypeDialog";
-import { UploadConfigEditor } from "../PackageTypes/UploadConfigEditor";
+import { ITEM_TYPES_PATH, METHOD_LABEL, groupedUsage } from "./itemTypeFormUtils";
 
 const ALL = "";
 const UPLOAD = "DOCUMENT_UPLOAD";
 const FORM = "FORM_SUBMISSION";
 
-const METHOD_LABEL: Record<AdminItemType["submission_method"], string> = {
-  DOCUMENT_UPLOAD: "Document upload",
-  FORM_SUBMISSION: "Form",
-};
-
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** Why the submission method cannot change, or undefined when it can. */
-const methodLockReason = (itemType: AdminItemType): string | undefined => {
-  if (itemType.built_in_layout) return "The submission method of this item type is coded in the application.";
-  const count = itemType.item_count ?? 0;
-  if (count > 0) return `${count} package(s) already contain this item type.`;
-  return undefined;
-};
-
 export const ItemTypesList = () => {
+  const navigate = useNavigate();
   const { data = [], isPending, isError } = useGetAdminItemTypes();
   const [searchText, setSearchText] = useState("");
   const [method, setMethod] = useState(ALL);
-  const [creating, setCreating] = useState(false);
-  const [configuringId, setConfiguringId] = useState<number | null>(null);
-  const [changingMethodId, setChangingMethodId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (isError) notify.error("Error fetching item types");
-  }, [isError]);
-
-  // Dialogs look the item type up by id so they always show the latest saved data.
-  const configuring = data.find((itemType) => itemType.id === configuringId);
-  const changingMethod = data.find((itemType) => itemType.id === changingMethodId);
 
   const rows = useMemo(() => {
     const search = normalize(searchText);
@@ -59,7 +37,7 @@ export const ItemTypesList = () => {
       {
         id: "name",
         label: "Name",
-        width: "26%",
+        width: "28%",
         sortable: true,
         getValue: (row) => row.name,
         renderCell: (row) => row.name,
@@ -67,31 +45,28 @@ export const ItemTypesList = () => {
       {
         id: "method",
         label: "Method",
-        width: "16%",
+        width: "18%",
         sortable: true,
         getValue: (row) => row.submission_method,
         renderCell: (row) => (
-          <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
-            <Chip size="small" variant="outlined" label={METHOD_LABEL[row.submission_method]} />
-            {row.built_in_layout && <Chip size="small" label="Built-in layout" />}
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+            <StatusChip label={METHOD_LABEL[row.submission_method]} theme="neutral" />
+            {row.built_in_layout && <StatusChip label="Built-in layout" theme="info" />}
           </Stack>
         ),
       },
       {
         id: "package_types",
         label: "Used by package types",
-        width: "30%",
+        width: "34%",
         sortable: true,
         getValue: (row) => String(row.package_types.length).padStart(4, "0"),
-        renderCell: (row) =>
-          row.package_types.length
-            ? row.package_types.map((item) => item.title || item.name).join(", ")
-            : "Not used",
+        renderCell: (row) => (row.package_types.length ? groupedUsage(row).join(", ") : "Not used"),
       },
       {
         id: "packages",
         label: "Packages",
-        width: "8%",
+        width: "10%",
         sortable: true,
         getValue: (row) => String(row.item_count ?? 0).padStart(6, "0"),
         renderCell: (row) => row.item_count ?? 0,
@@ -99,39 +74,24 @@ export const ItemTypesList = () => {
       {
         id: "actions",
         label: "Actions",
-        width: "20%",
+        width: "10%",
         sortable: false,
         renderCell: (row) => {
-          const lockReason = methodLockReason(row);
+          const action = row.built_in_layout ? "View" : "Edit";
           return (
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
-              {row.submission_method === UPLOAD && (
-                <MuiLink
-                  component="button"
-                  aria-label={`${row.built_in_layout ? "View" : "Configure"} upload of ${row.name}`}
-                  onClick={() => setConfiguringId(row.id)}
-                >
-                  {row.built_in_layout ? "View upload" : "Configure upload"}
-                </MuiLink>
-              )}
-              <Tooltip title={lockReason ?? ""}>
-                <span>
-                  <MuiLink
-                    component="button"
-                    aria-label={`Change submission method of ${row.name}`}
-                    onClick={() => setChangingMethodId(row.id)}
-                    disabled={Boolean(lockReason)}
-                  >
-                    Change method
-                  </MuiLink>
-                </span>
-              </Tooltip>
-            </Stack>
+            <SubmitLink
+              component="button"
+              aria-label={`${action} ${row.name}`}
+              sx={{ textDecoration: "underline", color: BCDesignTokens.typographyColorLink }}
+              onClick={() => navigate({ to: `${ITEM_TYPES_PATH}/${row.id}` })}
+            >
+              {action}
+            </SubmitLink>
           );
         },
       },
     ],
-    [],
+    [navigate],
   );
 
   return (
@@ -163,7 +123,7 @@ export const ItemTypesList = () => {
             <MenuItem value={FORM}>{METHOD_LABEL[FORM]}</MenuItem>
           </TextField>
         </Stack>
-        <Button variant="contained" onClick={() => setCreating(true)}>
+        <Button variant="contained" onClick={() => navigate({ to: `${ITEM_TYPES_PATH}/new` })}>
           New item type
         </Button>
       </Stack>
@@ -172,29 +132,12 @@ export const ItemTypesList = () => {
         data={rows}
         isLoading={isPending}
         isError={isError}
-        errorMessage="Error fetching item types"
-        emptyMessage="No item types found"
+        errorMessage="Item types could not be loaded. Refresh the page to try again."
+        emptyMessage="No item types match your search or filter."
         getRowId={(row) => row.id}
         defaultSortKey="name"
         defaultSortOrder="asc"
       />
-      <NewItemTypeDialog
-        open={creating}
-        itemTypes={data}
-        onClose={() => setCreating(false)}
-        onCreated={() => setCreating(false)}
-      />
-      {configuring && (
-        <UploadConfigEditor open itemType={configuring} onClose={() => setConfiguringId(null)} />
-      )}
-      {changingMethod && (
-        <ChangeMethodDialog
-          open
-          itemType={changingMethod}
-          onClose={() => setChangingMethodId(null)}
-          onSaved={() => setChangingMethodId(null)}
-        />
-      )}
     </Box>
   );
 };

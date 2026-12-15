@@ -25,10 +25,10 @@ function PackageTypesPage() {
           sx={{ width: "100%", height: "fit-content" }}
           contentBoxVariant="secondary"
         >
-          <Typography variant="subtitle1" sx={{ mb: 2 }}>
-            Package types decide which submissions a work offers in each phase, the sections each
-            submission contains and how staff process it. Edit a package type to change its item
-            types and upload configuration.
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            Package types decide which submissions a work offers in each phase, which sections each
+            submission has and how staff review it. Set up the sections first on the Item Types tab, then
+            pick them here.
           </Typography>
           <PackageTypesList />
         </ContentBox>

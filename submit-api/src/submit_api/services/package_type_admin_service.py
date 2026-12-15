@@ -16,6 +16,9 @@ from submit_api.services.track_phase_admin_service import TrackPhaseAdminService
 
 
 PHASE_FIELDS = ('ea_act_name', 'work_type_name', 'phase_name')
+MANDATORY_SYNC_WARNING = (
+    'Works already in the phase get this package the next time EPIC.submit updates from EPIC.track.'
+)
 SCALAR_FIELDS = (
     ('package_type_title', 'title'),
     ('phase_label', 'phase_label'),
@@ -129,7 +132,7 @@ class PackageTypeAdminService:
                 if locked:
                     warnings.append('Existing packages keep the items they were created with.')
             if data.get('mandatory') and not was_mandatory:
-                warnings.append('Works already in this phase receive the package on their next phase sync.')
+                warnings.append(MANDATORY_SYNC_WARNING)
             warnings.extend(cls._phase_warnings(package_type))
             db.session.add(package_type)
             db.session.commit()
@@ -228,8 +231,9 @@ class PackageTypeAdminService:
         """Warn about phases that do not accept submissions, which hides the package type."""
         phases = {phase.id: phase for phase in (package_type.start_phase, package_type.end_phase) if phase}
         return [
-            f"Phase '{phase.display_name or phase.name}' does not have submissions enabled, "
-            'so this package type is not offered while a work is in it.'
+            f"Submissions are off for {phase.display_name or phase.name}, "
+            "so proponents won't see this package type there yet. "
+            'Turn them on in the Phases tab when the package type is ready.'
             for phase in phases.values() if not phase.enable_submit
         ]
 

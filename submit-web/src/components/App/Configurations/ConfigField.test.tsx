@@ -63,3 +63,60 @@ describe("ConfigField", () => {
     expect(screen.queryByText("Too long.")).not.toBeInTheDocument();
   });
 });
+
+describe("ConfigField outside a FormProvider", () => {
+  it("renders without a form and shows the error it is given", () => {
+    render(
+      <ConfigField name="name" label="Name" helperText="Shown to proponents." error="Name is required.">
+        {({ id, describedBy }) => <input id={id} aria-describedby={describedBy || undefined} />}
+      </ConfigField>,
+    );
+
+    const input = screen.getByLabelText("Name");
+    expect(screen.getByText("Name is required.")).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription("Shown to proponents. Name is required.");
+  });
+
+  it("shows nothing under the input without an error", () => {
+    render(
+      <ConfigField name="name" label="Name">
+        {({ id }) => <input id={id} />}
+      </ConfigField>,
+    );
+
+    expect(screen.getByLabelText("Name")).not.toHaveAttribute("aria-describedby");
+  });
+});
+
+describe("ConfigField error prop with a form", () => {
+  it("wins over the form context error", async () => {
+    render(
+      <Form error="From the form.">
+        <ConfigField name="title" label="Title" error="From the prop.">
+          {({ id }) => <input id={id} />}
+        </ConfigField>
+      </Form>,
+    );
+
+    expect(await screen.findByText("From the prop.")).toBeInTheDocument();
+    expect(screen.queryByText("From the form.")).not.toBeInTheDocument();
+  });
+});
+
+describe("ConfigField width", () => {
+  it("limits fields to 600px unless fullWidth", () => {
+    render(
+      <>
+        <ConfigField name="short" label="Short">
+          {({ id }) => <input id={id} />}
+        </ConfigField>
+        <ConfigField name="long" label="Long" fullWidth>
+          {({ id }) => <textarea id={id} />}
+        </ConfigField>
+      </>,
+    );
+
+    expect(screen.getByTestId("config-field-short")).toHaveStyle({ maxWidth: "600px" });
+    expect(screen.getByTestId("config-field-long")).toHaveStyle({ maxWidth: "none" });
+  });
+});

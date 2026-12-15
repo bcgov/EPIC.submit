@@ -21,7 +21,7 @@ function Configurations() {
           sx={{ width: "100%", height: "fit-content" }}
           contentBoxVariant="secondary"
         >
-          <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
             Configure the banner shown on the public welcome page. Only one
             banner can be active at a time. Enable a banner to display it, or
             disable it to hide the banner entirely.

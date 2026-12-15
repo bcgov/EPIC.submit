@@ -23,7 +23,7 @@ function PhasesPage() {
           sx={{ width: "100%", height: "fit-content" }}
           contentBoxVariant="secondary"
         >
-          <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
             EPIC.submit accepts submissions for a work only while the work is in a phase with submissions
             turned on. Turning on a phase lets the works in it be onboarded and offers proponents the
             package types set up for that phase.

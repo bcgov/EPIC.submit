@@ -71,7 +71,7 @@ describe("ImportPackageTypeDialog", () => {
     lastCall()[1].onSuccess(preview());
 
     expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
-    expect(screen.getByText("Detailed Project Description (DPD)")).toBeInTheDocument();
+    expect(screen.getByText("Detailed Project Description (system name: DPD)")).toBeInTheDocument();
     expect(screen.getByText("EA Act (2018) / Assessment: DPD Development → Readiness Decision")).toBeInTheDocument();
     expect(screen.getByText("A new package type will be created.")).toBeInTheDocument();
     expect(screen.getByText("New item type")).toBeInTheDocument();

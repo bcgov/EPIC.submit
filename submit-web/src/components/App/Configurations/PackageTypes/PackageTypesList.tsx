@@ -90,7 +90,7 @@ export const PackageTypesList = () => {
         sortable: true,
         getValue: (row) => phaseRange(row),
         renderCell: (row) => (
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          <Stack direction="column" spacing={0.5} sx={{ alignItems: "flex-start" }}>
             <span>{phaseRange(row)}</span>
             {hidesPackageType(row) && <StatusChip label="Submissions off" theme="warning" />}
           </Stack>
@@ -110,7 +110,7 @@ export const PackageTypesList = () => {
         width: "14%",
         sortable: false,
         renderCell: (row) => (
-          <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
             {row.mandatory && <StatusChip label="Mandatory" theme="info" />}
             <StatusChip label={row.versioning_enabled ? "Versioned" : "No versions"} theme="neutral" />
           </Stack>
@@ -141,6 +141,7 @@ export const PackageTypesList = () => {
           <SubmitLink
             component="button"
             aria-label={`Edit ${row.title || row.name}`}
+            sx={{ textDecoration: "underline", color: BCDesignTokens.typographyColorLink }}
             onClick={() => navigate({ to: `/staff/configurations/package-types/${row.id}` })}
           >
             Edit

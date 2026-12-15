@@ -24,6 +24,8 @@ describe("getActiveTab", () => {
 
   it("selects the item types tab on the item types page", () => {
     expect(getActiveTab("/staff/configurations/item-types")).toBe("item-types");
+    expect(getActiveTab("/staff/configurations/item-types/new")).toBe("item-types");
+    expect(getActiveTab("/staff/configurations/item-types/12")).toBe("item-types");
   });
 
   it("selects the package types tab for every package type page", () => {

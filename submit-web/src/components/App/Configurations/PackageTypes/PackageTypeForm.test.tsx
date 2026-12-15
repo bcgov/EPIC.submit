@@ -746,3 +746,101 @@ describe("PackageTypeForm: warnings from an import", () => {
     expect(usePackageTypeNoticeStore.getState().notice).toBeNull();
   });
 });
+
+describe("PackageTypeForm: round 2", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("offers None as a real approval option shown as its label", () => {
+    setup({ detailData: detail({ approval_type: null }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    const select = screen.getByRole("combobox", { name: "Approval type" });
+    expect(select).toHaveTextContent("None");
+    expect(select).toHaveAccessibleDescription(
+      "How staff review documents in this package type. Can't be changed once packages exist.",
+    );
+    expect(screen.queryByRole("button", { name: /Clear Approval type/ })).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(select);
+    expect(screen.getByRole("option", { name: "None" })).toBeInTheDocument();
+  });
+
+  it("saves None as no approval type", async () => {
+    setup({ detailData: detail({ approval_type: "B" }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    // The fixture has versioning off, so None is allowed.
+    choose("Approval type", "None");
+    submit("Save changes");
+
+    await waitFor(() => expect(updateMutate).toHaveBeenCalled());
+    expect(updateMutate.mock.calls[0][0].data.approval_type).toBeNull();
+  });
+
+  it("shows Same as the start phase as the end phase label", () => {
+    setup({ detailData: detail({ end_phase_name: null }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    expect(screen.getByRole("combobox", { name: "End phase" })).toHaveTextContent("Same as the start phase");
+  });
+
+  it("moves focus to the saved-with-warnings notice", async () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    submit("Save changes");
+    await waitFor(() => expect(updateMutate).toHaveBeenCalled());
+    act(() => updateMutate.mock.calls[0][1].onSuccess({ ...detail(), warnings: ["A warning."] }));
+
+    const alert = screen.getByText("Package type saved.").closest("[role=alert]") as HTMLElement;
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+
+  it("warns that Required changes reach packages in progress once packages exist", () => {
+    setup({ detailData: detail({ locked: true, package_count: 2 }) });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    expect(screen.getByText(/Changes to Required apply straight away, including to packages in progress\./)).toBeInTheDocument();
+  });
+
+  it("does not show the Required warning while no package uses the package type", () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    expect(screen.queryByText(/Changes to Required apply straight away/)).not.toBeInTheDocument();
+  });
+
+  it("explains in text why an item type in use can't be removed", () => {
+    setup({
+      detailData: detail({
+        locked: true,
+        package_count: 1,
+        item_types: [
+          { ...DPD_ITEM, is_required: true, sort_order: 1, in_use: true },
+          { ...GEO_ITEM, is_required: false, sort_order: 2, in_use: false },
+        ],
+      }),
+    });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    const dpd = within(screen.getByRole("group", { name: "Detailed Project Description" }));
+    expect(dpd.getByText("Packages already contain this item type, so it can't be removed.")).toBeInTheDocument();
+    const geo = within(screen.getByRole("group", { name: "Geospatial Information" }));
+    expect(geo.queryByText(/so it can't be removed/)).not.toBeInTheDocument();
+  });
+
+  it("shows the item types error under Add an item type", async () => {
+    setup();
+    render(<PackageTypeForm />);
+
+    submit("Create package type");
+
+    const error = await screen.findByText("Add at least one item type.");
+    expect(screen.getByRole("combobox", { name: "Add an item type" })).toHaveAccessibleDescription(
+      "Add at least one item type.",
+    );
+    expect(error).not.toHaveAttribute("role", "alert");
+  });
+});
