@@ -123,6 +123,13 @@ def test_flatten_uses_submission_id_as_report_id(app):
     assert records[0]["report_id"] == 142
 
 
+def test_flatten_renames_legacy_any_phase(app):
+    """The pre-rename any-phase label is stored under its current name."""
+    payload = _reports_payload()
+    payload[0]["submissions"][0]["phase"] = "Phase-Agnostic (submittable at any point)"
+    assert _flatten_reports(payload)[0]["phase"] == "Any Phase as Required"
+
+
 # --------------------------------------------------------------------------- #
 # reconcile: add + create package
 # --------------------------------------------------------------------------- #

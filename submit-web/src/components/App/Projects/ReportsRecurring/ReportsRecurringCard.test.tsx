@@ -164,6 +164,37 @@ describe("ReportsRecurringCard", () => {
     expect(screen.getByText("Report 1")).toBeInTheDocument();
   });
 
+  it("pins Any Phase as Required and phase-less reports above other phases", () => {
+    render(
+      <ReportsRecurringCard
+        projectId={203}
+        reportPackages={[
+          makeReportPackage(1, "Construction", 3),
+          makeReportPackage(2, "Any Phase as Required", 7),
+          makeReportPackage(3, "", 8),
+        ]}
+      />,
+    );
+
+    const pinned = screen.getByLabelText(
+      "Any Phase as Required, 2 reports/notifications",
+    );
+    expect(pinned).toHaveTextContent("Any Phase as Required");
+    expect(screen.getByText("Report 2")).toBeInTheDocument();
+    expect(screen.getByText("Report 3")).toBeInTheDocument();
+
+    const toggles = screen
+      .queryAllByRole("button")
+      .filter((button) => button.hasAttribute("aria-expanded"));
+    expect(toggles.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Construction, 1 report/notification",
+    ]);
+    expect(
+      pinned.compareDocumentPosition(toggles[0]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("renders other phase groups as accessible toggle buttons that expand", async () => {
     render(
       <ReportsRecurringCard

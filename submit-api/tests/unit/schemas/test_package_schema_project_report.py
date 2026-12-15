@@ -91,13 +91,15 @@ def test_also_required_in_phases_lists_other_phases_in_order(session):
         project_id=project.id, report_id=3, phase="Pre-Construction", **shared)
     factory_project_report_model(
         project_id=project.id, report_id=4, phase="Construction", **shared)
+    factory_project_report_model(
+        project_id=project.id, report_id=5, phase="Any Phase as Required", **shared)
 
     package = factory_report_package_model(account_project, current)
 
     dumped = PackageSchema().dump(package)
 
     assert dumped["project_report"]["also_required_in_phases"] == [
-        "Pre-Construction", "Construction", "Closure",
+        "Any Phase as Required", "Pre-Construction", "Construction", "Closure",
     ]
 
 
