@@ -23,6 +23,8 @@ import { AdminItemType, PackageTypeAdminDetail, PackageTypeExport } from "@/mode
 import { getApiErrorMessage } from "@/utils/apiError";
 import { ConfigField } from "../ConfigField";
 import { selectSlotProps, textSlotProps } from "../configFieldUtils";
+import { PackageTypePreview, PreviewItem } from "../Preview/PackageTypePreview";
+import { PreviewDialog } from "../Preview/PreviewDialog";
 import { ItemTypesEditor } from "./ItemTypesEditor";
 import { PhaseRangeFields } from "./PhaseRangeFields";
 import {
@@ -162,6 +164,8 @@ const PackageTypeFormBody = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // Warnings from a save or an import stay on the page until they are closed.
   const [notice, setNotice] = useState<PackageTypeNotice | null>(null);
+  // The values the preview shows, taken from the form when it opens; null while it is closed.
+  const [previewValues, setPreviewValues] = useState<PackageTypeFormValues | null>(null);
   const takeNotice = usePackageTypeNoticeStore((state) => state.takeNotice);
   useEffect(() => {
     const pending = takeNotice();
@@ -462,6 +466,9 @@ const PackageTypeFormBody = ({
             <Button variant="outlined" onClick={cancel} disabled={saving}>
               Cancel
             </Button>
+            <Button variant="outlined" onClick={() => setPreviewValues(methods.getValues())}>
+              Preview package
+            </Button>
             {!isCreate && (
               <>
                 <LoadingButton variant="outlined" onClick={exportConfiguration} loading={exporting}>
@@ -476,6 +483,25 @@ const PackageTypeFormBody = ({
           </Stack>
         </Stack>
       </Box>
+      {previewValues && (
+        <PreviewDialog
+          open
+          title={`Preview: ${previewValues.package_type_title || previewValues.package_type_name || "New package type"}`}
+          onClose={() => setPreviewValues(null)}
+        >
+          <PackageTypePreview
+            typeName={previewValues.package_type_name}
+            title={previewValues.package_type_title}
+            phaseLabel={previewValues.phase_label}
+            phaseName={hasPhaseRange ? previewValues.phase_name : null}
+            approvalType={previewValues.approval_type}
+            items={previewValues.item_types.flatMap((entry): PreviewItem[] => {
+              const itemType = catalog.find((item) => item.id === entry.item_type_id);
+              return itemType ? [{ itemType, isRequired: entry.is_required }] : [];
+            })}
+          />
+        </PreviewDialog>
+      )}
     </FormProvider>
   );
 };

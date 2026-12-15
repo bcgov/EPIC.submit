@@ -5,6 +5,7 @@ import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
 import { ConfigField } from "../ConfigField";
 import { BUILT_IN_UPLOAD_LAYOUTS } from "../PackageTypes/builtInUploadLayouts";
+import { ItemTypePreviewButton } from "../Preview/ItemTypePreviewButton";
 import { ITEM_TYPES_PATH, METHOD_LABEL, plural } from "./itemTypeFormUtils";
 
 // 36px between fields; no BC Design token has this value.
@@ -77,9 +78,12 @@ export const ItemTypeView = ({ itemType }: ItemTypeViewProps) => {
         </Stack>
       </Box>
       <Box>
-        <Button variant="outlined" onClick={() => navigate({ to: ITEM_TYPES_PATH })}>
-          Back to item types
-        </Button>
+        <Stack direction="row" spacing={2}>
+          <Button variant="outlined" onClick={() => navigate({ to: ITEM_TYPES_PATH })}>
+            Back to item types
+          </Button>
+          {layout && <ItemTypePreviewButton name={itemType.name} config={layout} />}
+        </Stack>
       </Box>
     </Stack>
   );

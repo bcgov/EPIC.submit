@@ -844,3 +844,20 @@ describe("PackageTypeForm: round 2", () => {
     expect(error).not.toHaveAttribute("role", "alert");
   });
 });
+
+describe("PackageTypeForm: preview", () => {
+  it("previews the package with the unsaved title and item types", () => {
+    vi.clearAllMocks();
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Unsaved title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview package" }));
+
+    expect(screen.getByText("Preview: Unsaved title")).toBeInTheDocument();
+    const preview = within(screen.getByTestId("preview-content"));
+    expect(preview.getByText("Unsaved title")).toBeInTheDocument();
+    expect(preview.getByText("Geospatial Information.pdf")).toBeInTheDocument();
+    expect(updateMutate).not.toHaveBeenCalled();
+  });
+});

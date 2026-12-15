@@ -26,6 +26,7 @@ import {
   methodLockReason,
   toEditorConfig,
 } from "./itemTypeFormUtils";
+import { ItemTypePreviewButton } from "../Preview/ItemTypePreviewButton";
 import { LockableButton } from "./LockableButton";
 import { UploadLayoutFields } from "./UploadLayoutFields";
 
@@ -222,6 +223,7 @@ export const EditItemTypeForm = ({ itemType }: EditItemTypeFormProps) => {
               <Button variant="outlined" onClick={cancel} disabled={isPending}>
                 Cancel
               </Button>
+              <ItemTypePreviewButton name={itemType.name} config={config} />
             </>
           ) : (
             <Button variant="outlined" onClick={leave}>
