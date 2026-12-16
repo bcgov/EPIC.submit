@@ -182,20 +182,13 @@ class SubmissionService:
 
         return submission
 
-    @staticmethod
-    def _require_editable_document(package):
-        """Keep a filing intact until staff move the whole filing to a listed package."""
-        if package.is_other_reports is True:
-            raise BadRequestError("Documents in Other Reports & Recurring Submissions can't be deleted or replaced.")
-
     @classmethod
     def replace_submission(cls, submission_id, request_data):
         """Create a new submission."""
         submission = cls.get_submission_by_id(submission_id)
         cls._check_assigned_on_package(submission.item_id)
         cls._validate_package_not_acknowledged(submission.item_id)
-        package = cls._validate_package_is_open(submission.id)
-        cls._require_editable_document(package)
+        cls._validate_package_is_open(submission.id)
         submission_type = request_data.get("type")
         submission_creator = cls.make_submission_creator(submission_type)
         submission_data = request_data.get("data")
@@ -232,8 +225,7 @@ class SubmissionService:
         """Move an existing submission document."""
         submission = cls.get_submission_by_id(submission_id)
         cls._check_assigned_on_package(submission.item_id)
-        package = cls._validate_package_is_open(submission.id)
-        cls._require_editable_document(package)
+        cls._validate_package_is_open(submission.id)
         submission_type = request_data.get("type")
         submission_creator = cls.make_submission_creator(submission_type)
         submission_data = request_data.get("data")
@@ -455,8 +447,7 @@ class SubmissionService:
             cls._require_eao_report_upload_access()
         else:
             cls._validate_package_not_acknowledged(submission.item_id)
-        package = cls._validate_package_is_open(submission.id)
-        cls._require_editable_document(package)
+        cls._validate_package_is_open(submission.id)
 
         url_to_delete = None
         if submission.type == SubmissionType.DOCUMENT and submission.submitted_document:
@@ -511,8 +502,7 @@ class SubmissionService:
         if not submission:
             raise ValueError("Submission not found.")
         cls._validate_package_not_acknowledged(submission.item_id)
-        package = cls._validate_package_is_open(submission.id)
-        cls._require_editable_document(package)
+        cls._validate_package_is_open(submission.id)
 
         # Flag the submission as updated before soft deleting when the change happens
         # within an already-submitted package (see _should_flag_is_updated).

@@ -32,7 +32,6 @@ class VisibilityTypeEnum(enum.Enum):
 class ActivityActionType(enum.Enum):
     """Enum for activity type statuses."""
 
-    OTHER_REPORT_MOVED = "Submission moved from Other Reports"
     SUBMITTED_TO_EAO = "Submitted to EAO"
     WITHDRAWN = "Package Withdrawn"
     UPDATED_SUBMISSION = "Updated Submission"

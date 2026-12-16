@@ -22,7 +22,6 @@ import {
 type ReportsRecurringCardProps = {
   projectId: number;
   otherReportsProjectId?: number;
-  showOtherReportsRow?: boolean;
   reportPackages: SubmissionPackage[];
   audience?: ReportsAudience;
 };
@@ -86,7 +85,6 @@ export const ReportsRecurringCard = ({
   projectId,
   reportPackages,
   otherReportsProjectId,
-  showOtherReportsRow = true,
   audience = "proponent",
 }: ReportsRecurringCardProps) => {
   const [sort, setSort] = useState<SortMode>("condition");
@@ -128,7 +126,7 @@ export const ReportsRecurringCard = ({
             onChange={setSort}
           />
       )}
-      {showOtherReportsRow && otherReportsProjectId && <OtherReportsRow projectId={otherReportsProjectId} pkg={other} audience={audience} />}
+      {otherReportsProjectId && <OtherReportsRow projectId={otherReportsProjectId} pkg={other} audience={audience} />}
       {!hasObligations && (
         <Typography variant="body2" sx={{ py: 2 }}>
           {REPORTS_EMPTY_STATE_MESSAGE}

@@ -230,7 +230,7 @@ class ProjectQueries:
         for card in cards:
             match = matches[card["id"]]
             card["packages"] = [pkg for pkg in card["packages"] if pkg["id"] in match.package_ids]
-            card["show_other_reports_row"] = match.show_other_reports
+            card["can_view_other_reports"] = match.show_other_reports
             if match.show_plans:
                 card["management_plan_groups"] = management_plan_groups(card["packages"], match.pending)
         return cards, total

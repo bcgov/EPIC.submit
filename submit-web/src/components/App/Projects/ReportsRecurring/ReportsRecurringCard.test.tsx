@@ -353,10 +353,3 @@ it("keeps the other reports badge at New Submission while verification is pendin
     expect(screen.getByText(text)).toHaveStyle({fontSize:"14px"});
   }
 });
-
-it("retains the intro link when search hides the row", () => {
-  render(<ReportsRecurringCard projectId={1} otherReportsProjectId={1} reportPackages={[]} showOtherReportsRow={false} />);
-  const name = "Other Reports & Recurring Submissions";
-  expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/proponent/projects/1/other-reports");
-  expect(screen.queryByRole("button", { name })).toBeNull();
-});

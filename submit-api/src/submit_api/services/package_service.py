@@ -362,22 +362,13 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Derive the EAO report card status.
 
         Returns:
-            [NEW_SUBMISSION] for any unverified holder filing in Other Reports.
-            [UPLOADED_BY_EAO] for listed reports when EAO uploaded the newest main document, matching the
+            [UPLOADED_BY_EAO] when EAO uploaded the newest main document, matching the
             Regulated Party card, even if an older document is still unverified,
             [] when no document has been submitted (card shows "-"),
             [NEW_SUBMISSION] while any Regulated Party document is still unverified,
             None when every Regulated Party document is processed, so the caller keeps
             the package-level verified/acknowledged mapping.
         """
-        # Other Reports can contain independent filings waiting for staff review.
-        if getattr(package, "is_other_reports", False) is True and any(
-            doc.report_group_id and not doc.is_eao_uploaded and doc.status == SubmissionStatus.SUBMITTED
-            and not is_virus_rejected(doc)
-            for item in package.items for doc in item.submissions
-        ):
-            return [PackageStatus.NEW_SUBMISSION.value]
-
         newest_main = PackageService._get_newest_main_report_submission(package)
         if getattr(newest_main, "is_eao_uploaded", False):
             return [PackageStatus.UPLOADED_BY_EAO.value]
