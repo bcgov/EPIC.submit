@@ -110,6 +110,17 @@ describe("UserRoleOptions", () => {
     expect(screen.getByTestId("project-selector")).toBeInTheDocument();
   });
 
+  it("describes Collaborator - All Submissions in Project(s) as able to start but not submit", () => {
+    render(<UserRoleOptions error={false} />);
+
+    // MUI Tooltip exposes its title as the info button's accessible name.
+    expect(
+      screen.getByLabelText(
+        "Can view, start and edit all submissions, current and future, in the selected project(s). Cannot submit to EAO or manage users.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("does not render selectionsNode when no role is selected", () => {
     render(
       <UserRoleOptions

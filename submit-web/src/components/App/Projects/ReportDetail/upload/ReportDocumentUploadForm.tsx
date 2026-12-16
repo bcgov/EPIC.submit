@@ -23,7 +23,9 @@ export type ReportUploadSubmission = {
 
 type ReportDocumentUploadFormProps = {
   accountProject: AccountProject;
-  report: ProjectReport;
+  report?: ProjectReport;
+  title?: string;
+  documentInformation?: ReactNode;
   // Folders, headings, descriptions and limits of the two upload sections. Defaults to the
   // built-in report layout; pass the layout read from the item type's upload configuration.
   layout?: ReportUploadLayout;
@@ -40,6 +42,7 @@ type ReportDocumentUploadFormProps = {
   // own errors (the form keeps the files listed either way) and navigates on success.
   onSubmit: (submission: ReportUploadSubmission) => Promise<void>;
   onCancel: () => void;
+  protectUpload?: boolean;
 };
 
 /**
@@ -51,6 +54,8 @@ type ReportDocumentUploadFormProps = {
 export const ReportDocumentUploadForm = ({
   accountProject,
   report,
+  title,
+  documentInformation,
   layout: layoutProp,
   uploadedByName,
   submitLabel,
@@ -58,8 +63,9 @@ export const ReportDocumentUploadForm = ({
   validate,
   onSubmit,
   onCancel,
+  protectUpload = false,
 }: ReportDocumentUploadFormProps) => {
-  const layout = layoutProp ?? getReportUploadLayout(null, report.report_type);
+  const layout = layoutProp ?? getReportUploadLayout(null, report?.report_type);
   const [primaryFiles, setPrimaryFiles] = useState<StagedFile[]>([]);
   const [supportingFiles, setSupportingFiles] = useState<StagedFile[]>([]);
   const [primaryError, setPrimaryError] = useState(false);
@@ -139,7 +145,8 @@ export const ReportDocumentUploadForm = ({
                 border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
               }}
             >
-              <BarTitle title={formatReportPageTitle(report)} />
+              <BarTitle title={title ?? formatReportPageTitle(report)} />
+              {documentInformation}
               <Box sx={{ width: "100%" }}>
                 <BarBlueTitle title="Document(s) Upload" bold={false} />
               </Box>
@@ -175,10 +182,19 @@ export const ReportDocumentUploadForm = ({
               />
 
               <Box sx={{ display: "flex", gap: 1 }}>
-                <Button color="secondary" onClick={onCancel}>
+                <Button
+                  color="secondary"
+                  variant={protectUpload ? "text" : undefined}
+                  disabled={protectUpload && isSubmitting}
+                  onClick={onCancel}
+                >
                   Cancel
                 </Button>
-                <Button onClick={handleSubmit} loading={isSubmitting}>
+                <Button
+                  variant={protectUpload ? "contained" : undefined}
+                  onClick={handleSubmit}
+                  loading={isSubmitting}
+                >
                   {submitLabel}
                 </Button>
               </Box>

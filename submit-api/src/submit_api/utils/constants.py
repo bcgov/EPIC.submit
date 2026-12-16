@@ -78,10 +78,15 @@ GIS_ITEM_TYPE_NAME = "Geospatial Information"
 REPORTS_FOLDER = "reports"
 REPORT_SUPPORTING_DOCUMENTS_FOLDER = "report_supporting_documents"
 
+# Phase for reports that apply in any phase; the condition repo renamed it from
+# REPORT_LEGACY_ANY_PHASE on 2026-11-30. Mirrors the frontend ALL_PHASES.
+REPORT_ANY_PHASE = "Any Phase as Required"
+REPORT_LEGACY_ANY_PHASE = "Phase-Agnostic (submittable at any point)"
+
 # Canonical display order for report obligation phases. Mirrors the frontend
 # PHASE_ORDER. Unknown phases are ordered after these, by name.
 REPORT_PHASE_ORDER = [
-    "Phase-Agnostic (submittable at any point)",
+    REPORT_ANY_PHASE,
     "Post-Issuance",
     "Pre-Construction",
     "Construction",

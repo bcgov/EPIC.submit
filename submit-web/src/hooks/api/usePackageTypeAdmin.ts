@@ -71,12 +71,27 @@ export const getPackageTypeLookupsQueryOptions = () =>
 export const useGetPackageTypeLookups = () =>
   useQuery(getPackageTypeLookupsQueryOptions());
 
+export const getAdminItemTypesQueryOptions = () =>
+  queryOptions({
+    queryKey: [QUERY_KEY.ADMIN_ITEM_TYPES],
+    queryFn: () =>
+      submitRequest<AdminItemType[]>({
+        method: "GET",
+        url: ITEM_TYPES_URL,
+      }),
+    staleTime: 0,
+  });
+
+export const useGetAdminItemTypes = () =>
+  useQuery(getAdminItemTypesQueryOptions());
+
 /** Keep the admin screens and the proponent package type lists fresh after a change. */
 const useInvalidatePackageTypes = () => {
   const queryClient = useQueryClient();
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: [QUERY_KEY.ADMIN_PACKAGE_TYPES] }),
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEY.ADMIN_ITEM_TYPES] }),
       queryClient.invalidateQueries({ queryKey: [QUERY_KEY.PACKAGE_TYPE_LOOKUPS] }),
       queryClient.invalidateQueries({ queryKey: [QUERY_KEY.PACKAGE_TYPES] }),
     ]);

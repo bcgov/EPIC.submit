@@ -1,12 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  Box,
-  FormControlLabel,
-  Stack,
-  Switch,
-  Typography,
-} from "@mui/material";
-import { BCDesignTokens } from "epic.theme";
+import { Box, Stack, Switch } from "@mui/material";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
@@ -26,6 +19,11 @@ import {
   useGetBannerConfigurations,
   useUpdateBannerConfiguration,
 } from "@/hooks/api/useBannerConfigurations";
+import { ConfigField } from "./ConfigField";
+import { selectSlotProps } from "./configFieldUtils";
+
+// 36px between fields; no BC Design token has this value.
+const FIELD_SPACING = 4.5;
 
 const bannerTypeOptions = Object.values(BANNER_TYPE).map((value) => ({
   value,
@@ -140,66 +138,69 @@ export const BannerConfigurationForm = () => {
   return (
     <FormProvider {...methods}>
       <form onSubmit={handleSubmit(onSubmit)}>
-        <Stack spacing={3}>
-          <Box sx={{ maxWidth: 360 }}>
-            <Typography
-              variant="body1"
-              sx={{
-                fontWeight: "bold",
-                mb: BCDesignTokens.layoutMarginSmall
-              }}>
-              Type
-            </Typography>
-            <ControlledSelect
-              name="banner_type"
-              placeholder="Select a banner type"
-              clearable={false}
-              options={bannerTypeOptions}
-            />
-          </Box>
-
-          <Box>
-            <Typography
-              variant="body1"
-              sx={{
-                fontWeight: "bold",
-                mb: BCDesignTokens.layoutMarginSmall
-              }}>
-              Content
-            </Typography>
-            <Controller
-              control={control}
-              name="content"
-              render={({ fieldState }) => (
-                <LexicalEditor
-                  placeholder="Enter the banner content"
-                  defaultHtml={defaultValues.content}
-                  onChange={handleEditorChange}
-                  isAdvanced
-                  errorMsg={fieldState.error?.message}
-                  height="220px"
-                />
-              )}
-            />
-          </Box>
-
-          <Controller
-            control={control}
-            name="is_active"
-            render={({ field }) => (
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={field.value}
-                    onChange={(e) => field.onChange(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label={field.value ? "Enabled" : "Disabled"}
+        <Stack spacing={FIELD_SPACING}>
+          <ConfigField name="banner_type" label="Type">
+            {(field) => (
+              <ControlledSelect
+                name="banner_type"
+                placeholder="Select a banner type"
+                clearable={false}
+                options={bannerTypeOptions}
+                helperText=""
+                slotProps={selectSlotProps(field)}
+                fullWidth
               />
             )}
-          />
-
+          </ConfigField>
+          <ConfigField name="content" label="Content" fullWidth>
+            {({ labelId, describedBy }) => (
+              // The shared editor takes no id or aria props, so the group carries the label.
+              <Box role="group" aria-labelledby={labelId} aria-describedby={describedBy || undefined}>
+                <Controller
+                  control={control}
+                  name="content"
+                  render={({ fieldState }) => (
+                    <LexicalEditor
+                      placeholder="Enter the banner content"
+                      defaultHtml={defaultValues.content}
+                      onChange={handleEditorChange}
+                      isAdvanced
+                      errorMsg={fieldState.error?.message}
+                      height="220px"
+                    />
+                  )}
+                />
+              </Box>
+            )}
+          </ConfigField>
+          <ConfigField
+            name="is_active"
+            label="Show banner"
+            helperText="Shows the banner on the public welcome page."
+          >
+            {({ labelId, describedBy }) => (
+              <Controller
+                control={control}
+                name="is_active"
+                render={({ field }) => (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    <Switch
+                      checked={field.value}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      color="primary"
+                      slotProps={{
+                        input: {
+                          "aria-labelledby": labelId,
+                          "aria-describedby": describedBy || undefined,
+                        },
+                      }}
+                    />
+                    <span>{field.value ? "On" : "Off"}</span>
+                  </Stack>
+                )}
+              />
+            )}
+          </ConfigField>
           <Box>
             <LoadingButton
               type="submit"

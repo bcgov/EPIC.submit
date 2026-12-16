@@ -42,6 +42,16 @@ export enum SubmissionPackageApprovalType {
   C = "C",
 }
 
+/** A phase a package type can be submitted in. */
+export type PackageTypePhase = {
+  id: number;
+  name: string;
+  sort_order?: number | null;
+  enable_submit: boolean;
+  is_start: boolean;
+  is_end: boolean;
+};
+
 export type PackageType = {
   id: number;
   name: SubmissionPackageType;
@@ -50,8 +60,8 @@ export type PackageType = {
   mandatory: boolean;
   approval_type?: SubmissionPackageApprovalType;
   success_message?: string;
-  start_phase_id?: number | null;
-  end_phase_id?: number | null;
+  /** Phases the package type can be submitted in, in workflow order. Empty for phase-less types. */
+  phases?: PackageTypePhase[];
   phase_label?: string | null;
 };
 
@@ -326,6 +336,22 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  archived_on?: string | null;
+  is_other_reports?: boolean;
+  report_groups?: {
+    id: number;
+    report_name: string;
+    condition_reference: string;
+    phase: string;
+    frequency?: string | null;
+    submitted_on: string;
+  }[];
+  other_reports_summary?: {
+    report_name: string;
+    submitted_on: string;
+    status: "SUBMITTED" | "VERIFIED" | "UPLOADED_BY_EAO";
+    needs_verification: boolean;
+  } | null;
   project_report?: ProjectReport | null;
   meta?: SubmissionPackageMeta;
   days_since_submission?: number;

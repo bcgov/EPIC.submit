@@ -1,7 +1,7 @@
 """Add is_deleted to packages
 
 Revision ID: e1d2c3b4a5f6
-Revises: c4e8a1f2b3d5
+Revises: f3a9c1d2e7b4
 Create Date: 2026-12-14 10:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'e1d2c3b4a5f6'
-down_revision = 'c4e8a1f2b3d5'
+down_revision = 'f3a9c1d2e7b4'
 branch_labels = None
 depends_on = None
 

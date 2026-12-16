@@ -7,8 +7,8 @@ import pytest
 from submit_api.models import PackageType, TrackPhase
 from tests.utilities.factory_scenarios import TestJwtClaims
 from tests.utilities.factory_utils import (
-    factory_auth_header, factory_project_model, factory_track_phase, factory_track_work, factory_user_model,
-    set_global_token_info)
+    factory_auth_header, factory_package_type, factory_project_model, factory_track_phase, factory_track_work,
+    factory_user_model, set_global_token_info)
 
 
 PHASES_URL = '/api/staff/track-phases'
@@ -39,8 +39,6 @@ def _phase(session, enable_submit=False):
     phase = factory_track_phase(
         session, ea_act_name=f'Act {suffix}', work_type_name=f'Work {suffix}', name=f'Phase {suffix}',
         enable_submit=enable_submit)
-    phase.sort_order = 1
-    session.flush()
     return phase
 
 
@@ -69,9 +67,8 @@ class TestListPhases:
         project = factory_project_model()
         factory_track_work(session, project_id=project.id, phase_id=start.id)
         factory_track_work(session, project_id=project.id, phase_id=start.id)
-        session.add(PackageType(name=f'PT {start.id}', start_phase_id=start.id, end_phase_id=end.id))
-        session.add(PackageType(name=f'Single {start.id}', start_phase_id=start.id, end_phase_id=start.id))
-        session.flush()
+        factory_package_type(session, name=f'PT {start.id}', phases=[start, end])
+        factory_package_type(session, name=f'Single {start.id}', phases=[start])
 
         response = client.get(PHASES_URL, headers=admin_headers)
 
@@ -94,8 +91,7 @@ class TestListPhases:
     def test_lookups_include_the_same_impact_counts(self, client, session, admin_headers):
         """The package type form sees the counts too, so it can explain what enabling a phase does."""
         phase = _phase(session)
-        session.add(PackageType(name=f'PT {phase.id}', start_phase_id=phase.id, end_phase_id=phase.id))
-        session.flush()
+        factory_package_type(session, name=f'PT {phase.id}', phases=[phase])
 
         data = client.get(LOOKUPS_URL, headers=admin_headers).get_json()
 
@@ -137,9 +133,7 @@ class TestUpdatePhase:
     def test_makes_package_types_of_the_phase_available(self, client, session, admin_headers):
         """Enabling a phase is what makes its package types appear for the phase."""
         phase = _phase(session, enable_submit=False)
-        package_type = PackageType(name=f'PT {phase.id}', start_phase_id=phase.id, end_phase_id=phase.id)
-        session.add(package_type)
-        session.flush()
+        package_type = factory_package_type(session, name=f'PT {phase.id}', phases=[phase])
         assert PackageType.find_by_phase_id(phase.id) == []
 
         client.put(f'{PHASES_URL}/{phase.id}', json={'enable_submit': True}, headers=admin_headers)

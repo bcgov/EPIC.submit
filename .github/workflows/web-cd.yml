@@ -14,6 +14,11 @@ on:
         description: "Environment (dev/test/prod)"
         required: true
         default: "dev"
+        type: choice
+        options:
+          - dev
+          - test
+          - prod
 
 defaults:
   run:
@@ -29,8 +34,10 @@ jobs:
     runs-on: ubuntu-22.04
 
     if: github.repository == 'bcgov/EPIC.submit'
+    # Use the target environment so test/prod deploys go through that
+    # environment's protection rules instead of dev's.
     environment:
-      name: "dev"
+      name: ${{ github.event.inputs.environment || 'dev' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -90,4 +97,4 @@ jobs:
       - name: Rollout
         shell: bash
         run: |
-          oc rollout restart deployment/${{ env.APP_NAME }} -n ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ env.TAG_NAME }}
+          oc rollout restart "deployment/$APP_NAME" -n "${{ secrets.OPENSHIFT_REPOSITORY }}-$TAG_NAME"

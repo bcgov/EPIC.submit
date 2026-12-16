@@ -276,6 +276,7 @@ export const SUBMISSION_SORT_ORDER = Object.freeze({
 });
 
 export type Submission = {
+  report_group_id?: number | null;
   id: number;
   item_id: number;
   version: string;

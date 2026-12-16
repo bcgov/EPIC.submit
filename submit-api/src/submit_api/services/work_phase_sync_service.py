@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from flask import current_app
-from sqlalchemy import or_, text
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from submit_api.enums.package_type import PackageApprovalType
@@ -28,7 +28,7 @@ class WorkPhaseSyncError(RuntimeError):
 
 
 class WorkPhaseSyncService:
-    """Archives packages whose work has moved past the package type's start/end phase range."""
+    """Archives packages whose work has moved past every phase the package type is mapped to."""
 
     @classmethod
     def reconcile_work(cls, work_id: int) -> dict:
@@ -96,10 +96,11 @@ class WorkPhaseSyncService:
     def archive_out_of_phase_packages(cls, work_id: int) -> int:
         """Archive the work's packages that are out of phase and ready to be archived.
 
-        A package is out of phase when the work's current phase is neither the start nor the end phase of
-        the package type. An out-of-phase package is archived when it is a non-mandatory type A package
-        (archived right away), or when it is finished and has no open update request. Unfinished packages
-        stay in place so they can still be submitted, and are archived by a later run once they finish.
+        A package is out of phase when the work's current phase is not one of the phases mapped to
+        the package type (start, middle or end). An out-of-phase package is archived when it is a
+        non-mandatory type A package (archived right away), or when it is finished and has no open update
+        request. Unfinished packages stay in place so they can still be submitted, and are archived by a
+        later run once they finish.
 
         All packages are archived in one transaction, so the call either archives everything it selected
         or nothing, and is safe to repeat. Returns the number of packages archived.
@@ -131,7 +132,7 @@ class WorkPhaseSyncService:
                 AccountProjectWork.is_active.is_(True),
                 PackageModel.archived_on.is_(None),
                 PackageModel.is_deleted.is_(False),
-                or_(PackageTypeModel.start_phase_id.isnot(None), PackageTypeModel.end_phase_id.isnot(None)),
+                PackageTypeModel.phase_mappings.any(),
             )
             .all()
         )

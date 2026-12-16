@@ -30,8 +30,10 @@ from .package import Package
 from .package_item_type import PackageItemType
 from .package_metadata import PackageMetadata
 from .package_type import PackageType
+from .package_type_phase_mapping import PackageTypePhaseMapping
 from .package_version import PackageVersion
 from .project import Project
+from .report_submission_group import ReportSubmissionGroup
 from .project_report import ProjectReport
 from .proponent import Proponent
 from .staff_user import StaffUser

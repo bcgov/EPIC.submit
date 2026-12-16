@@ -1,6 +1,6 @@
-export const ALL_PHASES = "Phase-Agnostic (submittable at any point)";
+export const ALL_PHASES = "Any Phase as Required";
 
-// Canonical display order for phase groups. "All Phases" is always first and is
+// Canonical display order for phase groups. ALL_PHASES is always first and is
 // rendered specially (always expanded, not collapsible).
 export const PHASE_ORDER: string[] = [
   ALL_PHASES,

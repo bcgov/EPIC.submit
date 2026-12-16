@@ -4,6 +4,7 @@ import { ImportPackageTypeDialog } from "./ImportPackageTypeDialog";
 import { useImportPackageType } from "@/hooks/api/usePackageTypeAdmin";
 import { PackageTypeImportResult } from "@/models/PackageTypeAdmin";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { usePackageTypeNoticeStore } from "./packageTypeNoticeStore";
 
 vi.mock("@/hooks/api/usePackageTypeAdmin", () => ({
   useImportPackageType: vi.fn(),
@@ -17,7 +18,7 @@ const mutate = vi.fn();
 
 const EXPORT = {
   format: "epic-submit.package-type",
-  version: 1,
+  version: 2,
   package_type: { name: "DPD", title: "Detailed Project Description", item_types: [] },
 };
 
@@ -31,8 +32,7 @@ const preview = (overrides: Partial<PackageTypeImportResult> = {}): PackageTypeI
     phase_range: {
       ea_act_name: "EA Act (2018)",
       work_type_name: "Assessment",
-      start_phase_name: "DPD Development",
-      end_phase_name: "Readiness Decision",
+      phase_names: ["DPD Development", "Review", "Readiness Decision"],
     },
   },
   changes: ["New package type.", "Item types: Table of Responses (required)."],
@@ -70,8 +70,8 @@ describe("ImportPackageTypeDialog", () => {
     lastCall()[1].onSuccess(preview());
 
     expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
-    expect(screen.getByText("Detailed Project Description (DPD)")).toBeInTheDocument();
-    expect(screen.getByText("EA Act (2018) / Assessment: DPD Development → Readiness Decision")).toBeInTheDocument();
+    expect(screen.getByText("Detailed Project Description (system name: DPD)")).toBeInTheDocument();
+    expect(screen.getByText("EA Act (2018) / Assessment: DPD Development → Review → Readiness Decision")).toBeInTheDocument();
     expect(screen.getByText("A new package type will be created.")).toBeInTheDocument();
     expect(screen.getByText("New item type")).toBeInTheDocument();
     expect(screen.getByText("Unchanged")).toBeInTheDocument();
@@ -95,10 +95,70 @@ describe("ImportPackageTypeDialog", () => {
       package_type: { ...preview().package_type, id: 12 },
     });
     lastCall()[1].onSuccess(imported);
-    expect(notify.success).toHaveBeenCalledWith(
-      "Package type created. Works already in this phase receive the package on their next phase sync.",
-    );
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(usePackageTypeNoticeStore.getState().takeNotice()).toEqual({
+      heading: "Package type created.",
+      warnings: ["Works already in this phase receive the package on their next phase sync."],
+    });
     expect(onImported).toHaveBeenCalledWith(imported);
+  });
+
+  it("confirms an import without warnings in a snackbar", async () => {
+    renderDialog();
+    choose(JSON.stringify(EXPORT));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    lastCall()[1].onSuccess(preview({ action: "updated" }));
+    await screen.findByTestId("import-preview");
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+    lastCall()[1].onSuccess(preview({ action: "updated", dry_run: false }));
+
+    expect(notify.success).toHaveBeenCalledWith("Package type imported.");
+    expect(usePackageTypeNoticeStore.getState().takeNotice()).toBeNull();
+  });
+
+  it("warns that changing a shared item type affects other package types", async () => {
+    renderDialog();
+    choose(JSON.stringify(EXPORT));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    lastCall()[1].onSuccess(
+      preview({ item_types: [{ name: "Table of Responses", action: "layout_updated" }] }),
+    );
+
+    expect(
+      await screen.findByText(
+        "This import changes the upload layout or method of 1 item type: Table of Responses. Any other package type in this environment that uses it changes too. This can't be undone.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lists every shared item type the import changes", async () => {
+    renderDialog();
+    choose(JSON.stringify(EXPORT));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    lastCall()[1].onSuccess(
+      preview({
+        item_types: [
+          { name: "Table of Responses", action: "layout_updated" },
+          { name: "Maps", action: "method_changed" },
+          { name: "Geospatial Information", action: "unchanged" },
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByText(/changes the upload layout or method of 2 item types: Table of Responses, Maps\. .*uses them changes too/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not warn about shared changes when no item type layout or method changes", async () => {
+    renderDialog();
+    choose(JSON.stringify(EXPORT));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    lastCall()[1].onSuccess(preview());
+
+    await screen.findByTestId("import-preview");
+    expect(screen.queryByText(/This import changes the upload layout/)).not.toBeInTheDocument();
   });
 
   it("shows warnings and does not import a file that changes nothing", async () => {

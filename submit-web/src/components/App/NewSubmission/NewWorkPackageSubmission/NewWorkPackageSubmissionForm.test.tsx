@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PackageType, SubmissionPackageType } from "@/models/Package";
+import {
+  PackageType,
+  PackageTypePhase,
+  SubmissionPackageType,
+} from "@/models/Package";
 import { getPackageTypeKey } from "@/utils/packageTypeKey";
 import { NewWorkPackageSubmissionForm } from "./NewWorkPackageSubmissionForm";
 
@@ -25,13 +29,22 @@ vi.mock("./AdditionalInformationForm", () => ({
   AdditionalInformationForm: () => <div data-testid="additional-info-form" />,
 }));
 
+const buildPhases = (...ids: number[]): PackageTypePhase[] =>
+  ids.map((id, index) => ({
+    id,
+    name: `Phase ${id}`,
+    enable_submit: true,
+    is_start: index === 0,
+    is_end: index === ids.length - 1,
+  }));
+
 const buildType = (overrides: Partial<PackageType>): PackageType => ({
   id: 1,
   name: SubmissionPackageType.IPD,
   title: "Initial Project Description",
   versioning_enabled: true,
-  start_phase_id: 1,
-  end_phase_id: 2,
+  mandatory: false,
+  phases: buildPhases(1, 2),
   ...overrides,
 });
 
@@ -39,14 +52,12 @@ const buildType = (overrides: Partial<PackageType>): PackageType => ({
 const firstIpd = buildType({
   id: 1,
   title: "IPD (first range)",
-  start_phase_id: 1,
-  end_phase_id: 2,
+  phases: buildPhases(1, 2),
 });
 const secondIpd = buildType({
   id: 2,
   title: "IPD (second range)",
-  start_phase_id: 3,
-  end_phase_id: 4,
+  phases: buildPhases(3, 4, 5),
 });
 
 const setStore = (overrides = {}) => {
@@ -99,7 +110,7 @@ describe("NewWorkPackageSubmissionForm", () => {
     ).toEqual(["• IPD (first range)", "• IPD (second range)"]);
   });
 
-  it("creates the package on the selected row and posts its phases", async () => {
+  it("creates the package on the selected row and posts the work's current phase", async () => {
     setStore();
     const user = userEvent.setup();
     render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
@@ -111,8 +122,7 @@ describe("NewWorkPackageSubmissionForm", () => {
       name: "IPD (second range)",
       description: undefined,
       type: SubmissionPackageType.IPD,
-      start_phase_id: 3,
-      end_phase_id: 4,
+      phase_id: 9,
       account_project_work_id: 55,
     });
   });
@@ -164,14 +174,13 @@ describe("NewWorkPackageSubmissionForm", () => {
     });
   });
 
-  it("posts no phases for a phase-less package type", async () => {
+  it("posts no phase for a phase-less package type", async () => {
     mockPackageTypes.mockReturnValue([
       buildType({
         id: 8,
         name: SubmissionPackageType.REPORT,
         title: "Report",
-        start_phase_id: null,
-        end_phase_id: null,
+        phases: [],
       }),
     ]);
     setStore();
@@ -184,8 +193,7 @@ describe("NewWorkPackageSubmissionForm", () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         type: SubmissionPackageType.REPORT,
-        start_phase_id: null,
-        end_phase_id: null,
+        phase_id: undefined,
       }),
     );
   });

@@ -1,38 +1,34 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Box,
   Button,
-  Chip,
-  Link as MuiLink,
   MenuItem,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+
 import { useNavigate } from "@tanstack/react-router";
 import { BCDesignTokens } from "epic.theme";
 import { Column, DataTable } from "@/components/Shared/DataTable";
-import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { SubmitLink } from "@/components/Shared/Text/SubmitLink";
 import { useGetAdminPackageTypes } from "@/hooks/api/usePackageTypeAdmin";
 import { PackageTypeSummary } from "@/models/PackageTypeAdmin";
 import { ImportPackageTypeDialog } from "./ImportPackageTypeDialog";
+import { PhaseSummary } from "./PhaseSummary";
 
 const ALL_WORK_TYPES = "";
-const NO_PHASE = "No phase range";
+const NO_PHASE = "No phases";
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
-const phaseRange = (row: PackageTypeSummary) => {
-  if (!row.phase_name) return NO_PHASE;
-  return row.end_phase_name && row.end_phase_name !== row.phase_name
-    ? `${row.phase_name} → ${row.end_phase_name}`
-    : row.phase_name;
-};
+/** The phases in workflow order as text, for sorting and searching. */
+const phaseText = (row: PackageTypeSummary) =>
+  row.phases.length ? row.phases.map((phase) => phase.name).join(", ") : NO_PHASE;
 
 const hidesPackageType = (row: PackageTypeSummary) =>
-  row.start_phase_enable_submit === false || row.end_phase_enable_submit === false;
+  row.phases.some((phase) => !phase.enable_submit);
 
 export const PackageTypesList = () => {
   const navigate = useNavigate();
@@ -40,10 +36,6 @@ export const PackageTypesList = () => {
   const [searchText, setSearchText] = useState("");
   const [workType, setWorkType] = useState(ALL_WORK_TYPES);
   const [importing, setImporting] = useState(false);
-
-  useEffect(() => {
-    if (isError) notify.error("Error fetching package types");
-  }, [isError]);
 
   const workTypes = useMemo(
     () =>
@@ -58,7 +50,7 @@ export const PackageTypesList = () => {
     return data.filter((row) => {
       if (workType && row.work_type_name !== workType) return false;
       if (!search) return true;
-      return [row.name, row.title, row.work_type_name, row.ea_act_name, phaseRange(row)]
+      return [row.name, row.title, row.work_type_name, row.ea_act_name, phaseText(row)]
         .filter(Boolean)
         .some((value) => normalize(String(value)).includes(search));
     });
@@ -74,9 +66,9 @@ export const PackageTypesList = () => {
         getValue: (row) => row.title ?? row.name,
         renderCell: (row) => (
           <Box>
-            <Typography sx={{ fontWeight: 700 }}>{row.title || row.name}</Typography>
-            <Typography variant="caption" sx={{ color: BCDesignTokens.typographyColorPlaceholder }}>
-              {row.name}
+            <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>{row.title || row.name}</Typography>
+            <Typography variant="caption" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+              System name: {row.name}
             </Typography>
           </Box>
         ),
@@ -87,26 +79,18 @@ export const PackageTypesList = () => {
         width: "16%",
         sortable: true,
         getValue: (row) => `${row.ea_act_name ?? ""} ${row.work_type_name ?? ""}`,
-        renderCell: (row) => (row.ea_act_name ? `${row.ea_act_name} / ${row.work_type_name}` : "Not tied to a work"),
+        renderCell: (row) => (row.ea_act_name ? `${row.ea_act_name} / ${row.work_type_name}` : "Not tied to a work type"),
       },
       {
         id: "phases",
         label: "Phases",
         width: "20%",
         sortable: true,
-        getValue: (row) => phaseRange(row),
+        getValue: (row) => phaseText(row),
         renderCell: (row) => (
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            <span>{phaseRange(row)}</span>
-            {hidesPackageType(row) && (
-              <Tooltip title="A phase in this range does not accept submissions, so the package type is not offered there.">
-                <WarningAmberOutlinedIcon
-                  fontSize="small"
-                  aria-label="Phase does not accept submissions"
-                  htmlColor={BCDesignTokens.supportBorderColorWarning}
-                />
-              </Tooltip>
-            )}
+          <Stack direction="column" spacing={0.5} sx={{ alignItems: "flex-start" }}>
+            <PhaseSummary phases={row.phases} />
+            {hidesPackageType(row) && <StatusChip label="Submissions off" theme="warning" />}
           </Stack>
         ),
       },
@@ -124,9 +108,9 @@ export const PackageTypesList = () => {
         width: "14%",
         sortable: false,
         renderCell: (row) => (
-          <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
-            {row.mandatory && <Chip size="small" label="Mandatory" />}
-            <Chip size="small" variant="outlined" label={row.versioning_enabled ? "Versioned" : "No versions"} />
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+            {row.mandatory && <StatusChip label="Mandatory" theme="info" />}
+            <StatusChip label={row.versioning_enabled ? "Versioned" : "No versions"} theme="neutral" />
           </Stack>
         ),
       },
@@ -152,14 +136,14 @@ export const PackageTypesList = () => {
         width: "7%",
         sortable: false,
         renderCell: (row) => (
-          <MuiLink
+          <SubmitLink
             component="button"
             aria-label={`Edit ${row.title || row.name}`}
-            sx={{ textDecoration: "none", "&:hover": { textDecoration: "underline", cursor: "pointer" } }}
+            sx={{ textDecoration: "underline", color: BCDesignTokens.typographyColorLink }}
             onClick={() => navigate({ to: `/staff/configurations/package-types/${row.id}` })}
           >
             Edit
-          </MuiLink>
+          </SubmitLink>
         ),
       },
     ],
@@ -200,7 +184,7 @@ export const PackageTypesList = () => {
         </Stack>
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={() => setImporting(true)}>
-            Import
+            Import package type
           </Button>
           <Button
             variant="contained"
@@ -225,8 +209,8 @@ export const PackageTypesList = () => {
         data={rows}
         isLoading={isPending}
         isError={isError}
-        errorMessage="Error fetching package types"
-        emptyMessage="No package types found"
+        errorMessage="Package types could not be loaded. Refresh the page to try again."
+        emptyMessage="No package types match your search or filter."
         getRowId={(row) => row.id}
         defaultSortKey="name"
         defaultSortOrder="asc"

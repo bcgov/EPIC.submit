@@ -6,7 +6,8 @@ import { Link } from "@tanstack/react-router";
 import { BCDesignTokens } from "epic.theme";
 
 type WorkPhaseBannersProps = {
-  /** Name of the phase the work has not reached yet; the yellow banner shows when it is set. */
+  /** Name of the phase the work has not reached yet; the yellow banner shows when it is set.
+   * Its wording is "Your project…" for proponents, "This project…" for staff. */
   awaitingPhaseName?: string | null;
   /** True once a previous phase's packages have been archived; the blue banner shows then. */
   hasArchivedPackages?: boolean;
@@ -48,7 +49,8 @@ export const WorkPhaseBanners = ({
             htmlColor={BCDesignTokens.supportBorderColorWarning}
           />
           <Typography variant="body2" sx={{ fontWeight: 700 }}>
-            Your project is not in {awaitingPhaseName} yet.
+            {isStaff ? "This project" : "Your project"} is not in{" "}
+            {awaitingPhaseName} yet.
           </Typography>
         </WarningBox>
       )}

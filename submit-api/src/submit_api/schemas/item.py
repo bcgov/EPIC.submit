@@ -27,6 +27,7 @@ class ItemSubmissionSchema(Schema):
     id = fields.Int(data_key="id")
     item_id = fields.Int(data_key="item_id")
     type = fields.Enum(data_key="type", enum=SubmissionType)
+    report_group_id = fields.Int(allow_none=True, dump_only=True)
     submitted_document_id = fields.Int(data_key="submitted_document_id")
     submitted_form_id = fields.Int(data_key="submitted_form_id")
     submitted_form = fields.Nested(

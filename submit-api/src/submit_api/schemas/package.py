@@ -71,8 +71,10 @@ class PostPackageRequestSchema(Schema):
     description = fields.Str(data_key="description", required=False)
     metadata = fields.Dict(data_key="metadata")
     type = fields.Str(data_key="type")
-    start_phase_id = fields.Int(data_key="start_phase_id", required=False, allow_none=True)
-    end_phase_id = fields.Int(data_key="end_phase_id", required=False, allow_none=True)
+    phase_id = fields.Int(
+        data_key="phase_id", required=False, allow_none=True,
+        metadata={"description": "Phase to create the package in; it must be one of the package type's phases"}
+    )
     account_project_work_id = fields.Int(data_key="account_project_work_id", required=False, allow_none=True)
 
 
@@ -170,6 +172,17 @@ class PackageUpdateRequestSchema(Schema):
         return None
 
 
+class ReportGroupSchema(Schema):
+    """Metadata shared by the documents filed together."""
+
+    id = fields.Int()
+    report_name = fields.Str()
+    condition_reference = fields.Str()
+    phase = fields.Str()
+    frequency = fields.Str(allow_none=True)
+    submitted_on = fields.Date()
+
+
 class PackageSchema(Schema):
     """package schema."""
 
@@ -202,10 +215,16 @@ class PackageSchema(Schema):
     account_project_work_id = fields.Int(data_key="account_project_work_id")
     project_report = fields.Nested(
         ProjectReportSchema, data_key="project_report", allow_none=True)
+    is_other_reports = fields.Bool()
+    report_groups = fields.Method("get_report_groups")
     project_report_id = fields.Int(data_key="project_report_id", allow_none=True)
     last_submitted_on = fields.Method('get_last_submitted_on', data_key="last_submitted_on")
     can_withdraw = fields.Method('get_can_withdraw', data_key="can_withdraw")
     can_delete = fields.Method('get_can_delete', data_key="can_delete")
+
+    def get_report_groups(self, obj):
+        """Read group metadata only for the Other Reports detail page."""
+        return ReportGroupSchema(many=True).dump(obj.report_groups) if obj.is_other_reports else []
 
     def get_can_withdraw(self, obj):
         """Return whether the package can be withdrawn, using the withdraw endpoint's own rules."""

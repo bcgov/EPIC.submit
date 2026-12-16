@@ -22,6 +22,12 @@ describe("getActiveTab", () => {
     expect(getActiveTab("/staff/configurations/phases")).toBe("phases");
   });
 
+  it("selects the item types tab on the item types page", () => {
+    expect(getActiveTab("/staff/configurations/item-types")).toBe("item-types");
+    expect(getActiveTab("/staff/configurations/item-types/new")).toBe("item-types");
+    expect(getActiveTab("/staff/configurations/item-types/12")).toBe("item-types");
+  });
+
   it("selects the package types tab for every package type page", () => {
     expect(getActiveTab("/staff/configurations/package-types")).toBe("package-types");
     expect(getActiveTab("/staff/configurations/package-types/new")).toBe("package-types");
@@ -61,9 +67,11 @@ describe("ConfigurationTabs", () => {
     render(<ConfigurationTabs />);
 
     fireEvent.click(screen.getByRole("tab", { name: "Package Types" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Item Types" }));
     fireEvent.click(screen.getByRole("tab", { name: "Phases" }));
 
     expect(navigate).toHaveBeenNthCalledWith(1, { to: "/staff/configurations/package-types" });
-    expect(navigate).toHaveBeenNthCalledWith(2, { to: "/staff/configurations/phases" });
+    expect(navigate).toHaveBeenNthCalledWith(2, { to: "/staff/configurations/item-types" });
+    expect(navigate).toHaveBeenNthCalledWith(3, { to: "/staff/configurations/phases" });
   });
 });

@@ -10,7 +10,7 @@ from submit_api.models.item_type import SubmissionMethod
 from tests.utilities.factory_scenarios import TestJwtClaims
 from tests.utilities.factory_utils import (
     factory_auth_header, factory_document_submission_model, factory_item_model, factory_package_model,
-    factory_track_phase, factory_user_model, set_global_token_info)
+    factory_package_type, factory_track_phase, factory_user_model, set_global_token_info)
 
 
 PACKAGE_TYPES_URL = '/api/staff/package-types'
@@ -61,15 +61,12 @@ def _item_type(session, name=None, method=SubmissionMethod.DOCUMENT_UPLOAD, uplo
     return item_type
 
 
-def _package_type(session, item_types=(), start=None, end=None, **overrides):
+def _package_type(session, item_types=(), start=None, end=None, phases=None, **overrides):
     """Persist a package type with ordered item types."""
-    fields = {
-        'name': _unique('PT'), 'title': 'Title', 'start_phase_id': start.id if start else None,
-        'end_phase_id': end.id if end else None, 'versioning_enabled': True, 'mandatory': False, **overrides,
-    }
-    package_type = PackageType(**fields)
-    session.add(package_type)
-    session.flush()
+    fields = {'name': _unique('PT'), 'title': 'Title', 'versioning_enabled': True, 'mandatory': False, **overrides}
+    package_type = factory_package_type(
+        session, phases=phases if phases is not None else [phase for phase in (start, end) if phase is not None],
+        **fields)
     for position, item_type in enumerate(item_types, start=1):
         session.add(PackageItemType(
             package_type_id=package_type.id, item_type_id=item_type.id, sort_order=position, is_required=True))
@@ -122,7 +119,7 @@ class TestPackageTypeCreate:
 
     def test_admin_creates_a_package_type_from_item_type_ids(self, client, session, admin_headers):
         """Phases are resolved by name and item types by id, and the result shows up in the list and detail."""
-        start, end = _phases(session)
+        start, middle, end = _phases(session, count=3)
         first, second = _item_type(session), _item_type(session)
         name = _unique('DPD')
 
@@ -131,7 +128,7 @@ class TestPackageTypeCreate:
             json={
                 'package_type_name': name, 'package_type_title': 'Detailed Project Description',
                 'ea_act_name': start.ea_act_name, 'work_type_name': start.work_type_name,
-                'phase_name': start.name, 'end_phase_name': end.name, 'phase_label': 'Readiness Decision',
+                'phase_names': [end.name, start.name, middle.name], 'phase_label': 'Readiness Decision',
                 'mandatory': True, 'approval_type': 'B', 'versioning_enabled': False, 'success_message': None,
                 'item_types': [{'id': first.id, 'is_required': True}, {'id': second.id, 'is_required': False}],
             },
@@ -142,7 +139,8 @@ class TestPackageTypeCreate:
         assert created['created'] is True
         detail = client.get(f"{PACKAGE_TYPES_URL}/{created['id']}", headers=admin_headers).get_json()
         assert detail['name'] == name and detail['approval_type'] == 'B' and detail['versioning_enabled'] is False
-        assert detail['phase_name'] == start.name and detail['end_phase_name'] == end.name
+        assert [(phase['name'], phase['is_start'], phase['is_end']) for phase in detail['phases']] == [
+            (start.name, True, False), (middle.name, False, False), (end.name, False, True)]
         assert [(item['id'], item['is_required']) for item in detail['item_types']] == [
             (first.id, True), (second.id, False)]
 
@@ -157,12 +155,12 @@ class TestPackageTypeCreate:
             json={
                 'package_type_name': name, 'package_type_title': 'IPD',
                 'ea_act_name': middle.ea_act_name, 'work_type_name': middle.work_type_name,
-                'phase_name': middle.name, 'end_phase_name': end.name, 'item_types': [{'id': _item_type(session).id}],
+                'phase_names': [middle.name, end.name], 'item_types': [{'id': _item_type(session).id}],
             },
             headers=admin_headers)
 
         assert response.status_code == HTTPStatus.CONFLICT
-        assert PackageType.find_overlapping(name, end.id, end.id) == []
+        assert PackageType.find_overlapping(name, [end.id]) == []
 
     def test_same_name_package_type_on_free_phases_is_created(self, client, session, admin_headers):
         """Same-name package types on separate phases are allowed."""
@@ -175,7 +173,7 @@ class TestPackageTypeCreate:
             json={
                 'package_type_name': name, 'package_type_title': 'IPD',
                 'ea_act_name': second_start.ea_act_name, 'work_type_name': second_start.work_type_name,
-                'phase_name': second_start.name, 'end_phase_name': second_end.name,
+                'phase_names': [second_start.name, second_end.name],
                 'item_types': [{'id': _item_type(session).id}],
             },
             headers=admin_headers)
@@ -189,10 +187,10 @@ class TestPackageTypeReads:
 
     def test_list_includes_phase_names_flags_and_counts(self, client, session, admin_headers):
         """The list exposes phase names, flags, item type count and package count."""
-        start, end = _phases(session)
+        start, middle, end = _phases(session, count=3)
         item_type = _item_type(session)
         package_type = _package_type(
-            session, [item_type], start, end, approval_type=PackageApprovalType.B, mandatory=True,
+            session, [item_type], phases=[start, middle, end], approval_type=PackageApprovalType.B, mandatory=True,
             versioning_enabled=False, phase_label='Readiness Decision')
         factory_package_model(package_type_id=package_type.id)
 
@@ -201,7 +199,8 @@ class TestPackageTypeReads:
         assert response.status_code == HTTPStatus.OK
         row = next(item for item in response.get_json() if item['id'] == package_type.id)
         assert row['name'] == package_type.name
-        assert row['phase_name'] == start.name and row['end_phase_name'] == end.name
+        assert [(phase['id'], phase['is_start'], phase['is_end']) for phase in row['phases']] == [
+            (start.id, True, False), (middle.id, False, False), (end.id, False, True)]
         assert row['ea_act_name'] == start.ea_act_name and row['work_type_name'] == start.work_type_name
         assert row['approval_type'] == 'B' and row['mandatory'] is True and row['versioning_enabled'] is False
         assert row['phase_label'] == 'Readiness Decision'
@@ -214,7 +213,7 @@ class TestPackageTypeReads:
         response = client.get(PACKAGE_TYPES_URL, headers=admin_headers)
 
         row = next(item for item in response.get_json() if item['id'] == package_type.id)
-        assert row['phase_name'] is None and row['ea_act_name'] is None and row['package_count'] == 0
+        assert row['phases'] == [] and row['ea_act_name'] is None and row['package_count'] == 0
 
     def test_detail_returns_ordered_item_types_and_lock(self, client, session, admin_headers):
         """Item types come back in order with required flags, upload config and in-use markers."""
@@ -271,7 +270,10 @@ class TestPackageTypeUpdate:
         data = response.get_json()
         assert data['title'] == 'New title' and data['mandatory'] is True
         assert data['approval_type'] == 'A' and data['success_message'] == 'keep me'
-        assert any('next phase sync' in warning for warning in data['warnings'])
+        assert (
+            'Works already in the phase get this package the next time EPIC.submit updates from EPIC.track.'
+            in data['warnings']
+        )
 
     def test_update_allows_approval_and_versioning_changes_without_packages(self, client, session, admin_headers):
         """Locked settings can change while no package uses the package type."""
@@ -342,12 +344,13 @@ class TestPackageTypeUpdate:
         response = client.put(
             f'{PACKAGE_TYPES_URL}/{package_type.id}',
             json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
-                  'phase_name': second.name, 'end_phase_name': third.name},
+                  'phase_names': [second.name, third.name]},
             headers=admin_headers)
 
         assert response.status_code == HTTPStatus.OK
         data = response.get_json()
-        assert data['start_phase_id'] == second.id and data['end_phase_id'] == third.id
+        assert [(phase['id'], phase['is_start'], phase['is_end']) for phase in data['phases']] == [
+            (second.id, True, False), (third.id, False, True)]
 
     def test_update_phase_range_blocked_when_packages_exist(self, client, session, admin_headers):
         """The phase range is fixed once packages exist."""
@@ -358,23 +361,25 @@ class TestPackageTypeUpdate:
         response = client.put(
             f'{PACKAGE_TYPES_URL}/{package_type.id}',
             json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
-                  'phase_name': first.name, 'end_phase_name': third.name},
+                  'phase_names': [first.name, third.name]},
             headers=admin_headers)
 
         assert response.status_code == HTTPStatus.CONFLICT
 
-    def test_update_rejects_end_phase_before_start(self, client, session, admin_headers):
-        """The end phase cannot precede the start phase."""
-        first, second = _phases(session)
+    def test_update_orders_phases_by_the_workflow_not_the_request(self, client, session, admin_headers):
+        """The earliest phase is the start and the latest the end, whatever order the names arrive in."""
+        first, second, third = _phases(session, count=3)
         package_type = _package_type(session, start=first, end=second)
 
         response = client.put(
             f'{PACKAGE_TYPES_URL}/{package_type.id}',
             json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
-                  'phase_name': second.name, 'end_phase_name': first.name},
+                  'phase_names': [third.name, first.name, second.name]},
             headers=admin_headers)
 
-        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert response.status_code == HTTPStatus.OK
+        assert [(phase['id'], phase['is_start'], phase['is_end']) for phase in response.get_json()['phases']] == [
+            (first.id, True, False), (second.id, False, False), (third.id, False, True)]
 
     def test_update_rejects_unknown_phase(self, client, session, admin_headers):
         """A phase that does not exist is a bad request."""
@@ -384,10 +389,54 @@ class TestPackageTypeUpdate:
         response = client.put(
             f'{PACKAGE_TYPES_URL}/{package_type.id}',
             json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
-                  'phase_name': 'No such phase'},
+                  'phase_names': [first.name, 'No such phase']},
             headers=admin_headers)
 
         assert response.status_code == HTTPStatus.BAD_REQUEST
+
+    def test_update_adds_a_middle_phase_without_packages(self, client, session, admin_headers):
+        """A middle phase can be added while no package uses the type; the start and end stay."""
+        first, second, third = _phases(session, count=3)
+        package_type = _package_type(session, start=first, end=third)
+
+        response = client.put(
+            f'{PACKAGE_TYPES_URL}/{package_type.id}',
+            json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
+                  'phase_names': [first.name, second.name, third.name]},
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.OK
+        assert [phase['id'] for phase in response.get_json()['phases']] == [first.id, second.id, third.id]
+
+    def test_update_adding_a_middle_phase_blocked_when_packages_exist(self, client, session, admin_headers):
+        """Adding a middle phase is a change to the phases, so it is refused once packages exist."""
+        first, second, third = _phases(session, count=3)
+        package_type = _package_type(session, start=first, end=third)
+        factory_package_model(package_type_id=package_type.id)
+
+        response = client.put(
+            f'{PACKAGE_TYPES_URL}/{package_type.id}',
+            json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
+                  'phase_names': [first.name, second.name, third.name]},
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+
+    def test_update_rejects_a_middle_phase_owned_by_another_same_name_package_type(
+            self, client, session, admin_headers):
+        """Sharing only a middle phase with a same-name package type is a conflict."""
+        first, second, third, fourth = _phases(session, count=4)
+        name = 'Shared middle ' + uuid.uuid4().hex[:6]
+        package_type = _package_type(session, name=name, start=first, end=second)
+        _package_type(session, name=name, phases=[third, fourth])
+
+        response = client.put(
+            f'{PACKAGE_TYPES_URL}/{package_type.id}',
+            json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
+                  'phase_names': [first.name, second.name, third.name]},
+            headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.CONFLICT
 
     def test_update_rejects_phase_range_owned_by_another_package_type(self, client, session, admin_headers):
         """Moving onto the range of a same-name package type is a conflict."""
@@ -398,7 +447,7 @@ class TestPackageTypeUpdate:
         response = client.put(
             f'{PACKAGE_TYPES_URL}/{package_type.id}',
             json={'ea_act_name': first.ea_act_name, 'work_type_name': first.work_type_name,
-                  'phase_name': second.name, 'end_phase_name': third.name},
+                  'phase_names': [second.name, third.name]},
             headers=admin_headers)
 
         assert response.status_code == HTTPStatus.CONFLICT

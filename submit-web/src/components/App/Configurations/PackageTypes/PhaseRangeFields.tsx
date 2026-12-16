@@ -1,113 +1,160 @@
-import { useState } from "react";
-import { Alert, Box, Button, Stack, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Checkbox,
+  FormControlLabel,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useFormContext, useWatch } from "react-hook-form";
 import { BCDesignTokens } from "epic.theme";
 import ControlledSelect from "@/components/Shared/ControlledFormFields/ControlledSelect";
-import { PhaseLookup, PackageTypeLookups } from "@/models/PackageTypeAdmin";
-import { PhaseSubmitDialog } from "../Phases/PhaseSubmitDialog";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
+import { PackageTypeLookups } from "@/models/PackageTypeAdmin";
+import { ConfigField } from "../ConfigField";
+import { selectSlotProps } from "../configFieldUtils";
 import {
+  PHASE_ROLE_LABELS,
+  PHASE_ROLE_THEMES,
   PackageTypeFormValues,
   disabledPhaseLabels,
-  endPhasesFor,
+  orderedSelection,
+  phaseRoles,
   phasesFor,
   workTypesFor,
 } from "./packageTypeFormUtils";
 
 type PhaseRangeFieldsProps = Readonly<{
   lookups: PackageTypeLookups | undefined;
-  /** Packages exist, so the range is fixed. */
+  /** Packages exist, so the phases are fixed. */
   disabled: boolean;
 }>;
 
-const SAME_AS_START = "";
+// 36px between fields; no BC Design token has this value.
+const FIELD_SPACING = 4.5;
 
 export const PhaseRangeFields = ({ lookups, disabled }: PhaseRangeFieldsProps) => {
   const { control, setValue } = useFormContext<PackageTypeFormValues>();
-  const [eaAct, workType, phaseName, endPhaseName] = useWatch({
+  const [eaAct, workType, selectedNames] = useWatch({
     control,
-    name: ["ea_act_name", "work_type_name", "phase_name", "end_phase_name"],
+    name: ["ea_act_name", "work_type_name", "phase_names"],
   });
-  const [enabling, setEnabling] = useState<PhaseLookup | null>(null);
-
   const phases = phasesFor(lookups, eaAct, workType);
   const toOption = (label: string) => ({ value: label, label });
-  const hiddenPhases = disabledPhaseLabels(phases, phaseName, endPhaseName);
+  const roles = phaseRoles(phases, selectedNames);
+  const hiddenPhases = disabledPhaseLabels(phases, selectedNames);
+  const startLabel = phases.find((phase) => roles.get(phase.label)?.startsWith("start"))?.label;
+  const endLabel = phases.find((phase) => roles.get(phase.label)?.endsWith("end"))?.label;
 
-  const resetFrom = (...fields: (keyof PackageTypeFormValues)[]) =>
-    fields.forEach((field) => setValue(field, "" as never));
+  const resetPhases = () => setValue("phase_names", [], { shouldDirty: true });
+  const togglePhase = (label: string, checked: boolean) => {
+    const next = checked ? [...selectedNames, label] : selectedNames.filter((name) => name !== label);
+    setValue("phase_names", orderedSelection(phases, next), { shouldDirty: true, shouldValidate: true });
+  };
 
   return (
     <Box>
-      <Typography variant="h6" sx={{ mb: 0.5 }}>
-        Phase range
-      </Typography>
-      <Typography variant="body2" sx={{ mb: 2, color: BCDesignTokens.typographyColorPlaceholder }}>
-        The package type is offered while a work is in the start phase or in the end phase.
+      <BarBlueTitle title="Phases" />
+      <Typography variant="body2" sx={{ mt: 1, mb: 2, color: BCDesignTokens.typographyColorSecondary }}>
+        The package type is offered while a work is in any of the selected phases.
       </Typography>
       {hiddenPhases.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          {hiddenPhases.join(", ")} {hiddenPhases.length === 1 ? "does" : "do"} not accept submissions, so the
-          package type is not offered there until submissions are enabled for the phase.
-          <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap", rowGap: 1 }}>
-            {hiddenPhases.map((label) => {
-              const phase = phases.find((item) => item.label === label);
-              return phase ? (
-                <Button key={phase.id} size="small" variant="outlined" onClick={() => setEnabling(phase)}>
-                  Enable submissions for {label}
-                </Button>
-              ) : null;
-            })}
-          </Stack>
+          Submissions are off for {hiddenPhases.join(" and ")}, so proponents won't see this package type
+          there yet. Turn them on in the Phases tab once the package type is ready.
         </Alert>
       )}
-      <Stack spacing={1}>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-          <ControlledSelect
-            name="ea_act_name"
-            label="EA Act"
-            options={(lookups?.ea_acts ?? []).map((act) => toOption(act.name))}
-            onChange={() => resetFrom("work_type_name", "phase_name", "end_phase_name")}
-            clearable={false}
-            disabled={disabled}
-            fullWidth
-          />
-          <ControlledSelect
-            name="work_type_name"
-            label="Work type"
-            options={workTypesFor(lookups, eaAct).map((item) => toOption(item.name))}
-            onChange={() => resetFrom("phase_name", "end_phase_name")}
-            clearable={false}
-            disabled={disabled || !eaAct}
-            fullWidth
-          />
-        </Stack>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-          <ControlledSelect
-            name="phase_name"
-            label="Start phase"
-            options={phases.map((phase) => toOption(phase.label))}
-            onChange={() => resetFrom("end_phase_name")}
-            clearable={false}
-            disabled={disabled || !workType}
-            fullWidth
-          />
-          <ControlledSelect
-            name="end_phase_name"
-            label="End phase"
-            options={[
-              { value: SAME_AS_START, label: "Same as the start phase" },
-              ...endPhasesFor(phases, phaseName).map((phase) => toOption(phase.label)),
-            ]}
-            clearable={false}
-            placeholder="Same as the start phase"
-            disabled={disabled || !phaseName}
-            fullWidth
-          />
-        </Stack>
+      <Stack spacing={FIELD_SPACING}>
+        <ConfigField name="ea_act_name" label="EA Act">
+          {(field) => (
+            <ControlledSelect
+              name="ea_act_name"
+              options={(lookups?.ea_acts ?? []).map((act) => toOption(act.name))}
+              onChange={() => {
+                setValue("work_type_name", "");
+                resetPhases();
+              }}
+              clearable={false}
+              helperText=""
+              disabled={disabled}
+              slotProps={selectSlotProps(field)}
+              fullWidth
+            />
+          )}
+        </ConfigField>
+        <ConfigField name="work_type_name" label="Work type">
+          {(field) => (
+            <ControlledSelect
+              name="work_type_name"
+              options={workTypesFor(lookups, eaAct).map((item) => toOption(item.name))}
+              onChange={resetPhases}
+              clearable={false}
+              helperText=""
+              disabled={disabled || !eaAct}
+              slotProps={selectSlotProps(field)}
+              fullWidth
+            />
+          )}
+        </ConfigField>
+        <ConfigField
+          name="phase_names"
+          label="Phases"
+          helperText="Select every phase in which this package type can be submitted. The earliest selected phase is the start phase and the latest is the end phase. Phases in between are middle phases."
+        >
+          {(field) => (
+            <Box
+              role="group"
+              aria-labelledby={field.labelId}
+              aria-describedby={field.describedBy || undefined}
+            >
+              {phases.length === 0 && (
+                <Typography variant="body2" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+                  {workType ? "This work type has no phases." : "Select a work type to see its phases."}
+                </Typography>
+              )}
+              <Stack spacing={0.5}>
+                {phases.map((phase) => {
+                  const role = roles.get(phase.label);
+                  return (
+                    <Stack
+                      key={phase.id}
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center", minHeight: 40 }}
+                    >
+                      <FormControlLabel
+                        sx={{ mr: 0 }}
+                        control={
+                          <Checkbox
+                            checked={Boolean(role)}
+                            disabled={disabled}
+                            onChange={(event) => togglePhase(phase.label, event.target.checked)}
+                          />
+                        }
+                        label={phase.label}
+                      />
+                      {role && <StatusChip label={PHASE_ROLE_LABELS[role]} theme={PHASE_ROLE_THEMES[role]} />}
+                      {phase.enable_submit === false && (
+                        <StatusChip label="Submissions off" theme="warning" />
+                      )}
+                    </Stack>
+                  );
+                })}
+              </Stack>
+              {startLabel && endLabel && (
+                <Typography
+                  variant="body2"
+                  aria-live="polite"
+                  sx={{ mt: 2, color: BCDesignTokens.typographyColorSecondary }}
+                >
+                  Start phase: <strong>{startLabel}</strong>. End phase: <strong>{endLabel}</strong>.
+                </Typography>
+              )}
+            </Box>
+          )}
+        </ConfigField>
       </Stack>
-      {enabling && (
-        <PhaseSubmitDialog open phase={enabling} enable onClose={() => setEnabling(null)} />
-      )}
     </Box>
   );
 };

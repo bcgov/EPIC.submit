@@ -60,7 +60,7 @@ export const Project = ({ accountProject }: ProjectParam) => {
   // whenever the project has report obligations that survived the backend
   // access filter (mirrors the Management Plans section's presence check).
   // In all cases the section only appears for Post-Decision projects.
-  const showReportsSection =
+  const showReportsSection = accountProject.can_view_other_reports ||
     isPostDecision &&
     (is_proponent
       ? canViewReportsSection(userManagementRoles)
@@ -113,6 +113,7 @@ export const Project = ({ accountProject }: ProjectParam) => {
       {showReportsSection && (
         <ReportsRecurringCard
           projectId={accountProject.project.id}
+          otherReportsProjectId={accountProject.can_view_other_reports ? accountProject.id : undefined}
           reportPackages={reportPackages}
           audience={is_proponent ? "proponent" : "staff"}
         />

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import {
+  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -34,51 +36,60 @@ export const PhaseSubmitDialog = ({
   enable,
   onClose,
 }: PhaseSubmitDialogProps) => {
+  const [error, setError] = useState<string | null>(null);
   const { mutate: updatePhase, isPending } = useUpdatePhaseSubmit();
   const works = plural(phase.work_count, "work");
   const packageTypes = plural(phase.package_type_count, "package type");
 
-  const handleConfirm = () =>
+  const handleConfirm = () => {
+    setError(null);
     updatePhase(
       { phaseId: phase.id, enableSubmit: enable },
       {
         onSuccess: () => {
           notify.success(
             enable
-              ? `Submissions enabled for ${phase.label}`
+              ? `Submissions turned on for ${phase.label}`
               : `Submissions turned off for ${phase.label}`,
           );
           onClose();
         },
-        onError: (error: unknown) =>
-          notify.error(getApiErrorMessage(error, "Failed to update the phase")),
+        onError: (err: unknown) => setError(getApiErrorMessage(err, "Failed to update the phase")),
       },
     );
+  };
 
   return (
     <Dialog open={open} onClose={onClose} aria-labelledby="phase-submit-title" fullWidth maxWidth="sm">
       <DialogTitle id="phase-submit-title">
-        {enable ? `Enable submissions for ${phase.label}?` : `Turn off submissions for ${phase.label}?`}
+        {enable ? `Turn on submissions for ${phase.label}?` : `Turn off submissions for ${phase.label}?`}
       </DialogTitle>
       <DialogContent>
         {enable ? (
           <DialogContentText component="div">
             <p>
-              {works} currently in this phase become eligible for onboarding in EPIC.submit, and the{" "}
-              {packageTypes} configured for this phase are offered to proponents while a work is in it.
+              {works} in this phase can be onboarded to EPIC.submit as soon as you turn on
+              submissions. Proponents can then create the {packageTypes} set up for this phase.
             </p>
             <p>
-              Mandatory package types are created for works already in the phase on their next phase sync.
+              Works in this phase that are already onboarded get their mandatory packages the next time
+              EPIC.submit updates from EPIC.track.
             </p>
+            <p>If you turn submissions off later, onboarded works and packages already created stay.</p>
           </DialogContentText>
         ) : (
           <DialogContentText component="div">
             <p>
-              The {packageTypes} configured for this phase stop being offered, and {works} currently in it
-              stop being eligible for onboarding.
+              Proponents can no longer create the {packageTypes} set up for this phase, and the {works} in
+              it can no longer be onboarded.
             </p>
-            <p>Packages that already exist are kept.</p>
+            <p>Works already onboarded and packages already created stay.</p>
           </DialogContentText>
+        )}
+        {error && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            {error}
+          </Alert>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -91,7 +102,7 @@ export const PhaseSubmitDialog = ({
           onClick={handleConfirm}
           loading={isPending}
         >
-          {enable ? "Enable submissions" : "Turn off submissions"}
+          {enable ? "Turn on submissions" : "Turn off submissions"}
         </LoadingButton>
       </DialogActions>
     </Dialog>

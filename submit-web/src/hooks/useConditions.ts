@@ -1,4 +1,5 @@
-import { conditionLibraryRequest } from "@/utils/axiosUtils";
+import { AppConfig } from "@/utils/config";
+import { conditionLibraryRequest, requestAxios } from "@/utils/axiosUtils";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { QUERY_KEY } from "./api/constants";
 import { ConditionsLibraryResponse } from "@/models/Condition";
@@ -60,3 +61,18 @@ export const useGetConditions = ({
   });
   return useQuery(options);
 };
+
+// A staff token selects the internal, category-specific Conditions response.
+export function useApprovedReportConditions(projectId: string) {
+  return useQuery({
+    queryKey: [QUERY_KEY.PROJECT_CONDITIONS, projectId, "approved-reports"],
+    enabled: Boolean(projectId),
+    queryFn: async () => {
+      const response: ConditionsLibraryResponse = await requestAxios({
+        baseURL: AppConfig.conditionsLibraryUrl,
+        url: `/conditions/project/${projectId}?include_attributes=true`,
+      });
+      return response.conditions;
+    },
+  });
+}

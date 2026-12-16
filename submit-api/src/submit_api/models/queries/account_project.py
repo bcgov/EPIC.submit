@@ -31,6 +31,7 @@ from submit_api.services.management_plan_listing import allowed_originals, manag
 from submit_api.services.project_search import (
     ProjectMatch, ProjectSearchInfo, matching_requirements, package_access_row, package_matches, search_certificates,
 )
+from submit_api.services.authorization import can_view_other_reports
 from submit_api.services.package_service import PackageService
 from submit_api.utils.constants import MP_VIEW_VISIBLE_PACKAGE_TYPES
 
@@ -95,6 +96,7 @@ class ProjectQueries:
 
         account_project_dict = cls._filter_packages_by_user_access([account_project_dict])
         account_project_dict = account_project_dict[0]
+        account_project_dict["can_view_other_reports"] = can_view_other_reports(user, account_project)
 
         # Filter account_project_works for staff users without full_access role
         if is_staff and user and user.type == UserType.STAFF:
@@ -134,6 +136,8 @@ class ProjectQueries:
         schema_class = AccountProjectSchema if is_proponent else StaffAccountProjectSchema
         account_projects_list = schema_class(many=True).dump(account_projects)
 
+        for card, project in zip(account_projects_list, account_projects):
+            card["can_view_other_reports"] = can_view_other_reports(user, project)
         return account_projects_list
 
     @classmethod
@@ -226,6 +230,7 @@ class ProjectQueries:
         for card in cards:
             match = matches[card["id"]]
             card["packages"] = [pkg for pkg in card["packages"] if pkg["id"] in match.package_ids]
+            card["can_view_other_reports"] = match.show_other_reports
             if match.show_plans:
                 card["management_plan_groups"] = management_plan_groups(card["packages"], match.pending)
         return cards, total
@@ -260,9 +265,14 @@ class ProjectQueries:
                         info.incomplete = True
             project_only = project_match and not statuses and dated_ids is None
             show_plans = project.id in plan_projects
+            other_package = next((pkg for pkg in project.latest_packages if pkg.is_other_reports), None)
+            show_other = can_view_other_reports(user, project) and (
+                other_package.id in package_ids if other_package else
+                not statuses and dated_ids is None and row_text in "other reports & recurring submissions"
+            )
             show_empty_card = project_only and (show_plans or not project.packages)
-            if package_ids or (pending and pending["rows"]) or show_empty_card:
-                matches[project.id] = ProjectMatch(package_ids, show_plans, pending)
+            if package_ids or (pending and pending["rows"]) or show_empty_card or show_other:
+                matches[project.id] = ProjectMatch(package_ids, show_plans, pending, show_other)
         return matches
 
     @staticmethod
@@ -309,7 +319,8 @@ class ProjectQueries:
             # A newly onboarded project or an MP card can be visible before it has a visible package.
             card_only_project_ids = {
                 project["id"] for project in projects_list
-                if not project["packages"] or (can_view_plans and project["project"]["has_approved_condition"])
+                if not project["packages"] or project.get("can_view_other_reports")
+                or (can_view_plans and project["project"]["has_approved_condition"])
             }
 
             # Filter packages by the staff user's access

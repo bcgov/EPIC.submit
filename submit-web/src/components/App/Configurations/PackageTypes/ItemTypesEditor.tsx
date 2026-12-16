@@ -1,16 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Alert,
   Box,
-  Button,
-  Chip,
   FormControlLabel,
   IconButton,
   MenuItem,
   Stack,
   Switch,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
@@ -18,22 +15,22 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
 import { BCDesignTokens } from "epic.theme";
+import { StatusChip } from "@/components/Shared/StatusChip";
+import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
-import { ChangeMethodDialog } from "./ChangeMethodDialog";
-import { NewItemTypeDialog } from "./NewItemTypeDialog";
+import { ConfigField } from "../ConfigField";
 import { PackageTypeFormValues } from "./packageTypeFormUtils";
-import { UploadConfigEditor } from "./UploadConfigEditor";
 
 type ItemTypesEditorProps = Readonly<{
-  /** Every item type that can be added, including ones created on this screen. */
+  /** Every configured item type that can be added. */
   catalog: AdminItemType[];
   /** Item types that existing packages already contain; they cannot be removed. */
   inUseIds: ReadonlySet<number>;
   /** Item types coded in the application (Management Plan, IEM): only their order can change. */
   fixed?: boolean;
+  /** Packages already use the package type, so Required changes reach packages in progress. */
+  locked?: boolean;
   error?: string;
-  onItemTypeCreated: (itemType: AdminItemType) => void;
-  onItemTypeUpdated: (itemType: AdminItemType) => void;
 }>;
 
 const METHOD_LABEL: Record<AdminItemType["submission_method"], string> = {
@@ -41,28 +38,15 @@ const METHOD_LABEL: Record<AdminItemType["submission_method"], string> = {
   FORM_SUBMISSION: "Form",
 };
 
-/** Why the submission method cannot change, or undefined when it can. */
-const methodLockReason = (itemType: AdminItemType, inUse: boolean): string | undefined => {
-  if (itemType.built_in_layout) return "The submission method of this item type is coded in the application.";
-  const count = itemType.item_count ?? 0;
-  if (count > 0) return `${count} package(s) already contain this item type.`;
-  if (inUse) return "Packages already contain this item type.";
-  return undefined;
-};
-
 export const ItemTypesEditor = ({
   catalog,
   inUseIds,
   fixed = false,
+  locked = false,
   error,
-  onItemTypeCreated,
-  onItemTypeUpdated,
 }: ItemTypesEditorProps) => {
   const { control } = useFormContext<PackageTypeFormValues>();
   const { fields, append, remove, move } = useFieldArray({ control, name: "item_types" });
-  const [creating, setCreating] = useState(false);
-  const [configuring, setConfiguring] = useState<AdminItemType | null>(null);
-  const [changingMethod, setChangingMethod] = useState<AdminItemType | null>(null);
 
   const catalogById = useMemo(
     () => new Map(catalog.map((itemType) => [itemType.id, itemType])),
@@ -73,12 +57,17 @@ export const ItemTypesEditor = ({
 
   return (
     <Box>
-      <Typography variant="h6" sx={{ mb: 0.5 }}>
-        Item types
+      <BarBlueTitle title="Item types" />
+      <Typography variant="body2" sx={{ mt: 1, mb: 2, color: BCDesignTokens.typographyColorSecondary }}>
+        The sections of the package, in the order proponents and holders see them. Only item types from
+        the Item Types tab can be added. Change their upload layout there.
       </Typography>
-      <Typography variant="body2" sx={{ mb: 2, color: BCDesignTokens.typographyColorPlaceholder }}>
-        The sections of the package, in the order proponents see them.
-      </Typography>
+      {locked && (
+        <Typography variant="body2" sx={{ mb: 2, color: BCDesignTokens.typographyColorSecondary }}>
+          Changes to Required apply straight away, including to packages in progress. Proponents and
+          holders must complete a newly required section before they can submit.
+        </Typography>
+      )}
       {fixed && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The submission flow of this package type is coded in the application, so its item types cannot be
@@ -86,11 +75,6 @@ export const ItemTypesEditor = ({
         </Alert>
       )}
 
-      {error && (
-        <Typography role="alert" variant="body2" sx={{ mb: 1, color: BCDesignTokens.typographyColorDanger }}>
-          {error}
-        </Typography>
-      )}
 
       <Stack spacing={1} sx={{ mb: 2 }}>
         {fields.map((field, index) => {
@@ -108,16 +92,21 @@ export const ItemTypesEditor = ({
                 gap: 1,
                 flexWrap: "wrap",
                 border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
-                borderRadius: "4px",
+                borderRadius: BCDesignTokens.layoutBorderRadiusMedium,
                 p: 1,
                 pl: 2,
               }}
             >
-              <Typography sx={{ fontWeight: 700, flex: 1, minWidth: 200 }}>{name}</Typography>
-              {itemType && (
-                <Chip size="small" variant="outlined" label={METHOD_LABEL[itemType.submission_method]} />
-              )}
-              {itemType?.built_in_layout && <Chip size="small" label="Built-in layout" />}
+              <Box sx={{ flex: 1, minWidth: 200 }}>
+                <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>{name}</Typography>
+                {inUse && !fixed && (
+                  <Typography variant="body2" sx={{ color: BCDesignTokens.typographyColorSecondary }}>
+                    Packages already contain this item type, so it can't be removed.
+                  </Typography>
+                )}
+              </Box>
+              {itemType && <StatusChip label={METHOD_LABEL[itemType.submission_method]} theme="neutral" />}
+              {itemType?.built_in_layout && <StatusChip label="Built-in layout" theme="info" />}
               <Controller
                 control={control}
                 name={`item_types.${index}.is_required`}
@@ -134,25 +123,6 @@ export const ItemTypesEditor = ({
                   />
                 )}
               />
-              {itemType && (
-                <Tooltip title={methodLockReason(itemType, inUse) ?? ""}>
-                  <span>
-                    <Button
-                      size="small"
-                      aria-label={`Change submission method of ${name}`}
-                      onClick={() => setChangingMethod(itemType)}
-                      disabled={Boolean(methodLockReason(itemType, inUse))}
-                    >
-                      Change method
-                    </Button>
-                  </span>
-                </Tooltip>
-              )}
-              {itemType?.submission_method === "DOCUMENT_UPLOAD" && (
-                <Button size="small" variant="outlined" onClick={() => setConfiguring(itemType)}>
-                  {itemType.built_in_layout ? "View upload layout" : "Configure upload"}
-                </Button>
-              )}
               <IconButton
                 aria-label={`Move ${name} up`}
                 onClick={() => move(index, index - 1)}
@@ -167,21 +137,9 @@ export const ItemTypesEditor = ({
               >
                 <ArrowDownwardIcon fontSize="small" />
               </IconButton>
-              <Tooltip
-                title={
-                  fixed
-                    ? "The item types of this package type are fixed"
-                    : inUse
-                      ? "Existing packages already contain this item type"
-                      : ""
-                }
-              >
-                <span>
-                  <IconButton aria-label={`Remove ${name}`} onClick={() => remove(index)} disabled={inUse || fixed}>
-                    <DeleteOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <IconButton aria-label={`Remove ${name}`} onClick={() => remove(index)} disabled={inUse || fixed}>
+                <DeleteOutlinedIcon fontSize="small" />
+              </IconButton>
             </Box>
           );
         })}
@@ -192,55 +150,33 @@ export const ItemTypesEditor = ({
         )}
       </Stack>
 
-      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
-        <TextField
-          select
-          size="small"
-          label="Add an existing item type"
-          value=""
-          onChange={(event) =>
-            append({ item_type_id: Number(event.target.value), is_required: true })
-          }
-          disabled={available.length === 0 || fixed}
-          sx={{ minWidth: 320 }}
-        >
-          {available.map((itemType) => (
-            <MenuItem key={itemType.id} value={itemType.id}>
-              {itemType.name} ({METHOD_LABEL[itemType.submission_method]})
-            </MenuItem>
-          ))}
-        </TextField>
-        <Button variant="outlined" onClick={() => setCreating(true)} disabled={fixed}>
-          New item type
-        </Button>
-      </Stack>
+      <ConfigField name="item_types" label="Add an item type" error={error}>
+        {({ labelId, describedBy }) => (
+          <TextField
+            select
+            size="small"
+            value=""
+            onChange={(event) =>
+              append({ item_type_id: Number(event.target.value), is_required: true })
+            }
+            disabled={available.length === 0 || fixed}
+            slotProps={{
+              select: {
+                labelId,
+                SelectDisplayProps: { "aria-describedby": describedBy || undefined },
+              },
+            }}
+            fullWidth
+          >
+            {available.map((itemType) => (
+              <MenuItem key={itemType.id} value={itemType.id}>
+                {itemType.name} ({METHOD_LABEL[itemType.submission_method]})
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+      </ConfigField>
 
-      <NewItemTypeDialog
-        open={creating}
-        existingNames={catalog.map((itemType) => itemType.name)}
-        onClose={() => setCreating(false)}
-        onCreated={(created) => {
-          onItemTypeCreated(created);
-          append({ item_type_id: created.id, is_required: true });
-          setCreating(false);
-        }}
-      />
-      {changingMethod && (
-        <ChangeMethodDialog
-          open
-          itemType={changingMethod}
-          onClose={() => setChangingMethod(null)}
-          onSaved={onItemTypeUpdated}
-        />
-      )}
-      {configuring && (
-        <UploadConfigEditor
-          open
-          itemType={configuring}
-          onClose={() => setConfiguring(null)}
-          onSaved={onItemTypeUpdated}
-        />
-      )}
     </Box>
   );
 };

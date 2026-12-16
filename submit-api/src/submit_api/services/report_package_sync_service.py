@@ -23,6 +23,7 @@ from submit_api.models.project_report import ProjectReport as ProjectReportModel
 from submit_api.models.submission import SubmissionType
 from submit_api.services.condition_api_client import ConditionApiClient
 from submit_api.services.package_service import PackageService
+from submit_api.utils.constants import REPORT_ANY_PHASE, REPORT_LEGACY_ANY_PHASE
 
 
 # Report type whose display name falls back to its sub-type.
@@ -40,6 +41,11 @@ def _compute_display_name(report_title, report_type, report_sub_type):
     if report_type == PROJECT_STATUS_NOTIFICATION and report_sub_type:
         return report_sub_type
     return report_type
+
+
+def _normalize_phase(phase):
+    """Map the condition repo's pre-rename any-phase label to its current name."""
+    return REPORT_ANY_PHASE if phase == REPORT_LEGACY_ANY_PHASE else phase
 
 
 def _flatten_reports(reports):
@@ -72,7 +78,7 @@ def _flatten_reports(reports):
                 "report_type": report_type,
                 "report_sub_type": report_sub_type,
                 "report_name": report_title,
-                "phase": submission.get("phase"),
+                "phase": _normalize_phase(submission.get("phase")),
                 "frequency": submission.get("frequency"),
                 "timing": submission.get("timing"),
                 "management_plan": submission.get("management_plan"),

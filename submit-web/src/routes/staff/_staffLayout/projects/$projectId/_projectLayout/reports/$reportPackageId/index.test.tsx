@@ -4,6 +4,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 // Capture the component passed to createFileRoute so we can render it directly.
 const routeHolder = vi.hoisted(() => ({
   component: undefined as (() => JSX.Element) | undefined,
+  id: undefined as string | undefined,
+  paramsFrom: [] as (string | undefined)[],
 }));
 
 // Roles of the signed-in staff user; each test sets what it needs.
@@ -12,12 +14,17 @@ const accountHolder = vi.hoisted(() => ({ roles: [] as string[] }));
 const mockNavigate = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component: () => JSX.Element }) => {
-    routeHolder.component = options.component;
-    return {};
-  },
+  createFileRoute:
+    (id: string) => (options: { component: () => JSX.Element }) => {
+      routeHolder.component = options.component;
+      routeHolder.id = id;
+      return { id };
+    },
   useNavigate: () => mockNavigate,
-  useParams: () => ({ projectId: "7", reportPackageId: "42" }),
+  useParams: (options?: { from?: string }) => {
+    routeHolder.paramsFrom.push(options?.from);
+    return { projectId: "7", reportPackageId: "42" };
+  },
   Navigate: () => <div data-testid="navigate-error" />,
   notFound: () => new Error("not found"),
 }));
@@ -105,6 +112,15 @@ describe("Staff report detail page", () => {
     setQueries(ACCOUNT_PROJECT, REPORT_PACKAGE);
   });
 
+
+  it("reads its params from its own route", () => {
+    routeHolder.paramsFrom = [];
+    render(<StaffReportDetailPage />);
+    expect(routeHolder.id).toBe(
+      "/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId/",
+    );
+    expect(routeHolder.paramsFrom).toContain(routeHolder.id);
+  });
   it("renders the title as '[Report name]: [Phase]'", () => {
     render(<StaffReportDetailPage />);
     expect(

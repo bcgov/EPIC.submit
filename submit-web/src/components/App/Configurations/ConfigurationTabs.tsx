@@ -22,6 +22,7 @@ export const ConfigurationTabs = () => {
       >
         <Tab value="banner" label="Banner" />
         <Tab value="package-types" label="Package Types" />
+        <Tab value="item-types" label="Item Types" />
         <Tab value="phases" label="Phases" />
       </Tabs>
     </Box>

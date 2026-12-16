@@ -56,39 +56,39 @@ describe("PhasesList", () => {
     const readinessRow = screen.getByText("Readiness Decision").closest("tr") as HTMLElement;
     expect(within(readinessRow).getByText("EA Act (2018)")).toBeInTheDocument();
     expect(within(readinessRow).getByText("Off")).toBeInTheDocument();
-    expect(within(readinessRow).getByRole("switch", { name: "Submissions for Readiness Decision" })).not.toBeChecked();
+    expect(within(readinessRow).getByRole("switch", { name: "Submissions for Readiness Decision, Assessment" })).not.toBeChecked();
 
     const earlyRow = screen.getByText("Early Engagement").closest("tr") as HTMLElement;
     expect(within(earlyRow).getByText("5")).toBeInTheDocument();
-    expect(within(earlyRow).getByText("Enabled")).toBeInTheDocument();
-    expect(within(earlyRow).getByRole("switch", { name: "Submissions for Early Engagement" })).toBeChecked();
+    expect(within(earlyRow).getByText("On")).toBeInTheDocument();
+    expect(within(earlyRow).getByRole("switch", { name: "Submissions for Early Engagement, Assessment" })).toBeChecked();
   });
 
   it("asks for confirmation before enabling a phase and does not change the switch itself", () => {
     render(<PhasesList />);
 
-    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Readiness Decision" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Readiness Decision, Assessment" }));
 
-    expect(screen.getByText("Enable submissions for Readiness Decision?")).toBeInTheDocument();
+    expect(screen.getByText("Turn on submissions for Readiness Decision?")).toBeInTheDocument();
     // The page behind the dialog is hidden from the accessibility tree while it is open.
-    expect(screen.getByRole("switch", { name: "Submissions for Readiness Decision", hidden: true })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Submissions for Readiness Decision, Assessment", hidden: true })).not.toBeChecked();
   });
 
   it("asks for confirmation before turning a phase off", () => {
     render(<PhasesList />);
 
-    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Early Engagement" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Early Engagement, Assessment" }));
 
     expect(screen.getByText("Turn off submissions for Early Engagement?")).toBeInTheDocument();
   });
 
   it("closes the dialog when cancelled", () => {
     render(<PhasesList />);
-    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Readiness Decision" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Submissions for Readiness Decision, Assessment" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(screen.queryByText("Enable submissions for Readiness Decision?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Turn on submissions for Readiness Decision?")).not.toBeInTheDocument();
   });
 
   it("filters by search text", () => {
@@ -114,7 +114,7 @@ describe("PhasesList", () => {
     render(<PhasesList />);
 
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Submissions" }));
-    fireEvent.click(screen.getByRole("option", { name: "Not enabled" }));
+    fireEvent.click(screen.getByRole("option", { name: "Off" }));
 
     expect(screen.getByText("Readiness Decision")).toBeInTheDocument();
     expect(screen.queryByText("Early Engagement")).not.toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("PhasesList", () => {
     render(<PhasesList />);
 
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Submissions" }));
-    fireEvent.click(screen.getByRole("option", { name: "Enabled" }));
+    fireEvent.click(screen.getByRole("option", { name: "On" }));
 
     expect(screen.queryByText("Readiness Decision")).not.toBeInTheDocument();
     expect(screen.getByText("Early Engagement")).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("PhasesList", () => {
 
     fireEvent.change(screen.getByLabelText("Search phases"), { target: { value: "zzz" } });
 
-    expect(screen.getByText("No phases found")).toBeInTheDocument();
+    expect(screen.getByText("No phases match your search or filters.")).toBeInTheDocument();
   });
 
   it("reports a loading failure", () => {
@@ -143,6 +143,7 @@ describe("PhasesList", () => {
 
     render(<PhasesList />);
 
-    expect(notify.error).toHaveBeenCalledWith("Error fetching phases");
+    expect(notify.error).not.toHaveBeenCalled();
+    expect(screen.getByText("Phases could not be loaded. Refresh the page to try again.")).toBeInTheDocument();
   });
 });

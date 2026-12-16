@@ -53,12 +53,14 @@ class TestFieldChanges:
 class TestResolvePhaseRange:
     """Phase names are resolved in this environment."""
 
+    RANGE = {'ea_act_name': 'A', 'work_type_name': 'W', 'start_phase_name': 'S', 'end_phase_name': 'E'}
+
     def test_no_phase_range_means_no_phases(self):
         """A phase-less package type resolves to no phases."""
-        assert PackageTypeTransferService._resolve_phase_range(None) == (None, None)  # pylint: disable=protected-access
+        assert PackageTypeTransferService._resolve_phase_range(None) == []  # pylint: disable=protected-access
 
-    @patch(f'{MODULE_PATH}.PackageTypeService._resolve_phases', side_effect=ValueError('Phase not found'))
-    def test_unknown_phase_is_a_bad_request(self, _resolve):
+    @patch(f'{MODULE_PATH}.PackageTypeService._find_phase', side_effect=ValueError('Phase not found'))
+    def test_unknown_phase_is_a_bad_request(self, _find):
         """A missing phase becomes a 400 with the lookup message."""
         with pytest.raises(BadRequestError, match='Phase not found'):
             PackageTypeTransferService._resolve_phase_range(  # pylint: disable=protected-access
@@ -66,11 +68,46 @@ class TestResolvePhaseRange:
 
     def test_end_phase_before_start_is_a_bad_request(self):
         """The range must run forward."""
-        phases = (Mock(sort_order=5), Mock(sort_order=2))
-        with patch(f'{MODULE_PATH}.PackageTypeService._resolve_phases', return_value=phases):
+        phases = [Mock(id=1, sort_order=5), Mock(id=2, sort_order=2)]
+        with patch(f'{MODULE_PATH}.PackageTypeService._find_phase', side_effect=phases):
             with pytest.raises(BadRequestError, match='end phase'):
-                PackageTypeTransferService._resolve_phase_range(  # pylint: disable=protected-access
-                    {'ea_act_name': 'A', 'work_type_name': 'W', 'start_phase_name': 'S', 'end_phase_name': 'E'})
+                PackageTypeTransferService._resolve_phase_range(self.RANGE)  # pylint: disable=protected-access
+
+    def test_start_and_end_phase_are_returned_in_order(self):
+        """A range resolves to its start and end phase."""
+        phases = [Mock(id=1, sort_order=1), Mock(id=2, sort_order=2)]
+        with patch(f'{MODULE_PATH}.PackageTypeService._find_phase', side_effect=phases):
+            result = PackageTypeTransferService._resolve_phase_range(self.RANGE)  # pylint: disable=protected-access
+
+        assert result == phases
+
+    def test_same_start_and_end_phase_is_one_phase(self):
+        """A range without an end phase is a single phase."""
+        phase = Mock(id=1, sort_order=1)
+        with patch(f'{MODULE_PATH}.PackageTypeService._find_phase', return_value=phase):
+            result = PackageTypeTransferService._resolve_phase_range(  # pylint: disable=protected-access
+                {'ea_act_name': 'A', 'work_type_name': 'W', 'start_phase_name': 'S'})
+
+        assert result == [phase]
+
+    @patch(f'{MODULE_PATH}.PackageTypeService._resolve_phases')
+    def test_phase_names_resolve_every_listed_phase(self, mock_resolve):
+        """A version 2 range resolves all of its phases, middle phases included."""
+        phases = [Mock(), Mock(), Mock()]
+        mock_resolve.return_value = phases
+        phase_range = {'ea_act_name': 'A', 'work_type_name': 'W', 'phase_names': ['S', 'M', 'E']}
+
+        result = PackageTypeTransferService._resolve_phase_range(phase_range)  # pylint: disable=protected-access
+
+        assert result == phases
+        mock_resolve.assert_called_once_with(phase_range)
+
+    @patch(f'{MODULE_PATH}.PackageTypeService._resolve_phases', side_effect=ValueError('Phase not found'))
+    def test_unknown_phase_name_is_a_bad_request(self, _resolve):
+        """A missing phase in a version 2 range becomes a 400."""
+        with pytest.raises(BadRequestError, match='Phase not found'):
+            PackageTypeTransferService._resolve_phase_range(  # pylint: disable=protected-access
+                {'ea_act_name': 'A', 'work_type_name': 'W', 'phase_names': ['S', 'X']})
 
 
 class TestImportOverlap:
@@ -82,13 +119,13 @@ class TestImportOverlap:
     @patch.object(PackageTypeTransferService, '_resolve_phase_range')
     def test_overlapping_import_is_refused(self, mock_range, _items, mock_model, mock_check):
         """The overlap check runs with the phases from the file and the matched row excluded."""
-        mock_range.return_value = (Mock(id=1), Mock(id=2))
-        mock_model.find_by_name_and_phases.return_value = Mock(id=4)
+        mock_range.return_value = [Mock(id=1), Mock(id=2)]
+        mock_model.find_by_name_and_phase_ids.return_value = Mock(id=4)
 
         with pytest.raises(ResourceExistsError):
             PackageTypeTransferService._apply({'name': 'IPD', 'item_types': []})  # pylint: disable=protected-access
 
-        mock_check.assert_called_once_with('IPD', 1, 2, exclude_id=4)
+        mock_check.assert_called_once_with('IPD', {1, 2}, exclude_id=4)
 
 
 class TestApplyItemType:

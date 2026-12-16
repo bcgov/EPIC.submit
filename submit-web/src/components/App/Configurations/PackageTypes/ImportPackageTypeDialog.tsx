@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -11,8 +10,10 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { BCDesignTokens } from "epic.theme";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
+import { StatusChip, StatusChipTheme } from "@/components/Shared/StatusChip";
 import { useImportPackageType } from "@/hooks/api/usePackageTypeAdmin";
 import {
   ImportItemTypeAction,
@@ -20,6 +21,7 @@ import {
   PackageTypeImportResult,
 } from "@/models/PackageTypeAdmin";
 import { getApiErrorMessage } from "@/utils/apiError";
+import { usePackageTypeNoticeStore } from "./packageTypeNoticeStore";
 import { describePhaseRange, parseExport } from "./packageTypeTransferUtils";
 
 type ImportPackageTypeDialogProps = Readonly<{
@@ -30,7 +32,7 @@ type ImportPackageTypeDialogProps = Readonly<{
 
 const ACTION_TEXT: Record<PackageTypeImportResult["action"], string> = {
   created: "A new package type will be created.",
-  updated: "The existing package type with this name and phase range will be updated.",
+  updated: "The existing package type with this system name and phases will be updated.",
   unchanged: "The package type already matches this file. Nothing will change.",
 };
 
@@ -41,6 +43,25 @@ const ITEM_ACTION_LABEL: Record<ImportItemTypeAction, string> = {
   layout_kept: "Built-in layout kept",
   method_changed: "Submission method changed",
 };
+
+const ITEM_ACTION_THEME: Record<ImportItemTypeAction, StatusChipTheme> = {
+  created: "info",
+  unchanged: "neutral",
+  layout_updated: "warning",
+  layout_kept: "neutral",
+  method_changed: "warning",
+};
+
+/** Item types whose shared layout or method this import changes, which affects other package types too. */
+const sharedChangeNames = (preview: PackageTypeImportResult) =>
+  preview.item_types
+    .filter((item) => item.action === "layout_updated" || item.action === "method_changed")
+    .map((item) => item.name);
+
+const sharedChangeMessage = (names: string[]) =>
+  names.length === 1
+    ? `This import changes the upload layout or method of 1 item type: ${names[0]}. Any other package type in this environment that uses it changes too. This can't be undone.`
+    : `This import changes the upload layout or method of ${names.length} item types: ${names.join(", ")}. Any other package type in this environment that uses them changes too. This can't be undone.`;
 
 const readText = (file: File): Promise<string> =>
   typeof file.text === "function"
@@ -59,6 +80,7 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
   const [preview, setPreview] = useState<PackageTypeImportResult | null>(null);
   const [error, setError] = useState("");
   const { mutate: runImport, isPending } = useImportPackageType();
+  const setNotice = usePackageTypeNoticeStore((state) => state.setNotice);
 
   const reset = () => {
     setFileName("");
@@ -103,8 +125,13 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
       { data: payload, dryRun: false },
       {
         onSuccess: (result: PackageTypeImportResult) => {
-          const warnings = result.warnings.length ? ` ${result.warnings.join(" ")}` : "";
-          notify.success(`Package type ${result.action === "created" ? "created" : "imported"}.${warnings}`);
+          const heading = `Package type ${result.action === "created" ? "created" : "imported"}.`;
+          if (result.warnings.length) {
+            // The edit page opens next and shows the warnings until they are closed.
+            setNotice({ heading, warnings: result.warnings });
+          } else {
+            notify.success(heading);
+          }
           reset();
           onImported(result);
         },
@@ -144,8 +171,8 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
 
           {preview && (
             <Stack spacing={1} data-testid="import-preview">
-              <Typography sx={{ fontWeight: 700 }}>
-                {preview.package_type.title} ({preview.package_type.name})
+              <Typography sx={{ fontWeight: BCDesignTokens.typographyFontWeightsBold }}>
+                {preview.package_type.title} (system name: {preview.package_type.name})
               </Typography>
               <Typography variant="body2">{describePhaseRange(preview.package_type.phase_range)}</Typography>
               <Alert severity={preview.action === "unchanged" ? "success" : "info"}>
@@ -164,11 +191,7 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
               {preview.item_types.map((item) => (
                 <Stack key={item.name} direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Typography variant="body2">{item.name}</Typography>
-                  <Chip
-                    size="small"
-                    variant={item.action === "unchanged" ? "outlined" : "filled"}
-                    label={ITEM_ACTION_LABEL[item.action]}
-                  />
+                  <StatusChip label={ITEM_ACTION_LABEL[item.action]} theme={ITEM_ACTION_THEME[item.action]} />
                 </Stack>
               ))}
               {preview.warnings.length > 0 && (
@@ -178,12 +201,15 @@ export const ImportPackageTypeDialog = ({ open, onClose, onImported }: ImportPac
                   ))}
                 </Alert>
               )}
+              {sharedChangeNames(preview).length > 0 && (
+                <Alert severity="warning">{sharedChangeMessage(sharedChangeNames(preview))}</Alert>
+              )}
             </Stack>
           )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
-        <Button onClick={close} disabled={isPending}>
+        <Button variant="outlined" onClick={close} disabled={isPending}>
           Cancel
         </Button>
         <LoadingButton
