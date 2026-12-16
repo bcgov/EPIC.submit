@@ -53,9 +53,12 @@ def other_reports_summary(package):
     latest_docs = [doc for doc in documents if doc.report_group_id == latest.id]
     if not latest_docs:
         return None
-    if all(doc.is_eao_uploaded for doc in latest_docs):
+    clean_docs = [doc for doc in latest_docs if not is_virus_rejected(doc)]
+    if not clean_docs:
+        status = "SUBMITTED"
+    elif all(doc.is_eao_uploaded for doc in clean_docs):
         status = "UPLOADED_BY_EAO"
-    elif all(doc.status.value == "VERIFIED" for doc in latest_docs):
+    elif all(doc.status.value == "VERIFIED" for doc in clean_docs):
         status = "VERIFIED"
     else:
         status = "SUBMITTED"

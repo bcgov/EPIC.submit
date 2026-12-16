@@ -33,6 +33,7 @@ export type AccountProject = {
   project: Project;
   packages: SubmissionPackage[];
   can_view_other_reports?: boolean;
+  show_other_reports_row?: boolean;
   management_plan_groups?: ManagementPlanGroup[];
   account_project_works?: AccountProjectWork[];
 };
