@@ -158,7 +158,7 @@ export const GenericDocumentUploadSection: React.FC<
                     <Typography
                       variant="body2"
                       sx={{
-                        color: BCDesignTokens.typographyColorPlaceholder,
+                        color: BCDesignTokens.themeGray80,
                       }}
                     >
                       {section.acceptedFileTypesCriteria ||
@@ -167,7 +167,7 @@ export const GenericDocumentUploadSection: React.FC<
                     <Typography
                       variant="body2"
                       sx={{
-                        color: BCDesignTokens.typographyColorPlaceholder,
+                        color: BCDesignTokens.themeGray80,
                       }}
                     >
                       Any proposed changes must be in tracked changes.

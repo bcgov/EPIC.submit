@@ -10,7 +10,10 @@ import { PROJECT_STATUS } from "@/components/Shared/ProjectStatus/constants";
 import { AccountProject } from "@/models/Project";
 import { ProjectReport } from "@/models/Package";
 import { formatReportPageTitle } from "../reportTitle";
-import { getReportUploadLayout, ReportUploadLayout } from "../reportUploadLayout";
+import {
+  getReportUploadLayout,
+  ReportUploadLayout,
+} from "../reportUploadLayout";
 import { ReportUploadSection, StagedFile } from "./ReportUploadSection";
 
 let stagedIdCounter = 0;
@@ -153,48 +156,59 @@ export const ReportDocumentUploadForm = ({
 
               {beforeSections}
 
-              <ReportUploadSection
-                heading={layout.primary.heading}
-                description={layout.primary.description}
-                acceptedFileTypes={layout.primary.acceptedFileTypes}
-                maxFileSizeMb={layout.primary.maxFileSizeMb}
-                uploadedByName={uploadedByName}
-                files={primaryFiles}
-                onAddFiles={addPrimaryFiles}
-                onRemoveFile={(id) =>
-                  setPrimaryFiles((prev) => prev.filter((f) => f.id !== id))
-                }
-                error={primaryError}
-                dropZoneRef={primaryDropZoneRef}
-              />
+              <Box
+                sx={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: BCDesignTokens.layoutMarginXlarge,
+                  width: "100%",
+                }}
+              >
+                <ReportUploadSection
+                  heading={layout.primary.heading}
+                  description={layout.primary.description}
+                  acceptedFileTypes={layout.primary.acceptedFileTypes}
+                  maxFileSizeMb={layout.primary.maxFileSizeMb}
+                  uploadedByName={uploadedByName}
+                  files={primaryFiles}
+                  onAddFiles={addPrimaryFiles}
+                  onRemoveFile={(id) =>
+                    setPrimaryFiles((prev) => prev.filter((f) => f.id !== id))
+                  }
+                  error={primaryError}
+                  dropZoneRef={primaryDropZoneRef}
+                />
 
-              <ReportUploadSection
-                heading={layout.supporting.heading}
-                description={layout.supporting.description}
-                acceptedFileTypes={layout.supporting.acceptedFileTypes}
-                maxFileSizeMb={layout.supporting.maxFileSizeMb}
-                uploadedByName={uploadedByName}
-                files={supportingFiles}
-                onAddFiles={addSupportingFiles}
-                onRemoveFile={(id) =>
-                  setSupportingFiles((prev) => prev.filter((f) => f.id !== id))
-                }
-              />
-
-              <Box sx={{ display: "flex", gap: 1 }}>
+                <ReportUploadSection
+                  heading={layout.supporting.heading}
+                  description={layout.supporting.description}
+                  acceptedFileTypes={layout.supporting.acceptedFileTypes}
+                  maxFileSizeMb={layout.supporting.maxFileSizeMb}
+                  uploadedByName={uploadedByName}
+                  files={supportingFiles}
+                  onAddFiles={addSupportingFiles}
+                  onRemoveFile={(id) =>
+                    setSupportingFiles((prev) =>
+                      prev.filter((f) => f.id !== id),
+                    )
+                  }
+                />
+              </Box>
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: 1,
+                  mt: BCDesignTokens.layoutMarginMedium,
+                }}
+              >
                 <Button
-                  color="secondary"
-                  variant={protectUpload ? "text" : undefined}
+                  variant="text"
                   disabled={protectUpload && isSubmitting}
                   onClick={onCancel}
                 >
                   Cancel
                 </Button>
-                <Button
-                  variant={protectUpload ? "contained" : undefined}
-                  onClick={handleSubmit}
-                  loading={isSubmitting}
-                >
+                <Button onClick={handleSubmit} loading={isSubmitting}>
                   {submitLabel}
                 </Button>
               </Box>

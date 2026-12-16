@@ -12,6 +12,6 @@ export const modalStyle = {
   boxShadow: 10,
   borderRadius: BCDesignTokens.layoutBorderRadiusMedium,
   m: 1,
-  overflowY: "scroll",
+  overflowY: "auto",
   color: theme.palette.text.primary,
 };

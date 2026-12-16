@@ -5,6 +5,9 @@ import { ReportsRecurringCard } from "./ReportsRecurringCard";
 import { ALL_PHASES, REPORTS_EMPTY_STATE_MESSAGE } from "./constants";
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, params, children }: { to: string; params: { projectId: string }; children: React.ReactNode }) => (
+    <a href={to.replace("$projectId", params.projectId)}>{children}</a>
+  ),
   useNavigate: () => vi.fn(),
 }));
 
@@ -52,6 +55,23 @@ const makeReportPackage = (
   }) as unknown as SubmissionPackage;
 
 describe("ReportsRecurringCard", () => {
+  it("retains the intro link when search hides the row", () => {
+    render(
+      <ReportsRecurringCard
+        projectId={1}
+        otherReportsProjectId={1}
+        reportPackages={[]}
+        showOtherReportsRow={false}
+      />,
+    );
+    const name = "Other Reports & Recurring Submissions";
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      "/proponent/projects/1/other-reports",
+    );
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
   it("sorts each phase by Last Submitted and keeps expanded phases open", () => {
     render(
       <ReportsRecurringCard
@@ -132,7 +152,8 @@ describe("ReportsRecurringCard", () => {
       const links = screen.getAllByRole("link", {
         name: "Other Reports & Recurring Submissions",
       });
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(1);
+      expect(screen.getByRole("button", {name: "Other Reports & Recurring Submissions"})).not.toHaveAttribute("href");
       for (const link of links) {
         expect(link).toHaveAttribute(
           "href",
@@ -338,4 +359,14 @@ describe("ReportsRecurringCard", () => {
       expect(constructionToggle()).toHaveAttribute("aria-expanded", "true");
     });
   });
+});
+
+it("keeps the other reports badge at New Submission while verification is pending", () => {
+  const pkg = { ...makeReportPackage(1, "Operations", 14), is_other_reports:true,
+    other_reports_summary: { report_name:"Dust",submitted_on:"2026-02-10",status:"UPLOADED_BY_EAO",needs_verification:true } };
+  render(<ReportsRecurringCard projectId={1} otherReportsProjectId={1} reportPackages={[pkg]} audience="staff" />);
+  expect(screen.getByText("New Submission")).toBeVisible();
+  for (const text of ["Latest Submission:", "Dust", "2026-02-10"]) {
+    expect(screen.getByText(text)).toHaveStyle({fontSize:"14px"});
+  }
 });

@@ -200,6 +200,10 @@ describe("Proponent report add-document page", () => {
     }
     await user.click(screen.getByRole("combobox", {name: /Condition/}));
     await user.click(screen.getByRole("option", {name: "Other"}));
+    for (const name of ["Condition", "Condition number", "Report Name", "Phase"]) {
+      expect(screen.getByLabelText(name)).toHaveAttribute("aria-required", "true");
+      expect(screen.queryByText(name + " *")).toBeNull();
+    }
     await user.type(screen.getByRole("textbox", {name: /Condition number/}), "14.3(b)");
     await user.type(screen.getByRole("textbox", {name: /Report Name/}), "Annual report");
     await user.click(screen.getByRole("combobox", {name: /Phase/}));

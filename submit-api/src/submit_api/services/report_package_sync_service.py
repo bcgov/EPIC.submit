@@ -17,10 +17,11 @@ from flask import current_app
 from submit_api.exceptions import ResourceNotFoundError
 from submit_api.models.account_project import AccountProject as AccountProjectModel
 from submit_api.models.db import session_scope
+from submit_api.models.item import Item
 from submit_api.models.package import Package as PackageModel
 from submit_api.models.project import Project as ProjectModel
 from submit_api.models.project_report import ProjectReport as ProjectReportModel
-from submit_api.models.submission import SubmissionType
+from submit_api.models.submission import Submission, SubmissionType
 from submit_api.services.condition_api_client import ConditionApiClient
 from submit_api.services.package_service import PackageService
 from submit_api.utils.constants import REPORT_ANY_PHASE, REPORT_LEGACY_ANY_PHASE
@@ -224,19 +225,18 @@ class ReportPackageSyncService:
         """
         package = PackageModel.get_by_project_report_id(obligation.id)
 
-        if package and ReportPackageSyncService._package_has_documents(package):
-            return False
-
         if package:
+            # Serialize with move_other_report and reload any previously cached document list.
+            session.query(AccountProjectModel.id).filter_by(id=package.account_project_id).with_for_update().one()
+            if ReportPackageSyncService._package_has_documents(session, package.id):
+                return False
             session.delete(package)
         session.delete(obligation)
         return True
 
     @staticmethod
-    def _package_has_documents(package) -> bool:
-        """Return True if the package has at least one live document submission."""
-        for item in package.items:
-            for submission in item.submissions:
-                if submission.type == SubmissionType.DOCUMENT:
-                    return True
-        return False
+    def _package_has_documents(session, package_id) -> bool:
+        """Read live documents after acquiring the lock, even if the ORM cached an empty package."""
+        return session.query(Submission.id).join(Item.submissions).filter(
+            Item.package_id == package_id, Submission.type == SubmissionType.DOCUMENT,
+        ).first() is not None

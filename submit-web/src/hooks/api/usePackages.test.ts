@@ -13,6 +13,7 @@ import {
   useCreatePackageUpdateRequesNote,
   useCreatePackageUpdateRequest,
   useCreateSubmissionPackage,
+  useDeletePackage,
   useGetPackageVersionsByOriginalPackageId,
   useGetStaffSubmissionPackage,
   useGetSubmissionPackage,
@@ -589,6 +590,39 @@ describe("useWithdrawPackage", () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
+  });
+});
+
+describe("useDeletePackage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("drops the deleted package from cache and marks cached version lists stale", async () => {
+    mockSubmitRequest.mockResolvedValue({});
+    const { queryClient, wrapper } = createWrapper();
+    const versionsKey = [QUERY_KEY.PACKAGE_VERSIONS, 30];
+    const packageKey = [QUERY_KEY.SUBMISSION_PACKAGE, 10];
+    queryClient.setQueryData(versionsKey, [{ version: 2 }, { version: 1 }]);
+    queryClient.setQueryData(packageKey, pkg);
+
+    const { result } = renderHook(() => useDeletePackage(), { wrapper });
+
+    act(() => {
+      result.current.mutate({ packageId: 10, accountProjectId: 20 });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(mockSubmitRequest).toHaveBeenCalledWith({
+      url: "/packages/10",
+      method: "delete",
+    });
+    expect(queryClient.getQueryState(versionsKey)?.isInvalidated).toBe(true);
+    // Removed, not just invalidated, so Back cannot show the deleted package from cache.
+    expect(queryClient.getQueryState(packageKey)).toBeUndefined();
   });
 });
 

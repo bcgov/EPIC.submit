@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PACKAGE_STATUS, SubmissionPackage } from "@/models/Package";
@@ -10,12 +10,25 @@ const mocks = vi.hoisted(() => ({
   submissionPackage: undefined as unknown,
   isItemReady: vi.fn(() => true),
   unaddressedSections: vi.fn(() => [] as unknown[]),
+  deleteMutate: vi.fn(),
+  deleteOptions: undefined as { onSuccess?: () => void } | undefined,
+  navigate: vi.fn(),
+  redirectTo: vi.fn(),
+  roles: [] as { account_project_id: number; permissions: string[] }[],
+  versions: [] as unknown[],
+}));
+
+vi.mock("@/store/accountStore", () => ({
+  useAccount: () => ({ userManagementRoles: mocks.roles }),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => () => ({}),
-  Navigate: () => null,
-  useNavigate: () => vi.fn(),
+  Navigate: ({ to }: { to: string }) => {
+    mocks.redirectTo(to);
+    return null;
+  },
+  useNavigate: () => mocks.navigate,
   useParams: () => ({ projectId: "1", submissionPackageId: "10" }),
 }));
 
@@ -30,12 +43,16 @@ vi.mock("@/hooks/api/usePackages", () => ({
     data: mocks.submissionPackage,
     isFetching: false,
   }),
-  useGetPackageVersionsByOriginalPackageId: () => ({ data: [] }),
+  useGetPackageVersionsByOriginalPackageId: () => ({ data: mocks.versions }),
   useUpdateStateSubmissionPackage: () => ({
     mutate: mocks.mutate,
     isPending: false,
   }),
   useWithdrawPackage: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeletePackage: (options: { onSuccess?: () => void }) => {
+    mocks.deleteOptions = options;
+    return { mutate: mocks.deleteMutate, isPending: false };
+  },
 }));
 
 vi.mock("@/hooks/api/useGeo", () => ({
@@ -116,6 +133,7 @@ vi.mock("@/components/App/Submission/EnforceableBanner/EnforceableBanner", () =>
 }));
 
 const { default: SubmissionPage } = await import("./index");
+const { notify } = await import("@/components/Shared/Snackbar/snackbarStore");
 
 const documentSubmission = (status: string) => ({
   id: 100,
@@ -321,4 +339,125 @@ describe("proponent submission page: official submission confirmation", () => {
       expect(mocks.mutate).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("proponent submission page: delete", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Project 1 is the page's account project.
+    mocks.roles = [{ account_project_id: 1, permissions: ["CREATE_PACKAGE"] }];
+    mocks.isItemReady.mockReturnValue(true);
+    mocks.unaddressedSections.mockReturnValue([]);
+  });
+
+  const deleteButtons = () => screen.queryAllByRole("button", { name: "Delete" });
+
+  it("shows Delete when the package can be deleted", () => {
+    mocks.submissionPackage = makePackage({ can_delete: true });
+    render(<SubmissionPage />);
+
+    expect(deleteButtons()).toHaveLength(1);
+  });
+
+  it("hides Delete when the package cannot be deleted", () => {
+    mocks.submissionPackage = makePackage({ can_delete: false });
+    render(<SubmissionPage />);
+
+    expect(deleteButtons()).toHaveLength(0);
+  });
+
+  it("hides Delete when the user can start submissions only in another project", () => {
+    mocks.roles = [
+      { account_project_id: 1, permissions: [] },
+      { account_project_id: 2, permissions: ["CREATE_PACKAGE"] },
+    ];
+    mocks.submissionPackage = makePackage({ can_delete: true });
+    render(<SubmissionPage />);
+
+    expect(deleteButtons()).toHaveLength(0);
+  });
+
+  it("deletes nothing on Cancel", async () => {
+    mocks.submissionPackage = makePackage({ can_delete: true, name: "Additional Information 1" });
+    render(<SubmissionPage />);
+    await userEvent.click(deleteButtons()[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(mocks.deleteMutate).not.toHaveBeenCalled();
+    expect(screen.queryByText("Delete this submission?")).not.toBeInTheDocument();
+  });
+
+  it("deletes the package after confirming", async () => {
+    mocks.submissionPackage = makePackage({ can_delete: true, name: "Additional Information 1" });
+    render(<SubmissionPage />);
+    await userEvent.click(deleteButtons()[0]);
+
+    expect(
+      screen.getByText(
+        "Additional Information 1 and its documents will be deleted. This cannot be undone.",
+      ),
+    ).toBeInTheDocument();
+    // The open modal hides the page from the accessibility tree, so its Delete is the only one.
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(mocks.deleteMutate).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteMutate).toHaveBeenCalledWith({ packageId: 10, accountProjectId: 1 });
+  });
+
+  it("returns to the project page and confirms once deleted", () => {
+    mocks.submissionPackage = makePackage({ can_delete: true });
+    render(<SubmissionPage />);
+
+    mocks.deleteOptions?.onSuccess?.();
+
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/proponent/projects/1" });
+    expect(notify.success).toHaveBeenCalledWith("Submission deleted");
+  });
+
+  it("does not send the user to the error page while leaving a deleted package", () => {
+    mocks.submissionPackage = makePackage({ can_delete: true });
+    const { rerender } = render(<SubmissionPage />);
+
+    act(() => mocks.deleteOptions?.onSuccess?.());
+    // The deleted package's query is removed, so the page re-renders without it before it unmounts.
+    mocks.submissionPackage = undefined;
+    rerender(<SubmissionPage />);
+
+    expect(mocks.redirectTo).not.toHaveBeenCalledWith("/error");
+  });
+});
+
+describe("proponent submission page: withdrawal banner", () => {
+  const packageVersion = (version: number, packageId: number) => ({
+    id: version,
+    original_package_id: 10,
+    package_id: packageId,
+    version,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isItemReady.mockReturnValue(true);
+    mocks.unaddressedSections.mockReturnValue([]);
+    mocks.submissionPackage = makePackage({ status: [PACKAGE_STATUS.WITHDRAWN.value] });
+  });
+
+  afterEach(() => {
+    mocks.versions = [];
+  });
+
+  it("points to the draft the withdrawal created", () => {
+    mocks.versions = [packageVersion(2, 11), packageVersion(1, 10)];
+    render(<SubmissionPage />);
+
+    expect(screen.getByText(/select Package 2 above/)).toBeInTheDocument();
+  });
+
+  it("points to New Submission once that draft was deleted", () => {
+    mocks.versions = [packageVersion(1, 10)];
+    render(<SubmissionPage />);
+
+    expect(screen.getByText(/select "New Submission" above/)).toBeInTheDocument();
+    expect(screen.queryByText(/select Package \d+ above/)).not.toBeInTheDocument();
+  });
 });

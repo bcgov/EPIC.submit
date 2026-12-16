@@ -1,20 +1,42 @@
-import { Link, Table, TableBody, Typography } from "@mui/material";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { BCDesignTokens } from "epic.theme";
+import { SubmitLink } from "@/components/Shared/Text/SubmitLink";
+import { REPORTS_TABLE_MIN_WIDTH_PX } from "./reportsColumns";
 import {
-  SubmitTableCell,
-  SubmitTableRow,
-} from "@/components/Shared/Table/common";
+  Box,
+  TableContainer,
+  Table,
+  TableBody,
+  Typography,
+} from "@mui/material";
+import {
+  StyledProjectTableCell,
+  StyledProjectTableRow,
+} from "../ProjectTable/StyledComponents";
 import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
 import { SubmissionPackage } from "@/models/Package";
 import { SubmissionStatusChip } from "@/components/App/SubmissionStatusChip";
 import { ReportsColGroup } from "./ReportsColGroup";
 import { ReportsAudience } from "./reportStatus";
 
+const otherReportsRoute = (audience: ReportsAudience) =>
+  audience === "staff"
+    ? "/staff/projects/$projectId/other-reports"
+    : "/proponent/projects/$projectId/other-reports";
+
 type Props = { projectId: number; audience: ReportsAudience };
 const title = "Other Reports & Recurring Submissions";
 
 function OtherReportsLink({ projectId, audience }: Props) {
   return (
-    <Link href={`/${audience}/projects/${projectId}/other-reports`}>
+    <Link
+      to={otherReportsRoute(audience)}
+      params={{ projectId: String(projectId) }}
+      style={{
+        color: BCDesignTokens.typographyColorLink,
+        textDecoration: "underline",
+      }}
+    >
       {title}
     </Link>
   );
@@ -59,40 +81,98 @@ export function OtherReportsRow({
   projectId,
   audience,
 }: Props & { pkg?: SubmissionPackage }) {
+  const navigate = useNavigate();
   const latest = pkg?.other_reports_summary;
   return (
-    <Table
-      sx={{
-        ...separatedRowsTableSx,
-        tableLayout: "fixed",
-        overflowWrap: "anywhere",
-      }}
-      size="small"
-      aria-label={title}
-    >
-      <ReportsColGroup />
-      <TableBody>
-        <SubmitTableRow>
-          <SubmitTableCell />
-          <SubmitTableCell>
-            <OtherReportsLink projectId={projectId} audience={audience} />
-          </SubmitTableCell>
-          <SubmitTableCell>{latest && "Latest Submission:"}</SubmitTableCell>
-          <SubmitTableCell>{latest?.report_name}</SubmitTableCell>
-          <SubmitTableCell>{latest?.submitted_on}</SubmitTableCell>
-          <SubmitTableCell align="right">
-            {latest && (
-              <SubmissionStatusChip
-                status={
-                  audience === "staff" && latest.needs_verification
-                    ? "NEW_SUBMISSION"
-                    : latest.status
+    <TableContainer component={Box} sx={{ overflowX: "auto" }}>
+      <Table
+        sx={{
+          ...separatedRowsTableSx,
+          tableLayout: "fixed",
+          minWidth: REPORTS_TABLE_MIN_WIDTH_PX,
+        }}
+        aria-label={title}
+      >
+        <ReportsColGroup />
+        <TableBody>
+          <StyledProjectTableRow>
+            <StyledProjectTableCell />
+            <StyledProjectTableCell>
+              <SubmitLink
+                component="button"
+                type="button"
+                sx={{
+                  display: "flex",
+                  textAlign: "left",
+                  alignItems: "center",
+                  color: BCDesignTokens.themeBlue90,
+                  textDecoration: "none",
+                  width: "fit-content",
+                }}
+                onClick={() =>
+                  navigate({
+                    to: otherReportsRoute(audience),
+                    params: { projectId: String(projectId) },
+                  })
                 }
-              />
-            )}
-          </SubmitTableCell>
-        </SubmitTableRow>
-      </TableBody>
-    </Table>
+              >
+                <Typography
+                  component="span"
+                  sx={{
+                    fontSize: "1rem",
+                    fontWeight: "bold",
+                    color: "inherit",
+                  }}
+                >
+                  {title}
+                </Typography>
+              </SubmitLink>
+            </StyledProjectTableCell>
+            <StyledProjectTableCell>
+              {latest && (
+                <Typography
+                  sx={{ fontSize: "14px", color: BCDesignTokens.themeGray80 }}
+                >
+                  Latest Submission:
+                </Typography>
+              )}
+            </StyledProjectTableCell>
+            <StyledProjectTableCell>
+              {latest && (
+                <Typography
+                  sx={{
+                    fontSize: "14px",
+                    lineHeight: "1.2rem",
+                    whiteSpace: "normal",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {latest.report_name}
+                </Typography>
+              )}
+            </StyledProjectTableCell>
+            <StyledProjectTableCell>
+              {latest && (
+                <Typography sx={{ fontSize: "14px" }}>
+                  {latest.submitted_on}
+                </Typography>
+              )}
+            </StyledProjectTableCell>
+            <StyledProjectTableCell align="right">
+              {latest && (
+                <SubmissionStatusChip
+                  showIcon
+                  status={
+                    audience === "staff" && latest.needs_verification
+                      ? "NEW_SUBMISSION"
+                      : latest.status
+                  }
+                />
+              )}
+            </StyledProjectTableCell>
+          </StyledProjectTableRow>
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }

@@ -60,7 +60,11 @@ it("moves one filing to the selected obligation and lists the same condition fir
       />
     </QueryClientProvider>,
   );
-  await user.click(await screen.findByRole("button", { name: "Move to" }));
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Move Dust to a report package",
+    }),
+  );
   expect(screen.getByRole("dialog")).toHaveTextContent("Dust (2 documents)");
   const matches = within(
     screen.getByRole("group", { name: "Condition 14" }),
@@ -70,12 +74,18 @@ it("moves one filing to the selected obligation and lists the same condition fir
     "14.3 Dust: Operations",
   ]);
   await user.click(screen.getByRole("button", { name: "Move Submission" }));
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(screen.getByRole("combobox")).toHaveAccessibleDescription(
     "Select a report package.",
   );
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  expect(cancel).toHaveClass("MuiButton-colorSecondary");
+  await user.click(cancel);
   expect(submitRequest).not.toHaveBeenCalled();
-  await user.click(await screen.findByRole("button", { name: "Move to" }));
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Move Dust to a report package",
+    }),
+  );
   await user.selectOptions(screen.getByRole("combobox"), "80");
   await user.click(screen.getByRole("button", { name: "Move Submission" }));
   expect(submitRequest).toHaveBeenCalledWith({

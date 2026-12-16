@@ -55,7 +55,9 @@ import { Route as StaffStaffLayoutConfigurationsPackageTypesNewRouteImport } fro
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission'
+import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports'
 import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/index'
+import { Route as StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport } from './routes/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/index'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
 import { Route as ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteImport } from './routes/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
@@ -347,28 +349,43 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute =
         ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
     } as any,
   )
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport.update(
+    {
+      id: '/other-reports',
+      path: '/other-reports',
+      getParentRoute: () =>
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
+    } as any,
+  )
 const StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute =
   StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport.update({
     id: '/',
     path: '/',
     getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
   } as any)
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport.update({
+    id: '/other-reports',
+    path: '/other-reports',
+    getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+  } as any)
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport.update(
     {
-      id: '/other-reports/',
-      path: '/other-reports/',
+      id: '/',
+      path: '/',
       getParentRoute: () =>
-        ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute,
     } as any,
   )
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute =
   ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport.update(
     {
-      id: '/other-reports/add-document',
-      path: '/other-reports/add-document',
+      id: '/add-document',
+      path: '/add-document',
       getParentRoute: () =>
-        ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute,
+        ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute,
     } as any,
   )
 const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
@@ -383,17 +400,19 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackage
 const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute =
   StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport.update(
     {
-      id: '/other-reports/',
-      path: '/other-reports/',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+      id: '/',
+      path: '/',
+      getParentRoute: () =>
+        StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute,
     } as any,
   )
 const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute =
   StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport.update(
     {
-      id: '/other-reports/add-document',
-      path: '/other-reports/add-document',
-      getParentRoute: () => StaffStaffLayoutProjectsProjectIdProjectLayoutRoute,
+      id: '/add-document',
+      path: '/add-document',
+      getParentRoute: () =>
+        StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute,
     } as any,
   )
 const StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute =
@@ -548,6 +567,8 @@ export interface FileRoutesByFullPath {
   '/staff/configurations/item-types/': typeof StaffStaffLayoutConfigurationsItemTypesIndexRoute
   '/staff/configurations/package-types/': typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
   '/proponent/projects/$projectId/new-submission': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
+  '/proponent/projects/$projectId/other-reports': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
+  '/staff/projects/$projectId/other-reports': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
   '/proponent/projects/$projectId/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/projects/$projectId/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/proponent/projects/$projectId/other-reports/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
@@ -669,6 +690,8 @@ export interface FileRoutesById {
   '/staff/_staffLayout/configurations/item-types/': typeof StaffStaffLayoutConfigurationsItemTypesIndexRoute
   '/staff/_staffLayout/configurations/package-types/': typeof StaffStaffLayoutConfigurationsPackageTypesIndexRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
+  '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
+  '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/staff/_staffLayout/projects/$projectId/_projectLayout/': typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
   '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document': typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
@@ -736,6 +759,8 @@ export interface FileRouteTypes {
     | '/staff/configurations/item-types/'
     | '/staff/configurations/package-types/'
     | '/proponent/projects/$projectId/new-submission'
+    | '/proponent/projects/$projectId/other-reports'
+    | '/staff/projects/$projectId/other-reports'
     | '/proponent/projects/$projectId/'
     | '/staff/projects/$projectId/'
     | '/proponent/projects/$projectId/other-reports/add-document'
@@ -856,6 +881,8 @@ export interface FileRouteTypes {
     | '/staff/_staffLayout/configurations/item-types/'
     | '/staff/_staffLayout/configurations/package-types/'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/new-submission'
+    | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports'
+    | '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/'
     | '/staff/_staffLayout/projects/$projectId/_projectLayout/'
     | '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
@@ -1210,6 +1237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRouteImport
       parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
     }
+    '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports': {
+      id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports'
+      path: '/other-reports'
+      fullPath: '/proponent/projects/$projectId/other-reports'
+      preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+    }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/'
       path: '/'
@@ -1217,19 +1251,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRouteImport
       parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
     }
+    '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports': {
+      id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports'
+      path: '/other-reports'
+      fullPath: '/staff/projects/$projectId/other-reports'
+      preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteImport
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
+    }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/'
-      path: '/other-reports'
+      path: '/'
       fullPath: '/proponent/projects/$projectId/other-reports/'
       preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute
     }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/other-reports/add-document'
-      path: '/other-reports/add-document'
+      path: '/add-document'
       fullPath: '/proponent/projects/$projectId/other-reports/add-document'
       preLoaderRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
-      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutRoute
+      parentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute
     }
     '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
       id: '/proponent/_proponentLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
@@ -1240,17 +1281,17 @@ declare module '@tanstack/react-router' {
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/'
-      path: '/other-reports'
+      path: '/'
       fullPath: '/staff/projects/$projectId/other-reports/'
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRouteImport
-      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/other-reports/add-document'
-      path: '/other-reports/add-document'
+      path: '/add-document'
       fullPath: '/staff/projects/$projectId/other-reports/add-document'
       preLoaderRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRouteImport
-      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutRoute
+      parentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute
     }
     '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId': {
       id: '/staff/_staffLayout/projects/$projectId/_projectLayout/reports/$reportPackageId'
@@ -1369,6 +1410,24 @@ const ProponentAccountRegistrationRouteRouteWithChildren =
     ProponentAccountRegistrationRouteRouteChildren,
   )
 
+interface ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren {
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
+}
+
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren: ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren =
+  {
+    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute:
+      ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute,
+    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute:
+      ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute,
+  }
+
+const ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren =
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute._addFileChildren(
+    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren,
+  )
+
 interface ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteChildren {
   ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute
   ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute
@@ -1407,10 +1466,9 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSu
 
 interface ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteChildren {
   ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute
+  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
   ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
-  ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute: typeof ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteWithChildren
 }
 
@@ -1418,14 +1476,12 @@ const ProponentProponentLayoutProjectsProjectIdProjectLayoutRouteChildren: Propo
   {
     ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute:
       ProponentProponentLayoutProjectsProjectIdProjectLayoutNewSubmissionRoute,
+    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRoute:
+      ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren,
     ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute:
       ProponentProponentLayoutProjectsProjectIdProjectLayoutIndexRoute,
-    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute:
-      ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute,
     ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute:
       ProponentProponentLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren,
-    ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute:
-      ProponentProponentLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute,
     ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute:
       ProponentProponentLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteWithChildren,
   }
@@ -1512,6 +1568,24 @@ const StaffStaffLayoutConfigurationsRouteRouteWithChildren =
     StaffStaffLayoutConfigurationsRouteRouteChildren,
   )
 
+interface StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren {
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
+}
+
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren: StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren =
+  {
+    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute:
+      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute,
+    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute:
+      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute,
+  }
+
+const StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren =
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute._addFileChildren(
+    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteChildren,
+  )
+
 interface StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteChildren {
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdAddDocumentRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdIndexRoute
@@ -1552,23 +1626,20 @@ const StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmission
   )
 
 interface StaffStaffLayoutProjectsProjectIdProjectLayoutRouteChildren {
+  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren
   StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute
-  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren
-  StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute
   StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute: typeof StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteWithChildren
 }
 
 const StaffStaffLayoutProjectsProjectIdProjectLayoutRouteChildren: StaffStaffLayoutProjectsProjectIdProjectLayoutRouteChildren =
   {
+    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRoute:
+      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsRouteWithChildren,
     StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute:
       StaffStaffLayoutProjectsProjectIdProjectLayoutIndexRoute,
-    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute:
-      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsAddDocumentRoute,
     StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRoute:
       StaffStaffLayoutProjectsProjectIdProjectLayoutReportsReportPackageIdRouteWithChildren,
-    StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute:
-      StaffStaffLayoutProjectsProjectIdProjectLayoutOtherReportsIndexRoute,
     StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRoute:
       StaffStaffLayoutProjectsProjectIdProjectLayoutSubmissionPackagesSubmissionPackageIdSubmissionLayoutRouteWithChildren,
   }

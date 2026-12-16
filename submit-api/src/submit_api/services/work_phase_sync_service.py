@@ -122,7 +122,7 @@ class WorkPhaseSyncService:
 
     @staticmethod
     def _find_out_of_phase_packages(work: TrackWorkModel) -> list[PackageModel]:
-        """Return the work's non-archived packages whose type has a phase range that excludes its current phase."""
+        """Return the work's live (non-archived, non-deleted) packages whose type's phase range excludes its phase."""
         packages = (
             PackageModel.query
             .join(AccountProjectWork, PackageModel.account_project_work_id == AccountProjectWork.id)
@@ -131,6 +131,7 @@ class WorkPhaseSyncService:
                 AccountProjectWork.work_id == work.id,
                 AccountProjectWork.is_active.is_(True),
                 PackageModel.archived_on.is_(None),
+                PackageModel.is_deleted.is_(False),
                 PackageTypeModel.phase_mappings.any(),
             )
             .all()

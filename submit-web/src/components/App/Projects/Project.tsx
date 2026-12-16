@@ -118,6 +118,7 @@ export const Project = ({ accountProject }: ProjectParam) => {
       {showReportsSection && (
         <ReportsRecurringCard
           projectId={accountProject.project.id}
+          showOtherReportsRow={accountProject.show_other_reports_row}
           otherReportsProjectId={accountProject.can_view_other_reports ? accountProject.id : undefined}
           reportPackages={reportPackages}
           audience={is_proponent ? "proponent" : "staff"}

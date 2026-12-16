@@ -235,3 +235,10 @@ describe("ReportDocumentUploadForm", () => {
     expect(screen.getByText("limit 100 for Upload Compliance Report")).toBeInTheDocument();
   });
 });
+
+it.each([true, false])("uses a tertiary Cancel button (protected=%s)", (protectUpload) => {
+  renderForm({ protectUpload });
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  expect(cancel).toHaveClass("MuiButton-text");
+  expect(cancel).not.toHaveClass("MuiButton-colorSecondary");
+});

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Box, Table, TableBody } from "@mui/material";
+import { Box, Link, Table, TableBody, TableRow } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { FileUpload } from "@/components/Shared/FileUpload";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
@@ -14,6 +14,15 @@ import { DEFAULT_MAX_FILE_SIZE_MB } from "@/utils/constants";
 import { buildAccept } from "@/components/App/DocumentUpload/uploadAccept";
 import { UploadSectionView } from "@/components/App/DocumentUpload/UploadSectionView";
 import { PRIMARY_REQUIRED_ERROR } from "../reportUpload";
+
+const saveStagedFile = (file: File) => {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 export type StagedFile = {
   id: string;
@@ -78,23 +87,39 @@ export const ReportUploadSection = ({
       </UploadSectionView>
 
       {files.length > 0 && (
-        <Box sx={{
-          mt: 2
-        }}>
+        <Box
+          sx={{
+            mt: 2,
+          }}
+        >
           <Table sx={separatedRowsTableSx}>
             <SubmitTableHead>
-              <SubmitTableRow>
+              <TableRow>
                 <SubmitTableHeadCell>Document</SubmitTableHeadCell>
                 <SubmitTableHeadCell align="left">
                   Uploaded by
                 </SubmitTableHeadCell>
                 <SubmitTableHeadCell align="right">Actions</SubmitTableHeadCell>
-              </SubmitTableRow>
+              </TableRow>
             </SubmitTableHead>
             <TableBody>
               {files.map((staged) => (
                 <SubmitTableRow key={staged.id}>
-                  <SubmitTableCell>{staged.file.name}</SubmitTableCell>
+                  <SubmitTableCell sx={{ pl: "1rem !important" }}>
+                    <Link
+                      component="button"
+                      type="button"
+                      onClick={() => saveStagedFile(staged.file)}
+                      sx={{
+                        textAlign: "left",
+                        verticalAlign: "baseline",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {staged.file.name}
+                    </Link>
+                  </SubmitTableCell>
+
                   <SubmitTableCell align="left">
                     {uploadedByName}
                   </SubmitTableCell>
@@ -103,7 +128,10 @@ export const ReportUploadSection = ({
                       variant="text"
                       loading={false}
                       onClick={() => onRemoveFile(staged.id)}
-                      sx={{ color: BCDesignTokens.typographyColorLink }}
+                      sx={{
+                        color: BCDesignTokens.typographyColorLink,
+                        "&:hover": { backgroundColor: "transparent" },
+                      }}
                     >
                       Remove
                     </LoadingButton>
