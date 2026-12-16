@@ -11,12 +11,9 @@ import {
   canViewReportsSection,
   checkIfMPT,
 } from "@/components/Shared/PermissionGate/utils";
-import {
-  PROJECT_STATUS,
-  getSubmissionPhaseStatus,
-  isPostDecisionStatus,
-} from "@/components/Shared/ProjectStatus/constants";
+import { isPostDecisionStatus } from "@/components/Shared/ProjectStatus/constants";
 import { useMemo } from "react";
+import { groupWorkPackagesByPhase, hasArchivedBeforePhase } from "./workPhaseCards";
 
 type ProjectParam = {
   accountProject: AccountProject;
@@ -86,22 +83,30 @@ export const Project = ({ accountProject }: ProjectParam) => {
           const workPackages = accountProject.packages.filter(
             (pkg) => pkg.account_project_work?.id === accountProjectWork.id,
           );
-          return (
+          return groupWorkPackagesByPhase(
+            accountProjectWork.work,
+            workPackages,
+          ).map((card) => (
             <ProjectSubmissionsCard
-              key={accountProjectWork.id}
+              key={`${accountProjectWork.id}-${card.key}`}
               title={accountProjectWork.work.title || ""}
-              status={getSubmissionPhaseStatus(
-                accountProjectWork.work.phase_label,
-                accountProjectWork.work.current_phase?.name ||
-                  PROJECT_STATUS.POST_DECISION,
-              )}
+              status={card.status}
               workId={accountProjectWork.id}
-              awaitingPhaseName={accountProjectWork.work.awaiting_phase_name}
-              hasArchivedPackages={accountProjectWork.has_archived_packages}
-              packages={workPackages}
+              awaitingPhaseName={
+                card.isCurrent
+                  ? accountProjectWork.work.awaiting_phase_name
+                  : undefined
+              }
+              hasArchivedPackages={hasArchivedBeforePhase(
+                card,
+                accountProjectWork.archived_phase_sort_orders,
+              )}
+              hideNewSubmission={!card.isCurrent}
+              noSubmissionsOpen={card.noSubmissionsOpen}
+              packages={card.packages}
               onNewSubmission={handleNewSubmission}
             />
-          );
+          ));
         })}
       {accountProject.project.has_approved_condition &&
         (is_proponent || checkIfMPT(roles)) && (

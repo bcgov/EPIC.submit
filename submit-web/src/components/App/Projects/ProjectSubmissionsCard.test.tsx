@@ -78,3 +78,48 @@ describe("ProjectSubmissionsCard phase banners", () => {
   });
 
 });
+
+describe("ProjectSubmissionsCard earlier-phase and empty states", () => {
+  beforeEach(() => {
+    mockUseAccount.mockReturnValue({ userType: USER_TYPE.PROPONENT });
+  });
+
+  it("shows the New Submission button by default", () => {
+    renderCard();
+
+    expect(screen.getByText("New Submission")).toBeInTheDocument();
+  });
+
+  it("hides the New Submission button on an earlier-phase card", () => {
+    renderCard({ hideNewSubmission: true });
+
+    expect(screen.queryByText("New Submission")).not.toBeInTheDocument();
+  });
+
+  it("shows the no-submissions state instead of the table and button", () => {
+    renderCard({ noSubmissionsOpen: true, title: "Tulsequah Chief Assessment" });
+
+    expect(screen.getByTestId("no-submissions-open")).toHaveTextContent(
+      "No submissions are open right now.",
+    );
+    expect(screen.getByTestId("no-submissions-open")).toHaveTextContent(
+      "When the EAO opens a submission for this project, it will appear here.",
+    );
+    expect(screen.getByText("Tulsequah Chief Assessment")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-table")).not.toBeInTheDocument();
+    expect(screen.queryByText("New Submission")).not.toBeInTheDocument();
+  });
+
+  it("still shows the blue banner under the no-submissions state", () => {
+    renderCard({ noSubmissionsOpen: true, hasArchivedPackages: true });
+
+    expect(screen.getByTestId("archived-documents-banner")).toBeInTheDocument();
+  });
+
+  it("does not show the no-submissions state for a normal card", () => {
+    renderCard();
+
+    expect(screen.queryByTestId("no-submissions-open")).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-table")).toBeInTheDocument();
+  });
+});

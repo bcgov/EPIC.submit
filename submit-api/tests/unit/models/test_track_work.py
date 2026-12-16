@@ -93,15 +93,40 @@ def test_awaiting_phase_name_none_when_work_is_in_the_end_phase():
         assert work.awaiting_phase_name is None
 
 
-def test_awaiting_phase_name_none_when_work_is_in_a_middle_phase():
-    """A work in a middle phase is not told to wait for the end phase, as for any phase other than the start."""
+def test_awaiting_phase_name_is_end_phase_when_work_is_in_a_middle_phase():
+    """A work in a middle phase has not reached the end phase yet either."""
     start, middle, end = (TrackPhase(id=i, name=f"P{i}", sort_order=i) for i in (5, 6, 7))
     package_type = PackageType(name="R")
     package_type.set_phases([start, middle, end])
     work = TrackWork(id=11, project_id=10, current_phase_id=6)
-    with patch.object(PackageType, "find_by_phase_id", return_value=[package_type]):
-        assert work.awaiting_phase_name is None
 
+    with patch.object(PackageType, "find_by_phase_id", return_value=[package_type]):
+        assert work.awaiting_phase_name == "P7"
+
+
+def test_accepts_submissions_true_when_a_package_type_is_configured():
+    """A package type mapped to the current phase means the work can accept submissions."""
+    work = TrackWork(id=13, project_id=10, current_phase_id=5)
+
+    with patch.object(PackageType, "find_by_phase_id", return_value=[PackageType(name="A")]):
+        assert work.accepts_submissions is True
+        assert work.to_dict()["accepts_submissions"] is True
+
+
+def test_accepts_submissions_false_without_package_type():
+    """No package type for the phase (or a phase with submit disabled) means nothing is open."""
+    work = TrackWork(id=14, project_id=10, current_phase_id=5)
+
+    with patch.object(PackageType, "find_by_phase_id", return_value=[]):
+        assert work.accepts_submissions is False
+        assert work.to_dict()["accepts_submissions"] is False
+
+
+def test_accepts_submissions_false_without_current_phase():
+    """A work with no current phase accepts no submissions."""
+    work = TrackWork(id=15, project_id=10, current_phase_id=None)
+
+    assert work.accepts_submissions is False
 
 def test_awaiting_phase_name_is_end_phase_for_a_type_with_middle_phases():
     """In the start phase of a multi-phase type, the awaiting phase is still the end phase."""

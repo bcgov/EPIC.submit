@@ -66,21 +66,30 @@ class TrackWork(BaseModel):
 
     @property
     def awaiting_phase_name(self) -> str | None:
-        """Return the name of the end phase the work has yet to reach, when it is in the start phase.
+        """Return the name of the end phase the work has yet to reach.
 
-        For a package type whose start phase is the work's current phase and whose end phase is a later,
-        different phase, the proponent is told the project is not in that end phase yet. A work in a middle
-        phase is not told this. Returns None when no package type for the current phase is in that situation.
+        For a package type mapped to the work's current phase whose end phase is a different phase, the
+        proponent is told the project is not in that end phase yet. This applies in the start phase and in
+        any middle phase, but not in the end phase. Returns None when no package type for the current phase
+        has a different end phase.
         """
         if not self.current_phase_id:
             return None
         for package_type in PackageType.find_by_phase_id(self.current_phase_id):
-            start_phase, end_phase = package_type.start_phase, package_type.end_phase
-            starts_in_current_phase = start_phase is not None and start_phase.id == self.current_phase_id
-            ends_later = end_phase is not None and end_phase.id != self.current_phase_id
-            if starts_in_current_phase and ends_later:
+            end_phase = package_type.end_phase
+            if end_phase is not None and end_phase.id != self.current_phase_id:
                 return end_phase.display_name or end_phase.name
         return None
+
+    @property
+    def accepts_submissions(self) -> bool:
+        """Return True when at least one package type is configured for the work's current phase.
+
+        A phase without a package type, or one that has ``enable_submit`` turned off, has nothing to submit.
+        """
+        if not self.current_phase_id:
+            return False
+        return bool(PackageType.find_by_phase_id(self.current_phase_id))
 
     def to_dict(self):
         """Convert object to dictionary."""
@@ -91,6 +100,7 @@ class TrackWork(BaseModel):
             "current_phase": self.current_phase.to_dict() if self.current_phase else None,
             "phase_label": self.phase_label,
             "awaiting_phase_name": self.awaiting_phase_name,
+            "accepts_submissions": self.accepts_submissions,
             "work_state": self.work_state,
             "title": self.title,
             "contact_email": self.contact_email,

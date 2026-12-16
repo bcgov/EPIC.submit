@@ -24,6 +24,7 @@ export type AccountProjectWork = {
   work_id: number;
   work: TrackWork;
   has_archived_packages?: boolean;
+  archived_phase_sort_orders?: number[];
 };
 
 export type AccountProject = {

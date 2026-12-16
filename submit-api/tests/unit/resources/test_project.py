@@ -334,3 +334,5 @@ def test_get_project_by_id_includes_banner_fields_on_works(client, session, jwt)
     work_payload = response.get_json()["account_project_works"][0]
     assert work_payload["has_archived_packages"] is True
     assert work_payload["work"]["awaiting_phase_name"] == "Readiness Decision"
+    assert work_payload["work"]["accepts_submissions"] is True
+    assert work_payload["archived_phase_sort_orders"] == [end_phase.sort_order]
