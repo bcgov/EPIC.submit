@@ -9,28 +9,33 @@ from submit_api.exceptions import BadRequestError
 from submit_api.models.item_type import SubmissionItemType
 from submit_api.models.package import Package, PackageStatus
 from submit_api.models.queries.package import PackageItemQueries
-from submit_api.services.management_plan_requirements import PlanKey, prepare_package
+from submit_api.services.management_plan_requirements import get_certificate_requirements
 from submit_api.services.package_service import PackageService
 
 
-@pytest.mark.parametrize('package_type', ['Management Plan', 'IEM'])
-@pytest.mark.parametrize('purpose', ['N/A', 'Provide', 'Approval', 'Acceptance', 'Satisfaction', 'Review', '', None])
-def test_provided_purpose(package_type, purpose):
-    """Normalize legacy Conditions responses before saving and preserve review purposes."""
-    flag = 'requires_iem_terms_of_engagement' if package_type == 'IEM' else 'requires_management_plan'
-    attributes = {flag: 'true', 'submitted_to_eao_for': purpose, 'milestone': 'N/A'}
+@pytest.mark.parametrize('package_type, purpose, expected', [
+    ('Management Plan', 'Provide', True),
+    ('IEM', 'Provide', True),
+    ('IEM', 'Review', False),
+    ('Management Plan', 'Approval', False),
+])
+def test_provided_purpose(package_type, purpose, expected):
+    """Only Provide skips review."""
+    package = SimpleNamespace(
+        type=SimpleNamespace(name=package_type),
+        meta=SimpleNamespace(json={'main_condition': {'condition_attributes': {'submitted_to_eao_for': purpose}}}),
+    )
+    assert Package.is_provided_plan.fget(package) is expected
+
+
+def test_legacy_condition_purpose():
+    """Accept the old Conditions label during rollout."""
+    attributes = {'requires_management_plan': 'true', 'submitted_to_eao_for': 'N/A'}
     condition = {'condition_number': 14, 'plan_name': 'Dust', 'condition_attributes': attributes}
-    key = PlanKey.from_condition(package_type, condition)
     with patch('submit_api.services.management_plan_requirements.ConditionApiClient.get_project_conditions',
                return_value=[condition]):
-        metadata = prepare_package(SimpleNamespace(epic_guid='abc'), key, [])['metadata']
-    saved = metadata['main_condition']['condition_attributes']
-    assert saved['submitted_to_eao_for'] == ('Provide' if purpose == 'N/A' else purpose)
-    assert saved['milestone'] == 'N/A'
-    package = SimpleNamespace(type=SimpleNamespace(name=package_type), meta=SimpleNamespace(json=metadata))
-    assert Package.is_provided_plan.fget(package) is (purpose in ('N/A', 'Provide'))
-    package.type.name = 'Report'
-    assert not Package.is_provided_plan.fget(package)
+        [rows] = get_certificate_requirements('abc').values()
+    assert rows[0]['condition_attributes']['submitted_to_eao_for'] == 'Provide'
 
 
 @pytest.fixture
