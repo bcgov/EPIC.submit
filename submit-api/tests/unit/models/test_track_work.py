@@ -128,6 +128,7 @@ def test_accepts_submissions_false_without_current_phase():
 
     assert work.accepts_submissions is False
 
+
 def test_awaiting_phase_name_is_end_phase_for_a_type_with_middle_phases():
     """In the start phase of a multi-phase type, the awaiting phase is still the end phase."""
     start, middle, end = (TrackPhase(id=i, name=f"P{i}", sort_order=i) for i in (5, 6, 7))

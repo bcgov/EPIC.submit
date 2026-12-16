@@ -122,6 +122,7 @@ def test_has_archived_packages_follows_archived_packages_of_the_work(session):
 
     assert apw.has_archived_packages is True
 
+
 def _archived_package(session, apw, ap, package_type, archived):
     """Create a package of the given type for the work, archived or not."""
     from datetime import datetime, timezone
