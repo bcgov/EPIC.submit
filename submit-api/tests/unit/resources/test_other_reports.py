@@ -49,10 +49,13 @@ def test_staff_other_reports(client, session, jwt, monkeypatch, roles, read, wri
     assert response.status_code == write
     filing_id = response.get_json()["id"] if write == 201 else 1
     if write == 201:
-        changed = client.post(url, json={**body, "report_name": "Changed"}, headers=headers)
-        assert changed.status_code == 409
+        assert client.post(url, json=body, headers=headers).get_json()["id"] == filing_id
+        replacement = {"name": "dust.pdf", "url": f"submissions/other-reports/{ap.id}/reports/2.pdf"}
+        for change in ({"report_name": "Changed"}, {"received_date": "2024-01-02"}, {"primary": [replacement]}):
+            changed = client.post(url, json={**body, **change}, headers=headers)
+            assert changed.status_code == 409
+            assert "already saved" in changed.get_json()["message"]
         assert Submission.query.filter_by(report_group_id=filing_id).count() == 1
-        assert "already saved" in changed.get_json()["message"]
     assert client.post(f"{url}/{filing_id}/move", json={"package_id": -1}, headers=headers).status_code == move
 
 

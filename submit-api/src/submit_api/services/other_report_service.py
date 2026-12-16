@@ -81,15 +81,22 @@ def get_other_reports(project_id):
     return Package.query.filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
 
 
-def _retry_filing(group, data):
+def _retry_filing(group, data, username):
     """A retry may reuse a filing only when the metadata and files still match."""
     documents = Submission.query.filter_by(report_group_id=group.id).all()
-    saved = sorted((doc.submitted_document.folder, doc.submitted_document.name) for doc in documents)
-    requested = sorted((folder, file["name"]) for section, folder, _ in SECTIONS for file in data[section])
-    if (group.report_name != data["report_name"].strip()
-            or group.condition_reference != data["condition_reference"].strip()
-            or group.phase != data["phase"] or group.frequency != data["frequency"]
-            or saved != requested):
+    files = [doc.submitted_document for doc in documents]
+    saved = sorted((file.folder, file.name, file.url) for file in files)
+    requested = sorted(
+        (folder, file["name"], file["url"]) for section, folder, _ in SECTIONS for file in data[section]
+    )
+    same_report = (
+        group.report_name == data["report_name"].strip()
+        and group.condition_reference == data["condition_reference"].strip()
+        and group.phase == data["phase"]
+        and group.frequency == data["frequency"]
+    )
+    same_date = all(doc.received_date == data.get("received_date") for doc in documents)
+    if group.submitted_by != username or not same_report or not same_date or saved != requested:
         raise ResourceExistsError(
             "This submission was already saved. Open Other Reports & Recurring Submissions "
             "to check it before you submit again.")
@@ -106,7 +113,7 @@ def file_other_report(project_id, data):
     )
     existing = filings.first()
     if existing:
-        return _retry_filing(existing, data)
+        return _retry_filing(existing, data, username)
     if not data["condition_reference"].strip() or not data["report_name"].strip():
         raise BadRequestError("A condition number and report name are required.")
     if data["phase"] not in ConditionApiClient.get_report_phases():
@@ -117,7 +124,7 @@ def file_other_report(project_id, data):
         session.query(AccountProject.id).filter_by(id=project_id).with_for_update().one()
         existing = filings.first()
         if existing:
-            return _retry_filing(existing, data)
+            return _retry_filing(existing, data, username)
 
         package = session.query(Package).filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
         if package is None:
