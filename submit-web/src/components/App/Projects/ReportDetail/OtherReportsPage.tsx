@@ -1,5 +1,7 @@
+import { BCDesignTokens } from "epic.theme";
+import { LoadingButton as Button } from "@/components/Shared/LoadingButton";
 import AddIcon from "@mui/icons-material/Add";
-import { Box, Button, Grid } from "@mui/material";
+import { Box, Grid } from "@mui/material";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import PermissionsGate from "@/components/Shared/PermissionGate";
 import { EAO_REPORT_UPLOAD_SCOPES } from "@/components/Shared/PermissionGate/utils";
@@ -73,7 +75,6 @@ export function OtherReportsPage({
   }
   const add = (
     <Button
-      variant="contained"
       startIcon={<AddIcon />}
       onClick={() => navigate({ to: uploadRoute, params })}
     >
@@ -94,51 +95,68 @@ export function OtherReportsPage({
         >
           <Box
             sx={{
-              p: 2,
-              display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr)",
-              gap: 2,
+              padding: BCDesignTokens.layoutPaddingMedium,
+              display: "flex",
+              flexDirection: "column",
+              borderRadius: "4px",
+              border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
+              gap: BCDesignTokens.layoutPaddingSmall,
             }}
           >
             <SubmissionTitle
+              sx={{ pb: BCDesignTokens.layoutPaddingSmall }}
               customTitle="Reports & Recurring Submissions"
               customStatus={PROJECT_STATUS.POST_DECISION}
             />
             <Box
               sx={{
+                pt: BCDesignTokens.layoutPaddingSmall,
+                pb: BCDesignTokens.layoutPaddingMedium,
+                px: BCDesignTokens.layoutPaddingMedium,
                 display: "flex",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 1,
-                justifyContent: "space-between",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: BCDesignTokens.layoutPaddingMedium,
+                borderRadius: "4px",
+                border: `1px solid ${BCDesignTokens.surfaceColorBorderDefault}`,
               }}
             >
-              <BarTitle title={OTHER_REPORTS_TITLE} />
-              {staff ? (
-                <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
-                  {add}
-                </PermissionsGate>
-              ) : (
-                add
-              )}
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  width: "100%",
+
+                  justifyContent: "space-between",
+                }}
+              >
+                <BarTitle title={OTHER_REPORTS_TITLE} />
+                {staff ? (
+                  <PermissionsGate scopes={EAO_REPORT_UPLOAD_SCOPES}>
+                    {add}
+                  </PermissionsGate>
+                ) : (
+                  add
+                )}
+              </Box>
+              <Box sx={{ width: "100%" }}>
+                <OtherReportsDetail
+                  reportPackage={data.package}
+                  staff={staff}
+                  destinations={project.packages}
+                />
+              </Box>
+              <Button
+                color="secondary"
+                onClick={() =>
+                  navigate({
+                    to: staff ? "/staff/projects" : "/proponent/projects",
+                  })
+                }
+              >
+                Save &amp; Close
+              </Button>
             </Box>
-            <OtherReportsDetail
-              reportPackage={data.package}
-              staff={staff}
-              destinations={project.packages}
-            />
-            <Button
-              sx={{ justifySelf: "start" }}
-              variant="outlined"
-              color="secondary"
-              onClick={() =>
-                navigate({
-                  to: staff ? "/staff/projects" : "/proponent/projects",
-                })
-              }
-            >
-              Save &amp; Close
-            </Button>
           </Box>
         </ContentBox>
       </Grid>

@@ -4,7 +4,8 @@ from pathlib import PurePosixPath
 
 from marshmallow import Schema, fields, validate
 
-from submit_api.exceptions import BadRequestError, PermissionDeniedError, ResourceNotFoundError
+from submit_api.enums.activity_type import ActivityActionType
+from submit_api.exceptions import BadRequestError, PermissionDeniedError, ResourceExistsError, ResourceNotFoundError
 from submit_api.models.account_project import AccountProject
 from submit_api.models.db import session_scope
 from submit_api.models.package import Package
@@ -12,6 +13,7 @@ from submit_api.models.report_submission_group import ReportSubmissionGroup
 from submit_api.models.queries.package import PackageSubmissionQueries
 from submit_api.models.submission import Submission, SubmissionStatus
 from submit_api.models.user import User, UserType
+from submit_api.services.activity_log_service import ActivityLogService
 from submit_api.services.authorization import can_view_other_reports
 from submit_api.services.condition_api_client import ConditionApiClient
 from submit_api.services.package_access_control import PackageAccessControl
@@ -21,6 +23,7 @@ from submit_api.utils.constants import BC_TIMEZONE
 from submit_api.utils.token_info import TokenInfo
 
 
+SECTIONS = (("primary", "reports", 0), ("supporting", "report_supporting_documents", 1))
 FREQUENCIES = ("As Needed", "One Time", "Annually", "Semi-Annually", "Quarterly", "Monthly", "Weekly")
 
 
@@ -78,6 +81,21 @@ def get_other_reports(project_id):
     return Package.query.filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
 
 
+def _retry_filing(group, data):
+    """A retry may reuse a filing only when the metadata and files still match."""
+    documents = Submission.query.filter_by(report_group_id=group.id).all()
+    saved = sorted((doc.submitted_document.folder, doc.submitted_document.name) for doc in documents)
+    requested = sorted((folder, file["name"]) for section, folder, _ in SECTIONS for file in data[section])
+    if (group.report_name != data["report_name"].strip()
+            or group.condition_reference != data["condition_reference"].strip()
+            or group.phase != data["phase"] or group.frequency != data["frequency"]
+            or saved != requested):
+        raise ResourceExistsError(
+            "This submission was already saved. Open Other Reports & Recurring Submissions "
+            "to check it before you submit again.")
+    return group.id
+
+
 def file_other_report(project_id, data):
     """Create the filing and, on first upload, its package in one transaction."""
     received = _received_date(data, _require_access(project_id, upload=True))
@@ -88,7 +106,7 @@ def file_other_report(project_id, data):
     )
     existing = filings.first()
     if existing:
-        return existing.id
+        return _retry_filing(existing, data)
     if not data["condition_reference"].strip() or not data["report_name"].strip():
         raise BadRequestError("A condition number and report name are required.")
     if data["phase"] not in ConditionApiClient.get_report_phases():
@@ -99,7 +117,7 @@ def file_other_report(project_id, data):
         session.query(AccountProject.id).filter_by(id=project_id).with_for_update().one()
         existing = filings.first()
         if existing:
-            return existing.id
+            return _retry_filing(existing, data)
 
         package = session.query(Package).filter_by(account_project_id=project_id, is_other_reports=True).one_or_none()
         if package is None:
@@ -124,13 +142,15 @@ def file_other_report(project_id, data):
 
 def _attach_documents(session, package, group, data):
     """Use the standard document creator and attach every file to the same filing."""
-    for section, folder, order in (("primary", "reports", 0), ("supporting", "report_supporting_documents", 1)):
+    if not package.items:
+        raise BadRequestError("Submissions can't be saved right now. Please contact the EAO.")
+    for section, folder, order in SECTIONS:
         for document in data[section]:
             extension = PurePosixPath(document["name"]).suffix.lower()
             accepted = {".pdf"} if section == "primary" else {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
-            if extension not in accepted:
-                raise BadRequestError("Invalid file type.")
             key = PurePosixPath(document["url"])
+            if extension not in accepted or key.suffix.lower() not in accepted:
+                raise BadRequestError("Invalid file type.")
             folder_key = f"submissions/other-reports/{package.account_project_id}/{folder}"
             if ".." in key.parts or not key.is_relative_to(folder_key):
                 raise BadRequestError("Invalid report file location.")
@@ -157,11 +177,19 @@ def move_other_report(project_id, filing_id, destination_id):
             raise BadRequestError("Select a report package on this project.")
         destination.ensure_not_archived()
         source.ensure_not_archived()
-        Submission.query.filter_by(report_group_id=group.id).update(
+        count = Submission.query.filter_by(report_group_id=group.id).update(
             {"item_id": destination.items[0].id, "report_group_id": None}, synchronize_session=False)
         timestamp = _submitted_timestamp(group.submitted_on)
         if not destination.submitted_on or timestamp > destination.submitted_on:
             destination.submitted_on = timestamp
+        ActivityLogService.log_activity(
+            entity_id=destination.id,
+            entity_version=destination.version.version if destination.version else 1,
+            action=ActivityActionType.OTHER_REPORT_MOVED.value,
+            actor_id=TokenInfo.get_username(),
+            note=f"{group.report_name[:400]} ({count} documents) moved from Other Reports & Recurring Submissions.",
+            session=session,
+        )
         session.delete(group)
         session.flush()
         session.expire_all()

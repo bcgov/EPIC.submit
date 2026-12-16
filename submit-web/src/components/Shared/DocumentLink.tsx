@@ -38,5 +38,14 @@ export const DocumentLink = ({
       </Typography>
     );
   }
-  return <MuiLink onClick={onClick}>{name}</MuiLink>;
+  return (
+    <MuiLink
+      component="button"
+      type="button"
+      onClick={onClick}
+      sx={{ textAlign: "left", verticalAlign: "baseline", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}
+    >
+      {name}
+    </MuiLink>
+  );
 };
