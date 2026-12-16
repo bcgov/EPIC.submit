@@ -47,6 +47,7 @@ class ActivityActionType(enum.Enum):
     MP_ACCEPTED = "MP Accepted"
     MP_SATISFIED = "MP Satisfied"
     MP_REVIEWED = "MP Reviewed"
+    IEM_PROVIDED = "IEM ToE Provided"
     MP_PROVIDED = "MP Provided"
     MP_REVIEW_REJECTED = "MP Review Rejected"
     MP_REVIEW_FAILED = "MP Review Failed"

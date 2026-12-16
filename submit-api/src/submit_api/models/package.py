@@ -10,6 +10,7 @@ from sqlalchemy import Column, Enum, ForeignKey
 from sqlalchemy import false as sa_false
 from sqlalchemy.orm import joinedload
 
+from submit_api.enums.management_plan import ManagementPlanSubmissionPurpose
 from submit_api.enums.package_type import (
     AWAITING_APPROVAL_STATUS_NAME, FINISHED_PACKAGE_STATUS_NAMES, PackageTypeEnum)
 from submit_api.exceptions import ResourceExistsError
@@ -188,11 +189,12 @@ class Package(BaseModel):
 
     @property
     def is_provided_plan(self):
-        """Whether this management plan is provided without a review decision."""
-        if self.type.name != PackageTypeEnum.MANAGEMENT_PLAN.value or not self.meta:
+        """Whether this management plan or IEM ToE is provided without a review decision."""
+        if self.type.name not in (PackageTypeEnum.MANAGEMENT_PLAN.value, PackageTypeEnum.IEM.value) or not self.meta:
             return False
-        condition = (self.meta.json or {}).get('main_condition', {})
-        return condition.get('condition_attributes', {}).get('submitted_to_eao_for') == 'N/A'
+        condition = (self.meta.json or {}).get('main_condition') or {}
+        attributes = condition.get('condition_attributes') or {}
+        return attributes.get('submitted_to_eao_for') == ManagementPlanSubmissionPurpose.PROVIDE.value
 
     @property
     def update_requests(self):

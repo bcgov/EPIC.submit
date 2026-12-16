@@ -1,4 +1,4 @@
-import { PackageType } from "@/models/Package";
+import { PackageType, SubmissionPackageType } from "@/models/Package";
 import { Box, Link, Typography } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { AppConfig } from "@/utils/config";
@@ -16,8 +16,9 @@ export const SubmissionSuccessBox = ({
   isProvided = false,
 }: SubmissionSuccessBoxProps) => {
   const email = contactEmail || AppConfig.supportMpEmail;
+  const subject = submissionPackageType.name === SubmissionPackageType.IEM ? "IEM ToE" : "plan";
   const paragraphs = isProvided
-    ? ["This plan has been provided to the EAO."]
+    ? [`This ${subject} has been provided to the EAO.`]
     : submissionPackageType.success_message
       ? submissionPackageType.success_message.split("\n")
       : [];

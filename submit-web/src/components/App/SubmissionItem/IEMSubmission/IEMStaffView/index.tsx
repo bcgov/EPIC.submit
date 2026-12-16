@@ -5,12 +5,15 @@ import { useGetAccountProjectForStaff } from "@/hooks/api/useProjects";
 import { booleanToString } from "@/utils";
 import { getSubmissionItemForStaffQueryOptions } from "@/hooks/api/useItems";
 import FormFieldSection from "./FormFieldSection";
+import { getStaffSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
+import { isProvidedPlan } from "@/utils/managementPlan";
+import NotesSection from "@/components/App/SubmissionItem/NotesSection";
 import ReviewSection from "./ReviewSection";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 export const IEMStaffView = () => {
-  const { projectId: accountProjectIdParam, submissionId: submissionItemId } =
+  const { projectId: accountProjectIdParam, submissionId: submissionItemId, submissionPackageId } =
     useParams({
       from: "/staff/_staffLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId",
     });
@@ -23,6 +26,10 @@ export const IEMStaffView = () => {
 
   const { data: submissionItem } = useSuspenseQuery(
     getSubmissionItemForStaffQueryOptions({ itemId: Number(submissionItemId) }),
+  );
+
+  const { data: submissionPackage } = useSuspenseQuery(
+    getStaffSubmissionPackageQueryOptions({ packageId: Number(submissionPackageId) }),
   );
 
   const formSubmission = submissionItem?.submissions?.find(
@@ -52,7 +59,7 @@ export const IEMStaffView = () => {
   return (
     <SubmissionFormContainer>
       <FormFieldSection formData={formData} />
-      <ReviewSection />
+      {isProvidedPlan(submissionPackage) ? <NotesSection /> : <ReviewSection />}
     </SubmissionFormContainer>
   );
 };

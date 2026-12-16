@@ -9,19 +9,28 @@ from submit_api.exceptions import BadRequestError
 from submit_api.models.item_type import SubmissionItemType
 from submit_api.models.package import Package, PackageStatus
 from submit_api.models.queries.package import PackageItemQueries
+from submit_api.services.management_plan_requirements import PlanKey, prepare_package
 from submit_api.services.package_service import PackageService
 
 
-@pytest.mark.parametrize('purpose, expected', [('N/A', True), ('Review', False), ('', False), (None, False)])
-def test_provided_plan_requires_explicit_na(purpose, expected):
-    """Only the explicit N/A purpose selects the Provided flow."""
-    package = SimpleNamespace(
-        type=SimpleNamespace(name='Management Plan'),
-        meta=SimpleNamespace(json={'main_condition': {'condition_attributes': {'submitted_to_eao_for': purpose}}}),
-    )
-    assert Package.is_provided_plan.fget(package) is expected
-    package.type.name = 'IEM'
-    assert Package.is_provided_plan.fget(package) is False
+@pytest.mark.parametrize('package_type', ['Management Plan', 'IEM'])
+@pytest.mark.parametrize('purpose', ['N/A', 'Provide', 'Approval', 'Acceptance', 'Satisfaction', 'Review', '', None])
+def test_provided_purpose(package_type, purpose):
+    """Normalize legacy Conditions responses before saving and preserve review purposes."""
+    flag = 'requires_iem_terms_of_engagement' if package_type == 'IEM' else 'requires_management_plan'
+    attributes = {flag: 'true', 'submitted_to_eao_for': purpose, 'milestone': 'N/A'}
+    condition = {'condition_number': 14, 'plan_name': 'Dust', 'condition_attributes': attributes}
+    key = PlanKey.from_condition(package_type, condition)
+    with patch('submit_api.services.management_plan_requirements.ConditionApiClient.get_project_conditions',
+               return_value=[condition]):
+        metadata = prepare_package(SimpleNamespace(epic_guid='abc'), key, [])['metadata']
+    saved = metadata['main_condition']['condition_attributes']
+    assert saved['submitted_to_eao_for'] == ('Provide' if purpose == 'N/A' else purpose)
+    assert saved['milestone'] == 'N/A'
+    package = SimpleNamespace(type=SimpleNamespace(name=package_type), meta=SimpleNamespace(json=metadata))
+    assert Package.is_provided_plan.fget(package) is (purpose in ('N/A', 'Provide'))
+    package.type.name = 'Report'
+    assert not Package.is_provided_plan.fget(package)
 
 
 @pytest.fixture
@@ -37,8 +46,14 @@ def provided_package():
     )
 
 
-def test_mark_as_provided_completes_and_enforces_current_version(provided_package):
+@pytest.mark.parametrize('package_type, item_type, action', [
+    ('Management Plan', SubmissionItemType.MANAGEMENT_PLAN_FORM, 'MP Provided'),
+    ('IEM', SubmissionItemType.IEM, 'IEM ToE Provided'),
+])
+def test_mark_as_provided_completes_and_enforces_current_version(provided_package, package_type, item_type, action):
     """Completion updates both reviewable items and replaces the enforceable version."""
+    provided_package.type = SimpleNamespace(name=package_type)
+    provided_package.items[0].type.name = item_type.value
     previous_package = SimpleNamespace(id=1, enforceable=True)
     versions = [SimpleNamespace(package=previous_package), SimpleNamespace(package=provided_package)]
     with (
@@ -57,7 +72,7 @@ def test_mark_as_provided_completes_and_enforces_current_version(provided_packag
     assert previous_package.enforceable is False
     assert all(item.status == ItemStatus.PROVIDED for item in result.items)
     close_requests.assert_called_once()
-    assert log_activity.call_args.kwargs['action'] == 'MP Provided'
+    assert log_activity.call_args.kwargs['action'] == action
 
 
 @pytest.mark.parametrize('change', [
