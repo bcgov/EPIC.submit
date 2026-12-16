@@ -88,20 +88,18 @@ class PackageTypeTransferService:
     @classmethod
     def _apply(cls, config: dict[str, Any]) -> dict[str, Any]:
         """Apply the configuration in the current transaction and describe what changed."""
-        start_phase, end_phase = cls._resolve_phase_range(config.get('phase_range'))
+        phases = cls._resolve_phase_range(config.get('phase_range'))
         item_type_results, links = cls._apply_item_types(config['item_types'])
 
-        package_type = PackageType.find_by_name_and_phases(
-            config['name'], start_phase.id if start_phase else None, end_phase.id if end_phase else None
-        )
+        phase_ids = {phase.id for phase in phases}
+        package_type = PackageType.find_by_name_and_phase_ids(config['name'], phase_ids)
         PackageTypeService.ensure_no_phase_overlap(
-            config['name'], start_phase.id if start_phase else None, end_phase.id if end_phase else None,
-            exclude_id=package_type.id if package_type else None
+            config['name'], phase_ids, exclude_id=package_type.id if package_type else None
         )
         warnings: list[str] = []
         created = package_type is None
         if created:
-            package_type = cls._new_package_type(config, start_phase, end_phase)
+            package_type = cls._new_package_type(config, phases)
             changes = ['New package type.']
             was_mandatory = False
             locked = False
@@ -128,9 +126,9 @@ class PackageTypeTransferService:
             for item in item_type_results if item['action'] == 'layout_kept'
         )
 
-        item_types_changed = any(item['action'] != 'unchanged' for item in item_type_results)
         return {
-            'action': cls._action(created, bool(changes) or item_types_changed),
+            'action': cls._action(
+                created, bool(changes) or any(item['action'] != 'unchanged' for item in item_type_results)),
             'package_type': {
                 'id': package_type.id,
                 'name': package_type.name,
@@ -153,19 +151,32 @@ class PackageTypeTransferService:
     def _resolve_phase_range(phase_range: dict[str, Any] | None):
         """Resolve the phase names in this environment."""
         if not phase_range:
-            return None, None
+            return []
+        lookup = {'ea_act_name': phase_range['ea_act_name'], 'work_type_name': phase_range['work_type_name']}
+        if phase_range.get('phase_names'):
+            try:
+                return PackageTypeService._resolve_phases(  # pylint: disable=protected-access
+                    {**lookup, 'phase_names': phase_range['phase_names']})
+            except ValueError as err:
+                raise BadRequestError(str(err)) from err
+        return PackageTypeTransferService._resolve_legacy_range(lookup, phase_range)
+
+    @staticmethod
+    def _resolve_legacy_range(lookup: dict[str, Any], phase_range: dict[str, Any]) -> list:
+        """Resolve a version 1 range: a start phase and an optional end phase."""
         try:
-            start_phase, end_phase = PackageTypeService._resolve_phases({  # pylint: disable=protected-access
-                'ea_act_name': phase_range['ea_act_name'],
-                'work_type_name': phase_range['work_type_name'],
-                'phase_name': phase_range['start_phase_name'],
-                'end_phase_name': phase_range.get('end_phase_name'),
-            })
+            start_phase = PackageTypeService._find_phase(  # pylint: disable=protected-access
+                lookup, phase_range['start_phase_name'])
+            end_name = phase_range.get('end_phase_name')
+            end_phase = (
+                PackageTypeService._find_phase(lookup, end_name)  # pylint: disable=protected-access
+                if end_name else start_phase
+            )
         except ValueError as err:
             raise BadRequestError(str(err)) from err
         if None not in (start_phase.sort_order, end_phase.sort_order) and end_phase.sort_order < start_phase.sort_order:
             raise BadRequestError('The end phase cannot come before the start phase.')
-        return start_phase, end_phase
+        return [start_phase] if start_phase.id == end_phase.id else [start_phase, end_phase]
 
     @classmethod
     def _apply_item_types(cls, entries: list[dict[str, Any]]):
@@ -222,19 +233,18 @@ class PackageTypeTransferService:
         return item_type, 'method_changed'
 
     @staticmethod
-    def _new_package_type(config: dict[str, Any], start_phase, end_phase) -> PackageType:
+    def _new_package_type(config: dict[str, Any], phases: list) -> PackageType:
         """Add a new package type for the configuration."""
         package_type = PackageType(
             name=config['name'],
             title=config['title'],
-            start_phase=start_phase,
-            end_phase=end_phase,
             phase_label=config.get('phase_label'),
             mandatory=config['mandatory'],
             approval_type=PackageApprovalType[config['approval_type']] if config.get('approval_type') else None,
             versioning_enabled=config['versioning_enabled'],
             success_message=config.get('success_message'),
         )
+        package_type.set_phases(phases)
         db.session.add(package_type)
         db.session.flush()
         return package_type
@@ -281,15 +291,14 @@ class PackageTypeTransferService:
 
     @staticmethod
     def _phase_range(package_type: PackageType) -> dict[str, Any] | None:
-        """Return the phase range by name, or None for a package type without phases."""
-        start, end = package_type.start_phase, package_type.end_phase
-        if not start:
+        """Return the phases by name in workflow order, or None for a package type without phases."""
+        phases = package_type.phases
+        if not phases:
             return None
         return {
-            'ea_act_name': start.ea_act_name,
-            'work_type_name': start.work_type_name,
-            'start_phase_name': start.display_name or start.name,
-            'end_phase_name': (end.display_name or end.name) if end else None,
+            'ea_act_name': phases[0].ea_act_name,
+            'work_type_name': phases[0].work_type_name,
+            'phase_names': [phase.display_name or phase.name for phase in phases],
         }
 
     @staticmethod

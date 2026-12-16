@@ -8,7 +8,7 @@ from flask import current_app
 from sqlalchemy import func
 
 from submit_api.exceptions import ResourceNotFoundError
-from submit_api.models import PackageType, TrackPhase, TrackWork, db
+from submit_api.models import PackageTypePhaseMapping, TrackPhase, TrackWork, db
 
 
 class TrackPhaseAdminService:
@@ -52,19 +52,19 @@ class TrackPhaseAdminService:
             )
             .group_by(TrackWork.current_phase_id).all()
         )
-        package_types = db.session.query(PackageType.id, PackageType.start_phase_id, PackageType.end_phase_id).all()
+        package_types = db.session.query(
+            PackageTypePhaseMapping.package_type_id, PackageTypePhaseMapping.phase_id
+        ).all()
         return cls.fold_impact(work_counts, package_types)
 
     @staticmethod
     def fold_impact(
-        work_counts: dict[int, int], package_types: list[tuple[int, int | None, int | None]]
+        work_counts: dict[int, int], package_type_phases: list[tuple[int, int]]
     ) -> dict[int, dict[str, int]]:
-        """Combine work counts and package type ranges; a package type counts once per phase it covers."""
+        """Combine work counts and package type phase mappings; a package type counts once per phase."""
         type_ids: dict[int, set[int]] = defaultdict(set)
-        for package_type_id, start_phase_id, end_phase_id in package_types:
-            for phase_id in (start_phase_id, end_phase_id):
-                if phase_id is not None:
-                    type_ids[phase_id].add(package_type_id)
+        for package_type_id, phase_id in package_type_phases:
+            type_ids[phase_id].add(package_type_id)
         return {
             phase_id: {
                 'work_count': work_counts.get(phase_id, 0),

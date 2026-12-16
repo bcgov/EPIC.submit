@@ -8,7 +8,7 @@ Staff with the `full_access` role manage package types from **Configurations →
 
 | Action | Where |
 |---|---|
-| List every package type with its phase range, flags and how many packages use it | Package Types tab |
+| List every package type with its phases, flags and how many packages use it | Package Types tab |
 | Create a package type | **New package type** |
 | Edit a package type | **Edit** on a row |
 | Choose, order and mark item types as required | Item types section of the form |
@@ -20,7 +20,8 @@ Staff with the `full_access` role manage package types from **Configurations →
 
 ## How identity works
 
-A package type is identified by its **name plus start and end phase**. Phases and item types are
+A package type is identified by its **name plus its set of phases**. Same-name package types never share
+a phase, so a name and one phase pick exactly one package type. Phases and item types are
 chosen by name, never by id, because ids differ between environments. Export files use the same names
 (see [Export and import](#export-and-import)).
 
@@ -30,20 +31,36 @@ creation. Some names carry built-in behavior in the application (for example `IP
 
 ## Phases
 
-A package type is offered while a work is in its **start phase or its end phase**. Both phases must
-have submissions enabled (`enable_submit`), otherwise the package type is not offered and the form
-shows a warning with an **Enable submissions** button for each phase that is off.
+A package type is mapped to one or more phases (table `package_type_phase_mapping`) and is offered while a
+work is in **any of them**: the start phase, the end phase or a middle phase. In the form you pick the EA Act
+and the work type, then tick the phases of that work type. The **earliest ticked phase is the start** and the
+**latest is the end**, by the phase order from EPIC.track. Ticked phases in between are **middle** phases, and
+a single ticked phase is both start and end. The form marks each ticked phase as Start, Middle or End. All the
+phases of a package type belong to one EA Act and work type.
+
+Each mapped phase needs submissions enabled (`enable_submit`). For a phase that is off, the package type is
+not offered there and the form shows a warning that names the phase.
+
+When a work is in the start phase of a package type whose end phase is later, the proponent is told the
+work has not reached the end phase yet. A work in a middle phase is not told this.
 
 `enable_submit` gates more than package types. For a phase it decides whether works in it are eligible
 for onboarding in EPIC.submit, which package types are offered, and whether mandatory packages are
 created. The **Phases** tab lists every active phase with the works currently in it and the package types
 that use it, and turns submissions on or off with a confirmation that shows those counts. Turning a phase
 off keeps the packages that already exist. Phases themselves still come from EPIC.track; this page only
-changes the submissions flag. Package types that are not tied to a phase range (for example Management Plan) can be
-edited but never get a phase range from this page.
+changes the submissions flag. Package types that are not tied to phases (for example Management Plan) can be
+edited but never get phases from this page.
 
-A package type marked **mandatory** is created for a work when the work enters one of its phases.
-Works that are already in the phase receive it on their next phase sync.
+A package type marked **mandatory** is created for a work when the work is in one of its phases (start,
+middle or end), once per work. Works that are already in one of the phases receive it on their next phase
+sync.
+
+When a work moves out of every phase of a package type, its packages of that type are archived under the
+same rules as before; a work that moves from one phase of the type to another keeps its packages.
+
+Proponents create a package by sending the package type name and the work's current phase (`phase_id`). The
+API checks that the phase is one of the package type's phases and answers 400 otherwise.
 Mandatory package types are the official EA packages (IPD, DPD, Application, Revised Application):
 proponents confirm in a modal before submitting them. Marking another package type mandatory adds that
 confirmation to it as well.
@@ -53,7 +70,7 @@ confirmation to it as well.
 When at least one package uses a package type, the API refuses to change:
 
 - the approval type and the versioning setting
-- the phase range
+- the phases (adding or removing a phase, middle phases included)
 - the removal of an item type that existing packages already contain
 
 Titles, the phase label, the success message, the mandatory flag, required flags, the order of item
@@ -153,12 +170,12 @@ What the screens do with a layout:
 ## Export and import
 
 **Export JSON** downloads the saved configuration of one package type as
-`package-type-<name>-<start phase>[-<end phase>].json`. The file holds no database ids:
+`package-type-<name>-<first phase>[-<last phase>].json`. The file holds no database ids:
 
 ```json
 {
   "format": "epic-submit.package-type",
-  "version": 1,
+  "version": 2,
   "package_type": {
     "name": "DPD",
     "title": "Detailed Project Description",
@@ -170,8 +187,7 @@ What the screens do with a layout:
     "phase_range": {
       "ea_act_name": "EA Act (2018)",
       "work_type_name": "Assessment",
-      "start_phase_name": "DPD Development (Proponent Time)",
-      "end_phase_name": "Readiness Decision"
+      "phase_names": ["DPD Development (Proponent Time)", "Review", "Readiness Decision"]
     },
     "item_types": [
       {"name": "Table of Responses", "submission_method": "DOCUMENT_UPLOAD", "is_required": true,
@@ -184,10 +200,14 @@ What the screens do with a layout:
 **Import** in the target environment first runs a dry run and shows what would change; nothing is saved
 until you confirm. On import:
 
-- Phases are resolved by EA Act, work type and phase name (display name first, then name). An unknown
-  phase stops the import.
-- The package type is matched by name plus the resolved start and end phase. A match is updated; otherwise
-  a new package type is created.
+- `phase_names` lists every phase in workflow order. Phases are resolved by EA Act, work type and phase name
+  (display name first, then name). An unknown phase stops the import. The earliest phase becomes the start and
+  the latest the end, whatever order the names are listed in.
+- Files exported before middle phases existed (`"version": 1`) are still accepted. Their `phase_range` has
+  `start_phase_name` and an optional `end_phase_name`, which are read as the two phases of the package type.
+- The package type is matched by name plus the exact set of resolved phases. A match is updated; otherwise
+  a new package type is created. A package type that shares only some of its phases with a same-name package
+  type is refused with 409.
 - Item types are matched by name. A missing item type is created with the layout from the file. An existing
   one takes the submission method from the file if no package contains it yet (otherwise the import stops
   with 409); its layout is replaced when it differs.
@@ -204,11 +224,11 @@ All endpoints require `full_access` and are mounted under `/api/staff`.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /package-types` | List with phase names, flags and counts |
+| `GET /package-types` | List with phases (`phases`: id, name, order, `enable_submit`, `is_start`, `is_end`), flags and counts |
 | `GET /package-types/{id}` | Detail with ordered item types and what is locked |
 | `GET /package-types/lookups` | EA Acts, work types, phases, item types and approval types |
-| `POST /package-types` | Create (upsert by name and phase range); restricted to `full_access` |
-| `PUT /package-types/{id}` | Partial update; omitted fields keep their value |
+| `POST /package-types` | Create (upsert by name and phases); send `ea_act_name`, `work_type_name` and `phase_names`; restricted to `full_access` |
+| `PUT /package-types/{id}` | Partial update; omitted fields keep their value. To change the phases send `ea_act_name`, `work_type_name` and `phase_names` together |
 | `GET /package-types/{id}/export` | Export file of the package type, identified by names |
 | `POST /package-types/import[?dry_run=true]` | Apply an export file; a dry run reports the changes and saves nothing |
 | `GET /track-phases` | Active phases with works in the phase and package types using it |

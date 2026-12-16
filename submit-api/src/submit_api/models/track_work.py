@@ -54,8 +54,8 @@ class TrackWork(BaseModel):
     def phase_label(self) -> str | None:
         """Return the submission label configured for the work's current phase, if any.
 
-        This is the phase_label of the first package type (by id) whose start or end phase is the
-        work's current phase and which has a label.
+        This is the phase_label of the first package type (by id) mapped to the work's current phase
+        (as its start, middle or end phase) and which has a label.
         """
         if not self.current_phase_id:
             return None
@@ -66,17 +66,17 @@ class TrackWork(BaseModel):
 
     @property
     def awaiting_phase_name(self) -> str | None:
-        """Return the name of the phase the work has yet to reach, when it is only in the start phase.
+        """Return the name of the end phase the work has yet to reach, when it is in the start phase.
 
         For a package type whose start phase is the work's current phase and whose end phase is a later,
-        different phase, the proponent is told the project is not in that end phase yet. Returns None when
-        no package type for the current phase is in that situation.
+        different phase, the proponent is told the project is not in that end phase yet. A work in a middle
+        phase is not told this. Returns None when no package type for the current phase is in that situation.
         """
         if not self.current_phase_id:
             return None
         for package_type in PackageType.find_by_phase_id(self.current_phase_id):
-            end_phase = package_type.end_phase
-            starts_in_current_phase = package_type.start_phase_id == self.current_phase_id
+            start_phase, end_phase = package_type.start_phase, package_type.end_phase
+            starts_in_current_phase = start_phase is not None and start_phase.id == self.current_phase_id
             ends_later = end_phase is not None and end_phase.id != self.current_phase_id
             if starts_in_current_phase and ends_later:
                 return end_phase.display_name or end_phase.name

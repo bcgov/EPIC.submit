@@ -20,7 +20,7 @@ def _phase(phase_id, sort_order=None, enable_submit=True, name='Phase'):
 def _package_type(**overrides):
     """Build a package type double."""
     values = {'id': 5, 'name': 'DPD', 'approval_type': PackageApprovalType.B, 'versioning_enabled': False,
-              'start_phase_id': 1, 'end_phase_id': 2, 'start_phase': None, 'end_phase': None}
+              'phase_ids': {1, 2}, 'phases': []}
     values.update(overrides)
     return Mock(**values)
 
@@ -89,17 +89,17 @@ class TestApplyScalarFields:
 
 
 class TestApplyPhases:
-    """Phase range changes."""
+    """Changes to the phases a package type is mapped to."""
 
-    DATA = {'ea_act_name': 'Act', 'work_type_name': 'Work', 'phase_name': 'A', 'end_phase_name': 'B'}
+    DATA = {'ea_act_name': 'Act', 'work_type_name': 'Work', 'phase_names': ['A', 'B', 'C']}
 
-    def test_no_phase_fields_leave_the_range_alone(self):
-        """A payload without the phase triple does nothing."""
+    def test_no_phase_fields_leave_the_phases_alone(self):
+        """A payload without the phase fields does nothing."""
         package_type = _package_type()
 
         PackageTypeAdminService._apply_phases(package_type, {}, locked=True)  # pylint: disable=protected-access
 
-        assert package_type.start_phase_id == 1
+        package_type.set_phases.assert_not_called()
 
     @patch(f'{MODULE_PATH}.PackageTypeService')
     def test_unknown_phase_is_a_bad_request(self, mock_service):
@@ -111,38 +111,40 @@ class TestApplyPhases:
                 _package_type(), self.DATA, locked=False)
 
     @patch(f'{MODULE_PATH}.PackageTypeService')
-    def test_same_range_is_not_a_change_even_when_locked(self, mock_service):
-        """Re-sending the current range is accepted for a locked package type."""
-        mock_service._resolve_phases.return_value = (_phase(1), _phase(2))  # pylint: disable=protected-access
+    def test_same_phases_are_not_a_change_even_when_locked(self, mock_service):
+        """Re-sending the current phases is accepted for a locked package type."""
+        mock_service._resolve_phases.return_value = [_phase(1), _phase(2)]  # pylint: disable=protected-access
+        package_type = _package_type(phase_ids={1, 2})
 
-        PackageTypeAdminService._apply_phases(  # pylint: disable=protected-access
-            _package_type(), self.DATA, locked=True)
+        PackageTypeAdminService._apply_phases(package_type, self.DATA, locked=True)  # pylint: disable=protected-access
+
+        package_type.set_phases.assert_not_called()
 
     @patch(f'{MODULE_PATH}.PackageTypeService')
-    def test_changed_range_is_refused_when_locked(self, mock_service):
-        """The range is fixed once packages exist."""
-        mock_service._resolve_phases.return_value = (_phase(3), _phase(4))  # pylint: disable=protected-access
+    def test_changed_phases_are_refused_when_locked(self, mock_service):
+        """The phases are fixed once packages exist."""
+        mock_service._resolve_phases.return_value = [_phase(3), _phase(4)]  # pylint: disable=protected-access
 
-        with pytest.raises(ResourceExistsError, match='phase range'):
+        with pytest.raises(ResourceExistsError, match='phases'):
             PackageTypeAdminService._apply_phases(  # pylint: disable=protected-access
                 _package_type(), self.DATA, locked=True)
 
     @patch(f'{MODULE_PATH}.PackageTypeService')
-    def test_end_before_start_is_refused(self, mock_service):
-        """The end phase cannot precede the start phase."""
-        mock_service._resolve_phases.return_value = (  # pylint: disable=protected-access
-            _phase(3, sort_order=5), _phase(4, sort_order=2))
+    def test_adding_a_middle_phase_is_a_change_and_is_refused_when_locked(self, mock_service):
+        """Adding a phase to the same start and end is still a change to the phases."""
+        mock_service._resolve_phases.return_value = [  # pylint: disable=protected-access
+            _phase(1), _phase(5), _phase(2)]
 
-        with pytest.raises(BadRequestError, match='end phase'):
+        with pytest.raises(ResourceExistsError, match='phases'):
             PackageTypeAdminService._apply_phases(  # pylint: disable=protected-access
-                _package_type(), self.DATA, locked=False)
+                _package_type(phase_ids={1, 2}), self.DATA, locked=True)
 
     @patch(f'{MODULE_PATH}.PackageType')
     @patch(f'{MODULE_PATH}.PackageTypeService')
-    def test_duplicate_range_is_a_conflict(self, mock_service, mock_model):
-        """Another same-name package type already owns the range."""
-        mock_service._resolve_phases.return_value = (_phase(3), _phase(4))  # pylint: disable=protected-access
-        mock_model.find_by_name_and_phases.return_value = Mock(id=99)
+    def test_duplicate_phases_are_a_conflict(self, mock_service, mock_model):
+        """Another same-name package type already owns exactly these phases."""
+        mock_service._resolve_phases.return_value = [_phase(3), _phase(4)]  # pylint: disable=protected-access
+        mock_model.find_by_name_and_phase_ids.return_value = Mock(id=99)
 
         with pytest.raises(ResourceExistsError, match='already exists'):
             PackageTypeAdminService._apply_phases(  # pylint: disable=protected-access
@@ -152,8 +154,9 @@ class TestApplyPhases:
     @patch(f'{MODULE_PATH}.PackageTypeService')
     def test_overlapping_phase_is_a_conflict(self, mock_service, mock_model):
         """A same-name package type sharing a phase blocks the change, and the row itself is excluded."""
-        mock_service._resolve_phases.return_value = (_phase(3), _phase(4))  # pylint: disable=protected-access
-        mock_model.find_by_name_and_phases.return_value = None
+        mock_service._resolve_phases.return_value = [  # pylint: disable=protected-access
+            _phase(3), _phase(4), _phase(6)]
+        mock_model.find_by_name_and_phase_ids.return_value = None
         mock_service.ensure_no_phase_overlap.side_effect = ResourceExistsError('shares a phase')
 
         with pytest.raises(ResourceExistsError, match='shares a phase'):
@@ -161,39 +164,42 @@ class TestApplyPhases:
                 _package_type(), self.DATA, locked=False)
 
         call = mock_service.ensure_no_phase_overlap.call_args
-        assert call.args[1:] == (3, 4) and call.kwargs == {'exclude_id': 5}
+        assert call.args[1:] == ({3, 4, 6},) and call.kwargs == {'exclude_id': 5}
 
     @patch(f'{MODULE_PATH}.PackageType')
     @patch(f'{MODULE_PATH}.PackageTypeService')
-    def test_valid_change_assigns_the_phases(self, mock_service, mock_model):
-        """A free range is applied to the package type."""
-        start, end = _phase(3, sort_order=1), _phase(4, sort_order=2)
-        mock_service._resolve_phases.return_value = (start, end)  # pylint: disable=protected-access
-        mock_model.find_by_name_and_phases.return_value = None
+    def test_valid_change_assigns_all_the_phases(self, mock_service, mock_model):
+        """Free phases, including middle ones, are applied to the package type."""
+        phases = [_phase(3, sort_order=1), _phase(4, sort_order=2), _phase(6, sort_order=3)]
+        mock_service._resolve_phases.return_value = phases  # pylint: disable=protected-access
+        mock_model.find_by_name_and_phase_ids.return_value = None
         package_type = _package_type()
 
         PackageTypeAdminService._apply_phases(package_type, self.DATA, locked=False)  # pylint: disable=protected-access
 
-        assert package_type.start_phase is start and package_type.end_phase is end
+        package_type.set_phases.assert_called_once_with(phases)
 
 
 class TestPhaseWarnings:
     """Phases that do not accept submissions."""
 
     def test_warns_for_each_phase_without_enable_submit(self):
-        """A hidden phase is called out by name."""
-        disabled = _phase(2, enable_submit=False)
-        disabled.display_name = 'Readiness Decision'
-        package_type = _package_type(start_phase=_phase(1), end_phase=disabled)
+        """A hidden phase is called out by name, including middle phases."""
+        disabled_end = _phase(3, enable_submit=False)
+        disabled_end.display_name = 'Readiness Decision'
+        disabled_middle = _phase(2, enable_submit=False)
+        disabled_middle.display_name = 'Middle Phase'
+        package_type = _package_type(phases=[_phase(1), disabled_middle, disabled_end])
 
         warnings = PackageTypeAdminService._phase_warnings(package_type)  # pylint: disable=protected-access
 
-        assert len(warnings) == 1 and 'Readiness Decision' in warnings[0]
+        assert len(warnings) == 2
+        assert 'Middle Phase' in warnings[0] and 'Readiness Decision' in warnings[1]
 
     def test_no_warning_when_phases_accept_submissions_or_are_absent(self):
         """Enabled phases and phase-less types produce no warning."""
         assert PackageTypeAdminService._phase_warnings(  # pylint: disable=protected-access
-            _package_type(start_phase=_phase(1), end_phase=_phase(2))) == []
+            _package_type(phases=[_phase(1), _phase(2)])) == []
         assert PackageTypeAdminService._phase_warnings(_package_type()) == []  # pylint: disable=protected-access
 
 

@@ -42,6 +42,16 @@ export enum SubmissionPackageApprovalType {
   C = "C",
 }
 
+/** A phase a package type can be submitted in. */
+export type PackageTypePhase = {
+  id: number;
+  name: string;
+  sort_order?: number | null;
+  enable_submit: boolean;
+  is_start: boolean;
+  is_end: boolean;
+};
+
 export type PackageType = {
   id: number;
   name: SubmissionPackageType;
@@ -50,8 +60,8 @@ export type PackageType = {
   mandatory: boolean;
   approval_type?: SubmissionPackageApprovalType;
   success_message?: string;
-  start_phase_id?: number | null;
-  end_phase_id?: number | null;
+  /** Phases the package type can be submitted in, in workflow order. Empty for phase-less types. */
+  phases?: PackageTypePhase[];
   phase_label?: string | null;
 };
 

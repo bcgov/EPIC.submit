@@ -2,11 +2,10 @@
 import uuid
 from http import HTTPStatus
 
-from submit_api.models import PackageType
 from submit_api.models.account_project_work import AccountProjectWork
 from tests.utilities.factory_utils import (
-    factory_account_project_model, factory_project_model, factory_track_phase, factory_track_work,
-    setup_authenticated_proponent)
+    factory_account_project_model, factory_package_type, factory_project_model, factory_track_phase,
+    factory_track_work, setup_authenticated_proponent)
 
 
 def _unique(prefix):
@@ -16,12 +15,9 @@ def _unique(prefix):
 
 def _type(session, name, start=None, end=None):
     """Persist a package type with the given name and phases."""
-    package_type = PackageType(
-        name=name, title=name, start_phase_id=start.id if start else None, end_phase_id=end.id if end else None,
+    return factory_package_type(
+        session, name=name, title=name, phases=[phase for phase in (start, end) if phase],
         versioning_enabled=False)
-    session.add(package_type)
-    session.flush()
-    return package_type
 
 
 def _work_in_phase(session, account_project, phase):
@@ -52,10 +48,37 @@ def test_create_package_with_phase_pair_uses_that_row(client, session, jwt):
     headers, account_project = setup_authenticated_proponent(session, jwt)
     name, _, (p3, p4), _, second = _same_name_types(session)
 
-    response = _post(client, headers, account_project, type=name, start_phase_id=p3.id, end_phase_id=p4.id)
+    response = _post(client, headers, account_project, type=name, phase_id=p4.id)
 
     assert response.status_code == HTTPStatus.CREATED
     assert response.json['type_id'] == second.id
+
+
+def test_create_package_with_a_middle_phase_uses_that_row(client, session, jwt):
+    """A phase between the start and the end phase selects the package type."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Multi phase')
+    start, middle, end = (factory_track_phase(session) for _ in range(3))
+    package_type = factory_package_type(session, name=name, phases=[start, middle, end], versioning_enabled=False)
+
+    response = _post(client, headers, account_project, type=name, phase_id=middle.id)
+
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json['type_id'] == package_type.id
+
+
+def test_create_package_resolves_by_work_in_a_middle_phase(client, session, jwt):
+    """Without a phase id, a work in a middle phase still resolves the package type."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Multi phase work')
+    start, middle, end = (factory_track_phase(session) for _ in range(3))
+    package_type = factory_package_type(session, name=name, phases=[start, middle, end], versioning_enabled=False)
+    link = _work_in_phase(session, account_project, middle)
+
+    response = _post(client, headers, account_project, type=name, account_project_work_id=link.id)
+
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json['type_id'] == package_type.id
 
 
 def test_create_package_resolves_by_work_current_phase(client, session, jwt):
@@ -81,14 +104,16 @@ def test_create_package_with_ambiguous_name_is_bad_request(client, session, jwt)
     assert 'ambiguous' in response.json['message'].lower()
 
 
-def test_create_package_with_unknown_phase_pair_is_bad_request(client, session, jwt):
-    """A phase pair that does not belong to the named package type returns 400."""
+def test_create_package_with_unmapped_phase_is_bad_request(client, session, jwt):
+    """A phase that is not mapped to the named package type returns 400 and creates nothing."""
     headers, account_project = setup_authenticated_proponent(session, jwt)
-    name, (p1, _), (_, p4), *_ = _same_name_types(session)
+    name, *_ = _same_name_types(session)
+    unmapped = factory_track_phase(session)
 
-    response = _post(client, headers, account_project, type=name, start_phase_id=p1.id, end_phase_id=p4.id)
+    response = _post(client, headers, account_project, type=name, phase_id=unmapped.id)
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert 'not available in this phase' in response.json['message']
 
 
 def test_create_phase_less_package_with_unique_name(client, session, jwt):
@@ -127,6 +152,6 @@ def test_create_package_with_invalid_phase_id_is_rejected(client, session, jwt):
     """A phase id that is not a number fails request validation."""
     headers, account_project = setup_authenticated_proponent(session, jwt)
 
-    response = _post(client, headers, account_project, type='IPD', start_phase_id='abc')
+    response = _post(client, headers, account_project, type='IPD', phase_id='abc')
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY

@@ -18,6 +18,7 @@ Test Utility for creating model factory.
 """
 
 from datetime import datetime, timedelta, timezone
+import itertools
 import random
 import string
 
@@ -53,6 +54,7 @@ from tests.utilities.factory_scenarios import TestJwtClaims
 
 CONFIG = get_named_config("testing")
 fake = Faker()
+_PHASE_SORT_ORDER = itertools.count(1)
 
 JWT_HEADER = {
     "alg": CONFIG.JWT_OIDC_TEST_ALGORITHMS,
@@ -529,15 +531,21 @@ def factory_track_phase(
     display_name=None,
     is_active=True,
     is_deleted=False,
-    enable_submit=True
+    enable_submit=True,
+    sort_order=None
 ):
-    """Create and persist a TrackPhase for use in tests."""
+    """Create and persist a TrackPhase for use in tests.
+
+    Phases are created in workflow order unless a sort_order is given, so the first phase created is the
+    earliest phase of a package type.
+    """
     phase = TrackPhase(
         id=fake.random_int(min=10000, max=99999),
         name=name or fake.word().capitalize(),
         ea_act_name=ea_act_name,
         work_type_id=work_type_id or fake.random_int(min=1, max=100),
         work_type_name=work_type_name,
+        sort_order=next(_PHASE_SORT_ORDER) if sort_order is None else sort_order,
         display_name=display_name,
         is_active=is_active,
         is_deleted=is_deleted,
@@ -546,6 +554,22 @@ def factory_track_phase(
     session.add(phase)
     session.flush()
     return phase
+
+
+def factory_package_type(session=None, name=None, title=None, phases=(), **fields):
+    """Create a PackageType mapped to the given phases and persist it when a session is given.
+
+    The earliest phase by sort order becomes the start and the latest the end. No phases makes the
+    package type phase-less.
+    """
+    from submit_api.models.package_type import PackageType
+    name = name or f"PT {fake.uuid4()}"
+    package_type = PackageType(name=name, title=title or name, **fields)
+    package_type.set_phases([phase for phase in phases if phase is not None])
+    if session is not None:
+        session.add(package_type)
+        session.flush()
+    return package_type
 
 
 def factory_track_work(

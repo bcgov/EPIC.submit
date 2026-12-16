@@ -38,8 +38,10 @@ class PackageTypeUpdateSchema(Schema):
     success_message = fields.Str(required=False, allow_none=True)
     ea_act_name = fields.Str(required=False)
     work_type_name = fields.Str(required=False)
-    phase_name = fields.Str(required=False)
-    end_phase_name = fields.Str(required=False, allow_none=True)
+    phase_names = fields.List(
+        fields.Str(validate=validate.Length(min=1)), required=False,
+        metadata={"description": "Names of every phase the package type can be submitted in"}
+    )
     item_types = fields.List(
         fields.Nested(PackageItemTypeLinkSchema), required=False, validate=validate.Length(min=1),
         metadata={"description": "Item types in display order; replaces the current list"}
@@ -47,12 +49,10 @@ class PackageTypeUpdateSchema(Schema):
 
     @validates_schema
     def validate_phase_fields(self, data, **kwargs):  # pylint: disable=unused-argument
-        """Require the whole start phase triple when any part of it is provided."""
-        provided = [name for name in ('ea_act_name', 'work_type_name', 'phase_name') if data.get(name)]
+        """Require the EA Act, work type and phase names together when any part of them is provided."""
+        provided = [name for name in ('ea_act_name', 'work_type_name', 'phase_names') if data.get(name)]
         if 0 < len(provided) < 3:
-            raise ValidationError('Provide ea_act_name, work_type_name and phase_name together')
-        if not provided and data.get('end_phase_name'):
-            raise ValidationError('end_phase_name requires ea_act_name, work_type_name and phase_name')
+            raise ValidationError('Provide ea_act_name, work_type_name and phase_names together')
 
 
 class ItemTypeCreateSchema(Schema):
