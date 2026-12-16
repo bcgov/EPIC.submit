@@ -293,8 +293,8 @@ def test_reconcile_keeps_vanished_obligation_with_documents(session):
     )
     session.add(submission)
     session.flush()
-    # Expire cached instances so the reconcile re-reads the package's submissions.
-    session.expire_all()
+    # A move can add a document after sync has already loaded an empty collection.
+    assert not item.submissions
 
     with patch(
         "submit_api.services.report_package_sync_service.ConditionApiClient."
@@ -359,11 +359,21 @@ def test_other_reports_card_preserves_group_identity_and_outstanding_documents(s
         "status": "UPLOADED_BY_EAO", "needs_verification": True,
     }
 
+    latest = Submission.query.filter_by(report_group_id=package.report_groups[0].id).one()
+    latest.submitted_document = SubmittedDocument(name="main.pdf", url="main.pdf", folder="reports")
+    session.flush()
+    assert PackageService._calculate_report_staff_card_statuses(package) == [PackageStatus.NEW_SUBMISSION.value]
     earlier = Submission.query.filter_by(report_group_id=package.report_groups[1].id).one()
     earlier.submitted_document = SubmittedDocument(name="support.pdf", url="support.pdf",
                                                    virus_scan_result=VirusScanResult.REJECTED.value)
     session.flush()
     assert other_reports_summary(package)["needs_verification"] is False
+    assert PackageService._calculate_report_staff_card_statuses(package) == [PackageStatus.UPLOADED_BY_EAO.value]
+    latest.is_eao_uploaded = False
+    earlier.report_group_id = latest.report_group_id
+    assert other_reports_summary(package)["status"] == "VERIFIED"
+    latest.submitted_document.virus_scan_result = VirusScanResult.REJECTED.value
+    assert other_reports_summary(package)["status"] == "SUBMITTED"
 
 
 def test_other_reports_migration_leaves_existing_project_empty(session):
@@ -437,6 +447,8 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     with pytest.raises(filing.BadRequestError, match="Invalid file type"):
         filing.file_other_report(ap.id, invalid)
     assert filing.get_other_reports(ap.id) is None
+    with pytest.raises(filing.BadRequestError, match="Invalid file type"):
+        filing.file_other_report(ap.id, {**data, "primary": [{"name": "ok.pdf", "url": f"{prefix}/reports/x.exe"}]})
     group_id = filing.file_other_report(ap.id, data)
     package = filing.get_other_reports(ap.id)
     day = package.report_groups[0].submitted_on.isoformat()
@@ -444,6 +456,10 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     phase_lookup = Mock(side_effect=AssertionError("A committed retry must not call Conditions"))
     monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", phase_lookup)
     assert filing.file_other_report(ap.id, data) == group_id
+    for changed in ({"report_name": "Different"}, {"phase": "Closure"}, {"frequency": "Weekly"},
+                    {"condition_reference": "12"}, {"supporting": []}):
+        with pytest.raises(filing.ResourceExistsError, match="already saved"):
+            filing.file_other_report(ap.id, {**data, **changed})
     phase_lookup.assert_not_called()
     monkeypatch.setattr(filing.ConditionApiClient, "get_report_phases", lambda: ["Operations"])
     docs = Submission.query.filter_by(report_group_id=group_id).order_by(Submission.sort_order).all()
@@ -471,11 +487,15 @@ def test_entity_files_one_group_and_can_retry(session, monkeypatch):
     monkeypatch.setattr(jwt, "contains_role", lambda roles: False)
     with pytest.raises(filing.PermissionDeniedError):
         filing.get_other_reports(ap.id)
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.move_other_report(ap.id, group_id, package.id)
     monkeypatch.setattr(jwt, "contains_role", lambda roles: True)
     assert filing.get_other_reports(ap.id) == package
     monkeypatch.setattr(filing.PackageAccessControl, "has_report_eao_upload_role", lambda: False)
     with pytest.raises(filing.PermissionDeniedError):
         filing.file_other_report(ap.id, data)
+    with pytest.raises(filing.PermissionDeniedError):
+        filing.move_other_report(ap.id, group_id, package.id)
 
 
 def test_report_phases_use_authenticated_conditions_lookup(app, monkeypatch):
@@ -568,6 +588,7 @@ def test_staff_files_verifies_and_moves_only_selected_report(session, monkeypatc
     from submit_api.models.submission import SubmissionStatus
     from submit_api.models.user import UserType
     from submit_api.schemas.project import other_reports_summary
+    from submit_api.models.activity_log import ActivityLog
     from submit_api.services import other_report_service as service
     from submit_api.services.submission import SubmissionService
 
@@ -584,7 +605,7 @@ def test_staff_files_verifies_and_moves_only_selected_report(session, monkeypatc
         try:
             yield session
             savepoint.commit()
-        except (service.BadRequestError, ResourceNotFoundError):
+        except (service.BadRequestError, service.ResourceExistsError, ResourceNotFoundError):
             savepoint.rollback()
             raise
 
@@ -635,7 +656,14 @@ def test_staff_files_verifies_and_moves_only_selected_report(session, monkeypatc
         service.move_other_report(ap.id, first, foreign.id)
     with pytest.raises(service.BadRequestError):
         service.move_other_report(ap.id, first, source.id)
+    destination.archived_on = documents[0].created_date
+    with pytest.raises(service.ResourceExistsError, match="archived"):
+        service.move_other_report(ap.id, first, destination.id)
+    destination.archived_on = None
     service.move_other_report(ap.id, first, destination.id)
+    log = ActivityLog.query.filter_by(entity_id=destination.id, action="Submission moved from Other Reports").one()
+    assert log.actor_id == service.TokenInfo.get_username()
+    assert log.note == "Dust report (2 documents) moved from Other Reports & Recurring Submissions."
     assert service.ReportSubmissionGroup.query.filter_by(id=first).first() is None
     for doc_id, file_id, creator, created in identities:
         moved = session.get(Submission, doc_id)

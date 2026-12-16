@@ -52,6 +52,23 @@ const makeReportPackage = (
   }) as unknown as SubmissionPackage;
 
 describe("ReportsRecurringCard", () => {
+  it("retains the intro link when search hides the row", () => {
+    render(
+      <ReportsRecurringCard
+        projectId={1}
+        otherReportsProjectId={1}
+        reportPackages={[]}
+        showOtherReportsRow={false}
+      />,
+    );
+    const name = "Other Reports & Recurring Submissions";
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      "/proponent/projects/1/other-reports",
+    );
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
   it("sorts each phase by Last Submitted and keeps expanded phases open", () => {
     render(
       <ReportsRecurringCard
