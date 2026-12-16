@@ -29,11 +29,12 @@ class AccountProject(BaseModel):
         lazy='select',
         cascade='all, delete',
         passive_deletes=True)
-    # Packages shown on the project page: archived packages are excluded here, which is the single
-    # read-side choke point for the archive feature.
+    # Packages shown on the project page: archived and deleted packages are excluded here, which is the
+    # single read-side choke point for the archive and delete features.
     packages = db.relationship(
         'Package',
-        primaryjoin='and_(Package.account_project_id==AccountProject.id, Package.archived_on.is_(None))',
+        primaryjoin='and_(Package.account_project_id==AccountProject.id, Package.archived_on.is_(None), '
+                    'Package.is_deleted.is_(False))',
         lazy='select',
         viewonly=True)
     account_project_works = db.relationship(

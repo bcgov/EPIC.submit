@@ -42,6 +42,9 @@ class PackageQueries:
                 func.max(PackageVersion.id).label(
                     "latest_version_id")  # Get the latest version_id
             )
+            # Deleted packages never count as the latest version
+            .join(PackageModel, PackageModel.version_id == PackageVersion.id)
+            .filter(PackageModel.is_deleted.is_(False))
             # Group by original_package_id
             .group_by(PackageVersion.original_package_id)
             .subquery()
@@ -66,6 +69,7 @@ class PackageQueries:
                   # Only fetch packages with the latest version_id
                   PackageModel.version_id == latest_versions_subquery.c.latest_version_id, isouter=True)
             .filter(AccountProject.account_id == account_id,
+                    PackageModel.is_deleted.is_(False),
                     db.or_(
                         PackageModel.version_id == latest_versions_subquery.c.latest_version_id,
                         PackageModel.version_id is None

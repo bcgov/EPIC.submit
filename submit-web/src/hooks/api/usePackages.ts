@@ -365,6 +365,49 @@ export const useWithdrawPackage = (options?: Options) => {
   });
 };
 
+type DeletePackageVariables = {
+  packageId: number;
+  accountProjectId: number;
+};
+
+const deletePackage = ({ packageId }: DeletePackageVariables) => {
+  return submitRequest({
+    url: `/packages/${packageId}`,
+    method: "delete",
+  });
+};
+
+export const useDeletePackage = (options?: Options) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deletePackage,
+    ...options,
+    onSuccess: (data, { packageId, accountProjectId }) => {
+      if (options?.onSuccess) {
+        options.onSuccess(data);
+      }
+      // Removed so nothing shows the deleted package from cache (e.g. via Back). The open submission
+      // page may re-render without it before it unmounts; it guards its error redirect for that case.
+      queryClient.removeQueries({
+        queryKey: [QUERY_KEY.SUBMISSION_PACKAGE, packageId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QUERY_KEY.SUBMISSION_VERSIONS, accountProjectId],
+      });
+      // The 204 response carries no original package id, so refresh every cached version list.
+      queryClient.invalidateQueries({
+        queryKey: [QUERY_KEY.PACKAGE_VERSIONS],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QUERY_KEY.ACCOUNT_PROJECT, accountProjectId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QUERY_KEY.ACCOUNT_PROJECTS],
+      });
+    },
+  });
+};
+
 const createPackageUpdateRequest = ({
   packageId,
   data,

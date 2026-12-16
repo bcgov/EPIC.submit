@@ -220,6 +220,7 @@ class PackageSchema(Schema):
     project_report_id = fields.Int(data_key="project_report_id", allow_none=True)
     last_submitted_on = fields.Method('get_last_submitted_on', data_key="last_submitted_on")
     can_withdraw = fields.Method('get_can_withdraw', data_key="can_withdraw")
+    can_delete = fields.Method('get_can_delete', data_key="can_delete")
 
     def get_report_groups(self, obj):
         """Read group metadata only for the Other Reports detail page."""
@@ -230,6 +231,12 @@ class PackageSchema(Schema):
         # Lazy import to avoid circular dependency
         from submit_api.services.package_service import PackageService  # pylint: disable=import-outside-toplevel
         return PackageService.can_withdraw(obj)
+
+    def get_can_delete(self, obj):
+        """Return whether the package can be deleted, using the delete endpoint's own rules."""
+        # Lazy import to avoid circular dependency
+        from submit_api.services.package_service import PackageService  # pylint: disable=import-outside-toplevel
+        return PackageService.can_delete(obj)
 
     def get_submitted_by(self, obj):
         """Get submitted by."""

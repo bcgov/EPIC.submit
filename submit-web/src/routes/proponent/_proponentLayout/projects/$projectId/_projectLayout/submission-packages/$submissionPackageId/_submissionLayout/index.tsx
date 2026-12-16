@@ -12,6 +12,7 @@ import { MISSING_PACKAGE_FILE_MESSAGE } from "@/components/App/Submission/messag
 import OfficialSubmissionModal from "@/components/App/Submission/Modals/OfficialSubmissionModal";
 import { UnaddressedSectionsModal } from "@/components/App/Submission/Modals/UnaddressedSectionsModal";
 import WithdrawSubmissionModal from "@/components/App/Submission/Modals/WithdrawSubmissionModal";
+import DeleteSubmissionModal from "@/components/App/Submission/Modals/DeleteSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { SubmissionSuccessBox } from "@/components/App/Submission/SuccessBox";
@@ -30,10 +31,12 @@ import { LoadingButton as Button } from "@/components/Shared/LoadingButton";
 import { SubmitLoaderBackdrop } from "@/components/Shared/Overlays/SubmitLoaderBackdrop";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import PermissionsGate from "@/components/Shared/PermissionGate";
+import { canCreateProjectPackage } from "@/components/Shared/PermissionGate/utils";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import BarTitle from "@/components/Shared/Text/BarTitle";
 import { GeoUpload, useGetGeoUploads } from "@/hooks/api/useGeo";
 import {
+  useDeletePackage,
   useGetPackageVersionsByOriginalPackageId,
   useGetSubmissionPackage,
   useUpdateStateSubmissionPackage,
@@ -47,6 +50,7 @@ import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useSubmissionBannerState } from "@/hooks/useSubmissionBannerState";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
 import { useWithdrawAvailability } from "@/hooks/useWithdrawAvailability";
+import { useAccount } from "@/store/accountStore";
 import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES } from "@/models/Package";
 import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import { SUBMISSION_TYPE } from "@/models/Submission";
@@ -77,6 +81,10 @@ export const Route = createFileRoute(
 export default function SubmissionPage() {
   const [showUnaddressedModal, setShowUnaddressedModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  // Set once the package is deleted: the page may re-render without its package before the
+  // navigation to the project page unmounts it, and must not redirect to the error page then.
+  const isDeletedRef = useRef(false);
   const [showOfficialModal, setShowOfficialModal] = useState(false);
   const continueAfterUnaddressedRef = useRef(false);
   const [unaddressedSections, setUnaddressedSections] = useState<
@@ -165,6 +173,21 @@ export default function SubmissionPage() {
     });
 
   const navigate = useNavigate();
+
+  const { mutate: deletePackage, isPending: isDeletingPackage } =
+    useDeletePackage({
+      onSuccess: () => {
+        isDeletedRef.current = true;
+        setShowDeleteModal(false);
+        navigate({ to: `/proponent/projects/${accountProjectId}` });
+        notify.success("Submission deleted");
+      },
+      onError: (error: any) => {
+        notify.error(
+          error?.response?.data?.message ?? "Failed to delete the submission.",
+        );
+      },
+    });
 
   useMounted(() => {
     return () => {
@@ -342,6 +365,11 @@ export default function SubmissionPage() {
     confirmOfficialSubmission();
   };
 
+  const handleDeleteSubmission = () => {
+    if (!submissionPackage) return;
+    deletePackage({ packageId: submissionPackage.id, accountProjectId });
+  };
+
   const handleWithdrawSubmission = () => {
     if (!submissionPackage) return;
     withdrawPackage({ packageId: submissionPackage.id });
@@ -449,8 +477,15 @@ export default function SubmissionPage() {
   // withdraw endpoint), so the button is disabled instead of failing on click.
   const { isWithdrawDisabled } = useWithdrawAvailability(submissionPackage);
 
+  // The backend decides whether the package can be deleted (can_delete); the user must also be able to
+  // start submissions in this project, not just in some project of the account.
+  const { userManagementRoles } = useAccount();
+  const canDelete =
+    Boolean(submissionPackage?.can_delete) &&
+    canCreateProjectPackage(accountProjectId, userManagementRoles);
+
   if (!accountProject || !submissionPackage) {
-    return <Navigate to="/error" />;
+    return isDeletedRef.current ? null : <Navigate to="/error" />;
   }
 
   return (
@@ -575,7 +610,11 @@ export default function SubmissionPage() {
                   packageTypeName={
                     submissionPackage.type.title || submissionPackage.type.name
                   }
-                  nextPackageNumber={(currentPackageVersion?.version || 1) + 1}
+                  nextPackageNumber={
+                    latestVersionNumber > currentVersionNumber
+                      ? latestVersionNumber
+                      : undefined
+                  }
                 />
               </When>
               <When condition={showSubmissionConfirmation}>
@@ -643,7 +682,17 @@ export default function SubmissionPage() {
                     </Unless>
                   </PermissionsGate>
                 </Box>
-                <Box>
+                <Box sx={{ display: "flex", gap: 1 }}>
+                  <When condition={canDelete}>
+                    <Button
+                      color="error"
+                      variant="outlined"
+                      onClick={() => setShowDeleteModal(true)}
+                      loading={isDeletingPackage}
+                    >
+                      Delete
+                    </Button>
+                  </When>
                   <PermissionsGate
                     scopes={[ACCOUNT_USER_PERMISSIONS.SUBMIT_PACKAGE]}
                   >
@@ -691,6 +740,14 @@ export default function SubmissionPage() {
             proceedWithSubmission();
           }}
           onCancel={() => setShowOfficialModal(false)}
+        />
+      )}
+      {showDeleteModal && (
+        <DeleteSubmissionModal
+          submissionName={submissionPackage.name}
+          onConfirm={handleDeleteSubmission}
+          onCancel={() => setShowDeleteModal(false)}
+          isDeleting={isDeletingPackage}
         />
       )}
       {showWithdrawModal && (
