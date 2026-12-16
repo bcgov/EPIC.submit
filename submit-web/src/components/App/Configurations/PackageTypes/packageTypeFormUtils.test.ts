@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { PackageTypePhase } from "@/models/Package";
 import {
   AdminItemType,
   PackageTypeAdminDetail,
@@ -12,9 +13,11 @@ import {
   buildUpdatePayload,
   disabledPhaseLabels,
   emptyFormValues,
-  endPhasesFor,
   findDuplicate,
+  orderedSelection,
+  phaseRoles,
   phasesFor,
+  roleOfPhase,
   valuesFromDetail,
   workTypesFor,
 } from "./packageTypeFormUtils";
@@ -39,7 +42,12 @@ const lookups: PackageTypeLookups = {
       work_types: [
         {
           name: "Assessment",
-          phases: [phase(1, "DPD Development", 1), phase(2, "Readiness Decision", 2, false), phase(3, "Later", 3)],
+          phases: [
+            phase(1, "DPD Development", 1),
+            phase(2, "Readiness Decision", 2, false),
+            phase(3, "Later", 3),
+            phase(4, "Last", 4),
+          ],
         },
       ],
     },
@@ -55,14 +63,27 @@ const itemType = (id: number, name: string): AdminItemType => ({
   used_folders: [],
 });
 
+const packagePhase = (id: number, name: string, isStart: boolean, isEnd: boolean): PackageTypePhase => ({
+  id,
+  name,
+  sort_order: id,
+  enable_submit: true,
+  is_start: isStart,
+  is_end: isEnd,
+});
+
+const dpdPhases = [
+  packagePhase(1, "DPD Development", true, false),
+  packagePhase(2, "Readiness Decision", false, true),
+];
+
 const values = (overrides: Partial<PackageTypeFormValues> = {}): PackageTypeFormValues => ({
   ...emptyFormValues(),
   package_type_name: " DPD ",
   package_type_title: " Detailed Project Description ",
   ea_act_name: "EA Act (2018)",
   work_type_name: "Assessment",
-  phase_name: "DPD Development",
-  end_phase_name: "Readiness Decision",
+  phase_names: ["DPD Development", "Readiness Decision"],
   phase_label: " Readiness Decision ",
   approval_type: "B",
   versioning_enabled: false,
@@ -81,12 +102,7 @@ const detail = (overrides: Partial<PackageTypeAdminDetail> = {}): PackageTypeAdm
   title: "Detailed Project Description",
   ea_act_name: "EA Act (2018)",
   work_type_name: "Assessment",
-  phase_name: "DPD Development",
-  end_phase_name: "Readiness Decision",
-  start_phase_id: 1,
-  end_phase_id: 2,
-  start_phase_enable_submit: true,
-  end_phase_enable_submit: true,
+  phases: dpdPhases,
   phase_label: "Readiness Decision",
   approval_type: "B",
   versioning_enabled: false,
@@ -106,8 +122,7 @@ describe("valuesFromDetail", () => {
       package_type_title: "Detailed Project Description",
       ea_act_name: "EA Act (2018)",
       work_type_name: "Assessment",
-      phase_name: "DPD Development",
-      end_phase_name: "Readiness Decision",
+      phase_names: ["DPD Development", "Readiness Decision"],
       phase_label: "Readiness Decision",
       approval_type: "B",
       versioning_enabled: false,
@@ -117,17 +132,26 @@ describe("valuesFromDetail", () => {
     });
   });
 
-  it("shows an end phase equal to the start phase as blank", () => {
-    expect(valuesFromDetail(detail({ end_phase_name: "DPD Development" })).end_phase_name).toBe("");
+  it("keeps the middle phases", () => {
+    const result = valuesFromDetail(
+      detail({
+        phases: [
+          packagePhase(1, "DPD Development", true, false),
+          packagePhase(3, "Later", false, false),
+          packagePhase(4, "Last", false, true),
+        ],
+      }),
+    );
+
+    expect(result.phase_names).toEqual(["DPD Development", "Later", "Last"]);
   });
 
-  it("maps phase-less package types and nulls to empty strings", () => {
+  it("maps phase-less package types and nulls to empty values", () => {
     const result = valuesFromDetail(
       detail({
         ea_act_name: null,
         work_type_name: null,
-        phase_name: null,
-        end_phase_name: null,
+        phases: [],
         phase_label: null,
         approval_type: null,
         success_message: null,
@@ -137,8 +161,7 @@ describe("valuesFromDetail", () => {
 
     expect(result).toMatchObject({
       ea_act_name: "",
-      phase_name: "",
-      end_phase_name: "",
+      phase_names: [],
       phase_label: "",
       approval_type: "",
       success_message: "",
@@ -156,8 +179,7 @@ describe("buildCreatePayload", () => {
       package_type_title: "Detailed Project Description",
       ea_act_name: "EA Act (2018)",
       work_type_name: "Assessment",
-      phase_name: "DPD Development",
-      end_phase_name: "Readiness Decision",
+      phase_names: ["DPD Development", "Readiness Decision"],
       phase_label: null,
       mandatory: true,
       approval_type: null,
@@ -170,8 +192,10 @@ describe("buildCreatePayload", () => {
     });
   });
 
-  it("omits the end phase when it is blank", () => {
-    expect(buildCreatePayload(values({ end_phase_name: "" }))).not.toHaveProperty("end_phase_name");
+  it("sends every selected phase, including middle phases", () => {
+    const payload = buildCreatePayload(values({ phase_names: ["DPD Development", "Later", "Last"] }));
+
+    expect(payload.phase_names).toEqual(["DPD Development", "Later", "Last"]);
   });
 });
 
@@ -190,8 +214,7 @@ describe("buildUpdatePayload", () => {
       versioning_enabled: false,
       ea_act_name: "EA Act (2018)",
       work_type_name: "Assessment",
-      phase_name: "DPD Development",
-      end_phase_name: "Readiness Decision",
+      phase_names: ["DPD Development", "Readiness Decision"],
     });
   });
 
@@ -201,71 +224,95 @@ describe("buildUpdatePayload", () => {
     expect(payload).not.toHaveProperty("approval_type");
     expect(payload).not.toHaveProperty("versioning_enabled");
     expect(payload).not.toHaveProperty("ea_act_name");
+    expect(payload).not.toHaveProperty("phase_names");
     expect(payload.package_type_title).toBe("Detailed Project Description");
   });
 
   it("never sends phases for phase-less package types", () => {
     const payload = buildUpdatePayload(values(), { locked: false, hasPhaseRange: false });
 
-    expect(payload).not.toHaveProperty("phase_name");
+    expect(payload).not.toHaveProperty("phase_names");
     expect(payload.approval_type).toBe("B");
-  });
-
-  it("uses the start phase as the end phase when the end is blank", () => {
-    const payload = buildUpdatePayload(values({ end_phase_name: "" }), { locked: false, hasPhaseRange: true });
-
-    expect(payload.end_phase_name).toBe("DPD Development");
   });
 });
 
-
 describe("findDuplicate", () => {
-  const existing: PackageTypeSummary[] = [
-    {
-      ...detail(),
-      item_type_count: 1,
-    } as PackageTypeSummary,
-  ];
+  const existing: PackageTypeSummary[] = [{ ...detail(), item_type_count: 1 } as PackageTypeSummary];
 
-  it("finds a package type with the same name and phase range", () => {
+  it("finds a package type with the same name and phases", () => {
     expect(findDuplicate(values(), existing)?.id).toBe(5);
   });
 
-  it("treats a blank end phase as the start phase", () => {
-    const single = [{ ...existing[0], end_phase_name: "DPD Development" }];
-
-    expect(findDuplicate(values({ end_phase_name: "" }), single)?.id).toBe(5);
+  it("does not depend on the order of the phases", () => {
+    expect(
+      findDuplicate(values({ phase_names: ["Readiness Decision", "DPD Development"] }), existing)?.id,
+    ).toBe(5);
   });
 
-  it("does not match a different name or range", () => {
+  it("does not match a different name or different phases", () => {
     expect(findDuplicate(values({ package_type_name: "IPD" }), existing)).toBeUndefined();
-    expect(findDuplicate(values({ end_phase_name: "Later" }), existing)).toBeUndefined();
+    expect(findDuplicate(values({ phase_names: ["DPD Development", "Later"] }), existing)).toBeUndefined();
+    expect(
+      findDuplicate(values({ phase_names: ["DPD Development", "Later", "Readiness Decision"] }), existing),
+    ).toBeUndefined();
   });
 });
 
 describe("phase lookups", () => {
   it("returns work types and phases for the selection", () => {
     expect(workTypesFor(lookups, "EA Act (2018)").map((item) => item.name)).toEqual(["Assessment"]);
-    expect(phasesFor(lookups, "EA Act (2018)", "Assessment")).toHaveLength(3);
+    expect(phasesFor(lookups, "EA Act (2018)", "Assessment")).toHaveLength(4);
     expect(workTypesFor(lookups, "Unknown")).toEqual([]);
     expect(phasesFor(undefined, "EA Act (2018)", "Assessment")).toEqual([]);
   });
 
-  it("offers only phases that do not precede the start phase as the end", () => {
+  it("lists the selected phases that do not accept submissions", () => {
     const phases = phasesFor(lookups, "EA Act (2018)", "Assessment");
 
-    expect(endPhasesFor(phases, "Readiness Decision").map((item) => item.label)).toEqual([
-      "Readiness Decision",
-      "Later",
-    ]);
-    expect(endPhasesFor(phases, "").length).toBe(3);
+    expect(disabledPhaseLabels(phases, ["DPD Development", "Readiness Decision"])).toEqual(["Readiness Decision"]);
+    expect(disabledPhaseLabels(phases, ["DPD Development", "Later"])).toEqual([]);
+    expect(disabledPhaseLabels(phases, [])).toEqual([]);
+  });
+});
+
+describe("phase roles", () => {
+  const phases = phasesFor(lookups, "EA Act (2018)", "Assessment");
+
+  it("marks the earliest selected phase as the start and the latest as the end", () => {
+    const roles = phaseRoles(phases, ["Last", "DPD Development", "Later"]);
+
+    expect(roles.get("DPD Development")).toBe("start");
+    expect(roles.get("Later")).toBe("middle");
+    expect(roles.get("Last")).toBe("end");
+    expect(roles.has("Readiness Decision")).toBe(false);
   });
 
-  it("lists the phases of a range that do not accept submissions", () => {
-    const phases = phasesFor(lookups, "EA Act (2018)", "Assessment");
+  it("marks a single selected phase as both start and end", () => {
+    expect(phaseRoles(phases, ["Later"]).get("Later")).toBe("start-end");
+  });
 
-    expect(disabledPhaseLabels(phases, "DPD Development", "Readiness Decision")).toEqual(["Readiness Decision"]);
-    expect(disabledPhaseLabels(phases, "DPD Development", "")).toEqual([]);
-    expect(disabledPhaseLabels(phases, "Readiness Decision", "")).toEqual(["Readiness Decision"]);
+  it("gives two phases a start and an end and no middle", () => {
+    const roles = phaseRoles(phases, ["DPD Development", "Last"]);
+
+    expect([...roles.values()]).toEqual(["start", "end"]);
+  });
+
+  it("has no roles when nothing is selected", () => {
+    expect(phaseRoles(phases, []).size).toBe(0);
+  });
+
+  it("keeps the selection in workflow order", () => {
+    expect(orderedSelection(phases, ["Last", "DPD Development", "Later"])).toEqual([
+      "DPD Development",
+      "Later",
+      "Last",
+    ]);
+  });
+
+  it("reads the role of a saved phase from its flags", () => {
+    expect(roleOfPhase(packagePhase(1, "A", true, false))).toBe("start");
+    expect(roleOfPhase(packagePhase(2, "B", false, false))).toBe("middle");
+    expect(roleOfPhase(packagePhase(3, "C", false, true))).toBe("end");
+    expect(roleOfPhase(packagePhase(4, "D", true, true))).toBe("start-end");
   });
 });

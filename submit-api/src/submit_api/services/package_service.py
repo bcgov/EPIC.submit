@@ -514,30 +514,34 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _resolve_package_type(request_data):
         """Find the package type a create request refers to.
 
-        Package type names are not unique, so the type is identified by name plus phases:
+        Package type names are not unique, so the type is identified by name plus a phase. Same-name types never
+        share a phase, so the phase picks one row:
         1. ``type_id`` (internal callers that already hold the row),
-        2. the name with the start and end phase sent by the client,
+        2. the name with the ``phase_id`` sent by the client, which must be one of the type's mapped phases,
         3. the name with the current phase of the work the package belongs to,
         4. the name alone, which must match exactly one package type.
-        Raises BadRequestError when the name is ambiguous, so no package is created on an arbitrary type.
+        Raises BadRequestError when the phase is not mapped or the name is ambiguous, so no package is created
+        on an arbitrary type.
         """
         if request_data.get("type_id"):
             return PackageTypeModel.find_by_id(request_data["type_id"])
         name = request_data.get("type")
-        start_phase_id = request_data.get("start_phase_id")
-        end_phase_id = request_data.get("end_phase_id")
-        if start_phase_id is not None or end_phase_id is not None:
-            return PackageTypeModel.find_by_name_and_phases(name, start_phase_id, end_phase_id)
+        requested_phase_id = request_data.get("phase_id")
+        phase_id = requested_phase_id
+        if phase_id is None:
+            work_id = request_data.get("account_project_work_id")
+            account_project_work = AccountProjectWorkModel.find_by_id(work_id) if work_id else None
+            work = account_project_work.work if account_project_work else None
+            phase_id = work.current_phase_id if work else None
 
-        work_id = request_data.get("account_project_work_id")
-        account_project_work = AccountProjectWorkModel.find_by_id(work_id) if work_id else None
-        work = account_project_work.work if account_project_work else None
-        matches = PackageTypeModel.find_for_work_phase(name, work.current_phase_id if work else None)
+        matches = PackageTypeModel.find_for_work_phase(name, phase_id)
         if len(matches) > 1:
-            raise BadRequestError(
-                f"Package type '{name}' is ambiguous for the work's current phase. Specify the phase range."
-            )
-        return matches[0] if matches else PackageTypeModel.find_unique_by_name(name)
+            raise BadRequestError(f"Package type '{name}' is ambiguous for this phase. Contact support.")
+        if matches:
+            return matches[0]
+        if requested_phase_id is not None:
+            raise BadRequestError(f"Package type '{name}' is not available in this phase.")
+        return PackageTypeModel.find_unique_by_name(name)
 
     @classmethod
     def _create_first_version(cls, session, account_project_id, payload, package_type):
@@ -556,7 +560,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         key = PlanKey.from_condition(selection["type"], selection)
         if key is None:
             raise BadRequestError("Select a condition number and plan name.")
-        package_type = PackageTypeModel.find_by_name_and_phases(key.package_type, None, None)
+        package_type = PackageTypeModel.find_by_name_and_phase_ids(key.package_type, set())
         if not package_type:
             raise BadRequestError("Invalid management plan type.")
         project = AccountProject.find_by_id(account_project_id)

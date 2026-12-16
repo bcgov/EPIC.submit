@@ -75,6 +75,15 @@ const phase = (id: number, label: string, sortOrder: number, enableSubmit = true
   package_type_count: 1,
 });
 
+const packagePhase = (id: number, name: string, isStart: boolean, isEnd: boolean) => ({
+  id,
+  name,
+  sort_order: id,
+  enable_submit: true,
+  is_start: isStart,
+  is_end: isEnd,
+});
+
 const lookups: PackageTypeLookups = {
   approval_types: ["A", "B", "C"],
   item_types: [DPD_ITEM, GEO_ITEM, CHECKLIST_ITEM],
@@ -84,7 +93,11 @@ const lookups: PackageTypeLookups = {
       work_types: [
         {
           name: "Assessment",
-          phases: [phase(1, "DPD Development", 1), phase(2, "Readiness Decision", 2)],
+          phases: [phase(1, "DPD Development", 1), phase(2, "Readiness Decision", 2), phase(3, "Later", 3)],
+        },
+        {
+          name: "Amendment",
+          phases: [phase(9, "Amendment Review", 1)],
         },
       ],
     },
@@ -97,12 +110,7 @@ const detail = (overrides: Partial<PackageTypeAdminDetail> = {}): PackageTypeAdm
   title: "Detailed Project Description",
   ea_act_name: "EA Act (2018)",
   work_type_name: "Assessment",
-  phase_name: "DPD Development",
-  end_phase_name: "Readiness Decision",
-  start_phase_id: 1,
-  end_phase_id: 2,
-  start_phase_enable_submit: true,
-  end_phase_enable_submit: true,
+  phases: [packagePhase(1, "DPD Development", true, false), packagePhase(2, "Readiness Decision", false, true)],
   phase_label: "Readiness Decision",
   approval_type: "B",
   versioning_enabled: false,
@@ -138,6 +146,8 @@ const choose = (name: string, option: string | RegExp) => {
   fireEvent.click(screen.getByRole("option", { name: option }));
 };
 
+const tick = (phaseName: string) => fireEvent.click(screen.getByRole("checkbox", { name: phaseName }));
+
 const submit = (label: string) => fireEvent.click(screen.getByRole("button", { name: label }));
 
 describe("PackageTypeForm: create", () => {
@@ -158,19 +168,67 @@ describe("PackageTypeForm: create", () => {
     expect(createMutate).not.toHaveBeenCalled();
   });
 
-  it("narrows the phase choices as the selection is made", () => {
+  it("lists the phases of the chosen work type and marks the start and the end", () => {
     render(<PackageTypeForm />);
 
     expect(screen.getByRole("combobox", { name: "Work type" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Select a work type to see its phases.")).toBeInTheDocument();
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "Readiness Decision");
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "End phase" }));
 
-    const options = screen.getAllByRole("option").map((option) => option.textContent);
-    expect(options).toEqual(["Same as the start phase", "Readiness Decision"]);
+    expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label") ?? box.closest("label")?.textContent))
+      .toEqual(["DPD Development", "Readiness Decision", "Later"]);
+    expect(screen.getByRole("checkbox", { name: "Later" })).not.toBeChecked();
+    expect(screen.queryByText("Start phase:", { exact: false })).not.toBeInTheDocument();
+
+    tick("Later");
+    expect(screen.getByText("Start and end")).toBeInTheDocument();
+
+    tick("DPD Development");
+    expect(screen.getByText("Start")).toBeInTheDocument();
+    expect(screen.getByText("End")).toBeInTheDocument();
+    expect(screen.queryByText("Start and end")).not.toBeInTheDocument();
   });
 
+  it("marks the phases between the start and the end as middle phases", () => {
+    render(<PackageTypeForm />);
+    choose("EA Act", "EA Act (2018)");
+    choose("Work type", "Assessment");
+
+    tick("Later");
+    tick("DPD Development");
+    tick("Readiness Decision");
+
+    const group = within(screen.getByRole("group", { name: "Phases" }));
+    expect(group.getByText("Start")).toBeInTheDocument();
+    expect(group.getByText("Middle")).toBeInTheDocument();
+    expect(group.getByText("End")).toBeInTheDocument();
+    expect(group.getByText(/Start phase:/)).toHaveTextContent("Start phase: DPD Development. End phase: Later.");
+  });
+
+  it("clears the phases when the work type changes", () => {
+    render(<PackageTypeForm />);
+    choose("EA Act", "EA Act (2018)");
+    choose("Work type", "Assessment");
+    tick("DPD Development");
+
+    choose("Work type", "Amendment");
+
+    expect(screen.queryByRole("checkbox", { name: "DPD Development" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Amendment Review" })).not.toBeChecked();
+
+    choose("Work type", "Assessment");
+
+    expect(screen.getByRole("checkbox", { name: "DPD Development" })).not.toBeChecked();
+  });
+
+  it("asks for at least one phase", async () => {
+    render(<PackageTypeForm />);
+
+    submit("Create package type");
+
+    expect(await screen.findByText("Select at least one phase.")).toBeInTheDocument();
+  });
   it("creates a package type from the entered values", async () => {
     render(<PackageTypeForm />);
 
@@ -180,8 +238,8 @@ describe("PackageTypeForm: create", () => {
     choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
-    choose("End phase", "Readiness Decision");
+    tick("DPD Development");
+    tick("Readiness Decision");
     choose("Add an item type", "Detailed Project Description (Document upload)");
     choose("Add an item type", "Geospatial Information (Document upload)");
     fireEvent.click(within(screen.getByRole("group", { name: "Geospatial Information" })).getByRole("switch"));
@@ -196,8 +254,7 @@ describe("PackageTypeForm: create", () => {
         package_type_title: "Detailed Project Description",
         ea_act_name: "EA Act (2018)",
         work_type_name: "Assessment",
-        phase_name: "DPD Development",
-        end_phase_name: "Readiness Decision",
+        phase_names: ["DPD Development", "Readiness Decision"],
         phase_label: "Readiness Decision",
         mandatory: false,
         approval_type: "B",
@@ -222,7 +279,7 @@ describe("PackageTypeForm: create", () => {
     choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
+    tick("DPD Development");
     choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
@@ -233,7 +290,7 @@ describe("PackageTypeForm: create", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("refuses to overwrite a package type with the same name and phase range", async () => {
+  it("refuses to overwrite a package type with the same name and phases", async () => {
     setup({ existing: [detail() as unknown as PackageTypeSummary] });
     render(<PackageTypeForm />);
 
@@ -242,8 +299,8 @@ describe("PackageTypeForm: create", () => {
     choose("Approval type", /^Type B: verify, then acknowledge/);
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
-    choose("End phase", "Readiness Decision");
+    tick("DPD Development");
+    tick("Readiness Decision");
     choose("Add an item type", "Detailed Project Description (Document upload)");
     submit("Create package type");
 
@@ -320,8 +377,7 @@ describe("PackageTypeForm: edit", () => {
         versioning_enabled: false,
         ea_act_name: "EA Act (2018)",
         work_type_name: "Assessment",
-        phase_name: "DPD Development",
-        end_phase_name: "Readiness Decision",
+        phase_names: ["DPD Development", "Readiness Decision"],
       },
     });
 
@@ -457,7 +513,7 @@ describe("PackageTypeForm: edit", () => {
 
     expect(
       screen.getByText(
-        "3 packages use this package type. You can't change its approval type, versioning or phase range, or remove item types those packages contain.",
+        "3 packages use this package type. You can't change its approval type, versioning or phases, or remove item types those packages contain.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Approval type" })).toHaveAttribute("aria-disabled", "true");
@@ -471,7 +527,7 @@ describe("PackageTypeForm: edit", () => {
     const { data } = updateMutate.mock.calls[0][0];
     expect(data).not.toHaveProperty("approval_type");
     expect(data).not.toHaveProperty("versioning_enabled");
-    expect(data).not.toHaveProperty("phase_name");
+    expect(data).not.toHaveProperty("phase_names");
     expect(data.mandatory).toBe(true);
   });
 
@@ -480,16 +536,13 @@ describe("PackageTypeForm: edit", () => {
       detailData: detail({
         ea_act_name: null,
         work_type_name: null,
-        phase_name: null,
-        end_phase_name: null,
-        start_phase_id: null,
-        end_phase_id: null,
+        phases: [],
       }),
     });
 
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(screen.getByText(/not tied to a phase range/)).toBeInTheDocument();
+    expect(screen.getByText(/not tied to any phases/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "EA Act" })).not.toBeInTheDocument();
   });
 
@@ -548,8 +601,8 @@ describe("PackageTypeForm: phases that do not accept submissions", () => {
 
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
-    choose("End phase", "Readiness Decision");
+    tick("DPD Development");
+    tick("Readiness Decision");
 
     expect(
       screen.getByText(
@@ -581,8 +634,8 @@ describe("PackageTypeForm: phases that do not accept submissions", () => {
 
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
-    choose("End phase", "Readiness Decision");
+    tick("DPD Development");
+    tick("Readiness Decision");
 
     expect(screen.getByText(/Submissions are off for DPD Development and Readiness Decision, so/)).toBeInTheDocument();
   });
@@ -598,7 +651,7 @@ describe("PackageTypeForm: approval type and versioning", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Title" } });
     choose("EA Act", "EA Act (2018)");
     choose("Work type", "Assessment");
-    choose("Start phase", "DPD Development");
+    tick("DPD Development");
     choose("Add an item type", "Detailed Project Description (Document upload)");
   };
   const BLOCKED =
@@ -634,10 +687,7 @@ describe("PackageTypeForm: approval type and versioning", () => {
         versioning_enabled: true,
         ea_act_name: null,
         work_type_name: null,
-        phase_name: null,
-        end_phase_name: null,
-        start_phase_id: null,
-        end_phase_id: null,
+        phases: [],
       }),
     });
     render(<PackageTypeForm packageTypeId={5} />);
@@ -779,13 +829,34 @@ describe("PackageTypeForm: round 2", () => {
     expect(updateMutate.mock.calls[0][0].data.approval_type).toBeNull();
   });
 
-  it("shows Same as the start phase as the end phase label", () => {
-    setup({ detailData: detail({ end_phase_name: null }) });
+  it("shows the saved phases ticked, with the start and the end marked", () => {
+    setup({
+      detailData: detail({
+        phases: [
+          packagePhase(1, "DPD Development", true, false),
+          packagePhase(3, "Later", false, true),
+        ],
+      }),
+    });
     render(<PackageTypeForm packageTypeId={5} />);
 
-    expect(screen.getByRole("combobox", { name: "End phase" })).toHaveTextContent("Same as the start phase");
+    expect(screen.getByRole("checkbox", { name: "DPD Development" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Later" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Readiness Decision" })).not.toBeChecked();
+    expect(screen.getByText("Start")).toBeInTheDocument();
+    expect(screen.getByText("End")).toBeInTheDocument();
   });
 
+  it("saves an added middle phase", async () => {
+    setup({ detailData: detail() });
+    render(<PackageTypeForm packageTypeId={5} />);
+
+    tick("Later");
+    submit("Save changes");
+
+    await waitFor(() => expect(updateMutate).toHaveBeenCalled());
+    expect(updateMutate.mock.calls[0][0].data.phase_names).toEqual(["DPD Development", "Readiness Decision", "Later"]);
+  });
   it("moves focus to the saved-with-warnings notice", async () => {
     setup({ detailData: detail() });
     render(<PackageTypeForm packageTypeId={5} />);

@@ -18,7 +18,7 @@ const mutate = vi.fn();
 
 const EXPORT = {
   format: "epic-submit.package-type",
-  version: 1,
+  version: 2,
   package_type: { name: "DPD", title: "Detailed Project Description", item_types: [] },
 };
 
@@ -32,8 +32,7 @@ const preview = (overrides: Partial<PackageTypeImportResult> = {}): PackageTypeI
     phase_range: {
       ea_act_name: "EA Act (2018)",
       work_type_name: "Assessment",
-      start_phase_name: "DPD Development",
-      end_phase_name: "Readiness Decision",
+      phase_names: ["DPD Development", "Review", "Readiness Decision"],
     },
   },
   changes: ["New package type.", "Item types: Table of Responses (required)."],
@@ -72,7 +71,7 @@ describe("ImportPackageTypeDialog", () => {
 
     expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
     expect(screen.getByText("Detailed Project Description (system name: DPD)")).toBeInTheDocument();
-    expect(screen.getByText("EA Act (2018) / Assessment: DPD Development → Readiness Decision")).toBeInTheDocument();
+    expect(screen.getByText("EA Act (2018) / Assessment: DPD Development → Review → Readiness Decision")).toBeInTheDocument();
     expect(screen.getByText("A new package type will be created.")).toBeInTheDocument();
     expect(screen.getByText("New item type")).toBeInTheDocument();
     expect(screen.getByText("Unchanged")).toBeInTheDocument();

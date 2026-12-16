@@ -5,9 +5,8 @@ from faker import Faker
 from marshmallow import ValidationError
 import pytest
 
-from submit_api.models.package_type import PackageType
 from tests.utilities.factory_utils import (
-    factory_project_model, factory_track_phase, factory_track_work)
+    factory_package_type, factory_project_model, factory_track_phase, factory_track_work)
 
 
 BASE_URL = "/api/staff/package-types"
@@ -19,7 +18,7 @@ def _payload(phase, **overrides):
     payload = {
         "ea_act_name": phase.ea_act_name,
         "work_type_name": phase.work_type_name,
-        "phase_name": phase.name,
+        "phase_names": [phase.name],
         "package_type_name": f"PT {fake.uuid4()}",
         "package_type_title": "Integration Package Type",
         "item_types": [{"id": 1}],
@@ -31,8 +30,7 @@ def _payload(phase, **overrides):
 def test_get_package_types_by_phase(session, client, auth_header):
     """Package types attached to a phase are listed."""
     phase = factory_track_phase(session)
-    session.add(PackageType(name="Phase PT", title="Phase PT", start_phase_id=phase.id, end_phase_id=phase.id))
-    session.flush()
+    factory_package_type(session, name="Phase PT", title="Phase PT", phases=[phase])
 
     response = client.get(f"{BASE_URL}/phase/{phase.id}", headers=auth_header)
 
@@ -50,8 +48,7 @@ def test_get_package_types_by_project(session, client, auth_header):
     phase = factory_track_phase(session)
     project = factory_project_model(name="PT Project", proponent_id=fake.random_int(100000, 999999))
     factory_track_work(session, project.id, phase_id=phase.id)
-    session.add(PackageType(name="Project PT", title="Project PT", start_phase_id=phase.id, end_phase_id=phase.id))
-    session.flush()
+    factory_package_type(session, name="Project PT", title="Project PT", phases=[phase])
 
     response = client.get(f"{BASE_URL}/project/{project.id}", headers=auth_header)
 
@@ -59,13 +56,25 @@ def test_get_package_types_by_project(session, client, auth_header):
     assert "Project PT" in [p["name"] for p in response.get_json()]
 
 
+def test_get_package_types_by_project_includes_type_for_a_middle_phase(session, client, auth_header):
+    """A work in a phase between the start and end phase is offered the package type."""
+    start, middle, end = (factory_track_phase(session) for _ in range(3))
+    project = factory_project_model(name="Middle Phase", proponent_id=fake.random_int(100000, 999999))
+    factory_track_work(session, project.id, phase_id=middle.id)
+    factory_package_type(session, name="Middle PT", title="Middle PT", phases=[start, middle, end])
+
+    response = client.get(f"{BASE_URL}/project/{project.id}", headers=auth_header)
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Middle PT" in [p["name"] for p in response.get_json()]
+
+
 def test_get_package_types_by_project_ignores_phase_without_enable_submit(session, client, auth_header):
     """Package types are not offered for a work whose phase has enable_submit off."""
     phase = factory_track_phase(session, enable_submit=False)
     project = factory_project_model(name="Disabled Phase", proponent_id=fake.random_int(100000, 999999))
     factory_track_work(session, project.id, phase_id=phase.id)
-    session.add(PackageType(name="Disabled PT", title="Disabled PT", start_phase_id=phase.id, end_phase_id=phase.id))
-    session.flush()
+    factory_package_type(session, name="Disabled PT", title="Disabled PT", phases=[phase])
 
     response = client.get(f"{BASE_URL}/project/{project.id}", headers=auth_header)
 
@@ -76,8 +85,7 @@ def test_get_package_types_by_project_ignores_phase_without_enable_submit(sessio
 def test_get_package_types_by_phase_empty_when_enable_submit_off(session, client, auth_header):
     """The phase endpoint returns nothing for a phase with enable_submit off."""
     phase = factory_track_phase(session, enable_submit=False)
-    session.add(PackageType(name="Off PT", title="Off PT", start_phase_id=phase.id, end_phase_id=phase.id))
-    session.flush()
+    factory_package_type(session, name="Off PT", title="Off PT", phases=[phase])
 
     response = client.get(f"{BASE_URL}/phase/{phase.id}", headers=auth_header)
 
@@ -113,48 +121,48 @@ def test_create_package_type_with_phase(session, client, auth_header):
     assert response.status_code == HTTPStatus.OK
     data = response.get_json()
     assert data["created"] is True
-    assert data["start_phase_id"] == phase.id
-    assert data["end_phase_id"] == phase.id
+    assert data["phases"] == [{
+        "id": phase.id, "name": "Display Phase", "sort_order": phase.sort_order, "enable_submit": True,
+        "is_start": True, "is_end": True}]
     assert data["approval_type"] == "A"
     assert data["item_type_ids"] == [1]
-    assert data["phase_name"] == "Display Phase"
 
 
-def test_create_package_type_with_phase_range_and_label(session, client, auth_header):
-    """A package type can span a start and end phase and carry a display label."""
+def test_create_package_type_with_several_phases_and_label(session, client, auth_header):
+    """A package type can span a start, middle and end phase and carry a display label."""
     start = factory_track_phase(session, name="Pre-EA", work_type_id=7)
+    middle = factory_track_phase(session, name="Mid Phase", work_type_id=7)
     end = factory_track_phase(session, name="Early Engagement", work_type_id=7)
-    payload = _payload(start, end_phase_name=end.name, phase_label="Pre-EA/Early Engagement")
+    payload = _payload(start, phase_names=[end.name, start.name, middle.name], phase_label="Pre-EA/Early Engagement")
 
     response = client.post(BASE_URL, json=payload, headers=auth_header)
 
     assert response.status_code == HTTPStatus.OK
     data = response.get_json()
-    assert data["start_phase_id"] == start.id
-    assert data["end_phase_id"] == end.id
+    assert [(p["id"], p["is_start"], p["is_end"]) for p in data["phases"]] == [
+        (start.id, True, False), (middle.id, False, False), (end.id, False, True)]
     assert data["phase_label"] == "Pre-EA/Early Engagement"
-    assert data["end_phase_name"] == "Early Engagement"
 
-    for phase in (start, end):
+    for phase in (start, middle, end):
         listed = client.get(f"{BASE_URL}/phase/{phase.id}", headers=auth_header).get_json()
         assert data["name"] in [p["name"] for p in listed]
 
 
-def test_create_package_type_defaults_end_phase_to_start(session, client, auth_header):
-    """Omitting end_phase_name makes the package type a single-phase type."""
+def test_create_package_type_with_one_phase_is_start_and_end(session, client, auth_header):
+    """A single phase is both the start and the end phase."""
     phase = factory_track_phase(session)
 
     data = client.post(BASE_URL, json=_payload(phase), headers=auth_header).get_json()
 
-    assert data["start_phase_id"] == data["end_phase_id"] == phase.id
+    assert [(p["id"], p["is_start"], p["is_end"]) for p in data["phases"]] == [(phase.id, True, True)]
     assert data["phase_label"] is None
 
 
-def test_create_package_type_unknown_end_phase_fails(session, client, auth_header):
-    """An unknown end phase is reported as an error."""
+def test_create_package_type_unknown_phase_in_the_list_fails(session, client, auth_header):
+    """An unknown phase among several is reported as an error."""
     phase = factory_track_phase(session)
     with pytest.raises(ValueError):
-        client.post(BASE_URL, json=_payload(phase, end_phase_name="Does Not Exist"), headers=auth_header)
+        client.post(BASE_URL, json=_payload(phase, phase_names=[phase.name, "Does Not Exist"]), headers=auth_header)
 
 
 def test_create_package_type_label_without_phase_is_rejected(session, client, auth_header):
@@ -165,6 +173,30 @@ def test_create_package_type_label_without_phase_is_rejected(session, client, au
     }
     with pytest.raises(ValidationError):
         client.post(BASE_URL, json=payload, headers=auth_header)
+
+
+def test_create_package_type_phase_names_without_act_is_rejected(session, client, auth_header):
+    """Phase names need the EA Act and work type to be resolved."""
+    payload = {
+        "package_type_name": "X", "package_type_title": "X", "phase_names": ["Some phase"],
+        "item_types": [{"id": 1}],
+    }
+    with pytest.raises(ValidationError):
+        client.post(BASE_URL, json=payload, headers=auth_header)
+
+
+def test_create_package_type_sharing_a_middle_phase_with_same_name_is_a_conflict(session, client, auth_header):
+    """A same-name package type cannot reuse any phase of an existing one, including a middle phase."""
+    first, second, third, fourth = (factory_track_phase(session) for _ in range(4))
+    name = f"Shared {fake.uuid4()}"
+    created = client.post(BASE_URL, json=_payload(
+        first, package_type_name=name, phase_names=[first.name, second.name, third.name]), headers=auth_header)
+    assert created.status_code == HTTPStatus.OK
+
+    response = client.post(BASE_URL, json=_payload(
+        second, package_type_name=name, phase_names=[second.name, fourth.name]), headers=auth_header)
+
+    assert response.status_code == HTTPStatus.CONFLICT
 
 
 def test_create_package_type_without_phase_and_new_item_type(session, client, auth_header):
@@ -180,9 +212,7 @@ def test_create_package_type_without_phase_and_new_item_type(session, client, au
 
     assert response.status_code == HTTPStatus.OK
     data = response.get_json()
-    assert data["start_phase_id"] is None
-    assert data["end_phase_id"] is None
-    assert data["phase_name"] is None
+    assert data["phases"] == []
     assert [i["name"] for i in data["created_item_types"]] == [item_name]
 
 
@@ -222,7 +252,7 @@ def test_update_existing_package_type(session, client, auth_header):
 def test_create_package_type_unknown_phase_fails(session, client, auth_header):
     """An unknown phase is reported as an error."""
     payload = {
-        "ea_act_name": "Nope", "work_type_name": "Nope", "phase_name": "Nope",
+        "ea_act_name": "Nope", "work_type_name": "Nope", "phase_names": ["Nope"],
         "package_type_name": "X", "package_type_title": "X", "item_types": [{"id": 1}],
     }
     with pytest.raises(ValueError):

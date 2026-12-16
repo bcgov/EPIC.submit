@@ -60,10 +60,12 @@ def test_phase_label_none_when_no_package_type_has_label():
 
 
 def _range_type(start_id, end_id, end_name="Early Engagement", end_display_name=None):
-    """Build an in-memory package type with a start phase id and an end phase."""
-    return PackageType(
-        name="R", start_phase_id=start_id, end_phase_id=end_id,
-        end_phase=TrackPhase(id=end_id, name=end_name, display_name=end_display_name))
+    """Build an in-memory package type mapped to a start phase and an end phase."""
+    start = TrackPhase(id=start_id, name="Start", sort_order=1)
+    end = TrackPhase(id=end_id, name=end_name, display_name=end_display_name, sort_order=2)
+    package_type = PackageType(name="R")
+    package_type.set_phases([start, end] if start_id != end_id else [start])
+    return package_type
 
 
 def test_awaiting_phase_name_is_end_phase_when_work_is_only_in_start_phase():
@@ -89,6 +91,26 @@ def test_awaiting_phase_name_none_when_work_is_in_the_end_phase():
 
     with patch.object(PackageType, "find_by_phase_id", return_value=[_range_type(5, 6)]):
         assert work.awaiting_phase_name is None
+
+
+def test_awaiting_phase_name_none_when_work_is_in_a_middle_phase():
+    """A work in a middle phase is not told to wait for the end phase, as for any phase other than the start."""
+    start, middle, end = (TrackPhase(id=i, name=f"P{i}", sort_order=i) for i in (5, 6, 7))
+    package_type = PackageType(name="R")
+    package_type.set_phases([start, middle, end])
+    work = TrackWork(id=11, project_id=10, current_phase_id=6)
+    with patch.object(PackageType, "find_by_phase_id", return_value=[package_type]):
+        assert work.awaiting_phase_name is None
+
+
+def test_awaiting_phase_name_is_end_phase_for_a_type_with_middle_phases():
+    """In the start phase of a multi-phase type, the awaiting phase is still the end phase."""
+    start, middle, end = (TrackPhase(id=i, name=f"P{i}", sort_order=i) for i in (5, 6, 7))
+    package_type = PackageType(name="R")
+    package_type.set_phases([start, middle, end])
+    work = TrackWork(id=12, project_id=10, current_phase_id=5)
+    with patch.object(PackageType, "find_by_phase_id", return_value=[package_type]):
+        assert work.awaiting_phase_name == "P7"
 
 
 def test_awaiting_phase_name_none_for_single_phase_type_and_no_phase():

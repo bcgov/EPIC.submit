@@ -8,14 +8,14 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from submit_api.enums.package_type import FINISHED_PACKAGE_STATUS_NAMES, PackageApprovalType
 from submit_api.exceptions import ResourceNotFoundError
-from submit_api.models import AccountProjectWork, Package, PackageType, UpdateRequest
+from submit_api.models import AccountProjectWork, Package, UpdateRequest
 from submit_api.models.package import PackageStatus
 from submit_api.models.update_request import UpdateRequestStatus
 from submit_api.services.invitation_service import InvitationService
 from submit_api.services.work_phase_sync_service import WorkPhaseSyncError, WorkPhaseSyncService
 from tests.utilities.factory_utils import (
-    factory_account_model, factory_account_project_model, factory_package_model, factory_project_model,
-    factory_track_phase, factory_track_work, factory_user_model)
+    factory_account_model, factory_account_project_model, factory_package_model, factory_package_type,
+    factory_project_model, factory_track_phase, factory_track_work, factory_user_model)
 
 
 class Scenario:
@@ -39,14 +39,10 @@ class Scenario:
     def package_type(self, approval_type=None, mandatory=False, with_phases=True):
         """Create a package type bound (or not) to the scenario's start/end phase."""
         self._type_count += 1
-        package_type = PackageType(
-            name=f"Archive type {self.work.id}-{self._type_count}", title="Archive type",
-            start_phase_id=self.start_phase.id if with_phases else None,
-            end_phase_id=self.end_phase.id if with_phases else None,
+        return factory_package_type(
+            self.session, name=f"Archive type {self.work.id}-{self._type_count}", title="Archive type",
+            phases=[self.start_phase, self.end_phase] if with_phases else [],
             approval_type=approval_type, mandatory=mandatory)
-        self.session.add(package_type)
-        self.session.flush()
-        return package_type
 
     def package(self, package_type, status, linked_to_work=True, **kwargs):
         """Create a package of the type, linked to the work, with the given status names."""
@@ -80,6 +76,18 @@ def test_package_in_phase_range_is_not_archived(session, current_phase):
     """A package is kept while the work is in the start or the end phase."""
     scenario = Scenario(session, current_phase=current_phase)
     package = scenario.package(scenario.package_type(PackageApprovalType.A), ["APPROVED"])
+
+    assert WorkPhaseSyncService.archive_out_of_phase_packages(scenario.work.id) == 0
+    assert _archived(package) is None
+
+
+def test_package_in_a_middle_phase_is_not_archived(session):
+    """A package is kept while the work is in a phase between the start and the end phase."""
+    scenario = Scenario(session, current_phase="end")
+    package_type = factory_package_type(
+        session, name="Middle type", phases=[scenario.start_phase, scenario.end_phase, scenario.next_phase],
+        approval_type=PackageApprovalType.A)
+    package = scenario.package(package_type, ["APPROVED"])
 
     assert WorkPhaseSyncService.archive_out_of_phase_packages(scenario.work.id) == 0
     assert _archived(package) is None
@@ -243,14 +251,11 @@ class TestReconcileWork:
     def _mandatory_type(scenario, name=None, end_phase=None):
         """Create a mandatory package type that starts in the scenario's next phase."""
         scenario._type_count += 1
-        package_type = PackageType(
-            name=name or f"Mandatory type {scenario.work.id}-{scenario._type_count}", title="Mandatory",
-            start_phase_id=scenario.next_phase.id,
-            end_phase_id=(end_phase or factory_track_phase(scenario.session)).id,
+        return factory_package_type(
+            scenario.session, name=name or f"Mandatory type {scenario.work.id}-{scenario._type_count}",
+            title="Mandatory",
+            phases=[scenario.next_phase, end_phase or factory_track_phase(scenario.session)],
             mandatory=True, approval_type=PackageApprovalType.B)
-        scenario.session.add(package_type)
-        scenario.session.flush()
-        return package_type
 
     @staticmethod
     def _packages_of_type(scenario, package_type):
@@ -288,11 +293,9 @@ class TestReconcileWork:
         """Two package types with one name but different phase ranges: the one for the phase is created."""
         scenario = Scenario(session)
         mandatory = self._mandatory_type(scenario, name="Shared name")
-        other = PackageType(
-            name="Shared name", title="Other", start_phase_id=scenario.start_phase.id,
-            end_phase_id=scenario.end_phase.id, mandatory=False)
-        session.add(other)
-        session.flush()
+        other = factory_package_type(
+            session, name="Shared name", title="Other",
+            phases=[scenario.start_phase, scenario.end_phase], mandatory=False)
 
         WorkPhaseSyncService.reconcile_work(scenario.work.id)
 

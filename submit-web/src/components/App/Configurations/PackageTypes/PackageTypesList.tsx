@@ -16,21 +16,19 @@ import { SubmitLink } from "@/components/Shared/Text/SubmitLink";
 import { useGetAdminPackageTypes } from "@/hooks/api/usePackageTypeAdmin";
 import { PackageTypeSummary } from "@/models/PackageTypeAdmin";
 import { ImportPackageTypeDialog } from "./ImportPackageTypeDialog";
+import { PhaseSummary } from "./PhaseSummary";
 
 const ALL_WORK_TYPES = "";
-const NO_PHASE = "No phase range";
+const NO_PHASE = "No phases";
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
-const phaseRange = (row: PackageTypeSummary) => {
-  if (!row.phase_name) return NO_PHASE;
-  return row.end_phase_name && row.end_phase_name !== row.phase_name
-    ? `${row.phase_name} → ${row.end_phase_name}`
-    : row.phase_name;
-};
+/** The phases in workflow order as text, for sorting and searching. */
+const phaseText = (row: PackageTypeSummary) =>
+  row.phases.length ? row.phases.map((phase) => phase.name).join(", ") : NO_PHASE;
 
 const hidesPackageType = (row: PackageTypeSummary) =>
-  row.start_phase_enable_submit === false || row.end_phase_enable_submit === false;
+  row.phases.some((phase) => !phase.enable_submit);
 
 export const PackageTypesList = () => {
   const navigate = useNavigate();
@@ -52,7 +50,7 @@ export const PackageTypesList = () => {
     return data.filter((row) => {
       if (workType && row.work_type_name !== workType) return false;
       if (!search) return true;
-      return [row.name, row.title, row.work_type_name, row.ea_act_name, phaseRange(row)]
+      return [row.name, row.title, row.work_type_name, row.ea_act_name, phaseText(row)]
         .filter(Boolean)
         .some((value) => normalize(String(value)).includes(search));
     });
@@ -88,10 +86,10 @@ export const PackageTypesList = () => {
         label: "Phases",
         width: "20%",
         sortable: true,
-        getValue: (row) => phaseRange(row),
+        getValue: (row) => phaseText(row),
         renderCell: (row) => (
           <Stack direction="column" spacing={0.5} sx={{ alignItems: "flex-start" }}>
-            <span>{phaseRange(row)}</span>
+            <PhaseSummary phases={row.phases} />
             {hidesPackageType(row) && <StatusChip label="Submissions off" theme="warning" />}
           </Stack>
         ),

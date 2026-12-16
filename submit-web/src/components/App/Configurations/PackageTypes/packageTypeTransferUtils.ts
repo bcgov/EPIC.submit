@@ -1,7 +1,8 @@
 import {
   PACKAGE_TYPE_EXPORT_FORMAT,
-  PACKAGE_TYPE_EXPORT_VERSION,
+  PACKAGE_TYPE_SUPPORTED_EXPORT_VERSIONS,
   PackageTypeExport,
+  PackageTypePhaseRange,
 } from "@/models/PackageTypeAdmin";
 
 const slug = (value: string) =>
@@ -10,15 +11,22 @@ const slug = (value: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+/** The phase names of a range in workflow order, whether the file is version 1 or version 2. */
+export const phaseNamesOf = (range: PackageTypePhaseRange): string[] => {
+  if (range.phase_names?.length) return range.phase_names;
+  const start = range.start_phase_name ?? "";
+  return range.end_phase_name && range.end_phase_name !== start ? [start, range.end_phase_name] : [start];
+};
+
 /** File name such as `package-type-dpd-dpd-development.json`, so exports of same-named types differ. */
 export const exportFileName = (file: PackageTypeExport): string => {
   const { name, phase_range: range } = file.package_type;
   const parts = ["package-type", slug(name)];
   if (range) {
-    parts.push(slug(range.start_phase_name));
-    if (range.end_phase_name && range.end_phase_name !== range.start_phase_name) {
-      parts.push(slug(range.end_phase_name));
-    }
+    const names = phaseNamesOf(range);
+    parts.push(slug(names[0]));
+    const last = names[names.length - 1];
+    if (last !== names[0]) parts.push(slug(last));
   }
   return `${parts.filter(Boolean).join("-")}.json`;
 };
@@ -56,21 +64,17 @@ export const parseExport = (text: string): ParsedExport => {
   if (candidate.format !== PACKAGE_TYPE_EXPORT_FORMAT || !candidate.package_type) {
     return { ok: false, error: "The file is not a package type export." };
   }
-  if (candidate.version !== PACKAGE_TYPE_EXPORT_VERSION) {
+  if (!PACKAGE_TYPE_SUPPORTED_EXPORT_VERSIONS.includes(candidate.version as number)) {
     return {
       ok: false,
-      error: `The file uses export version ${String(candidate.version)}; this environment reads version ${PACKAGE_TYPE_EXPORT_VERSION}.`,
+      error: `The file uses export version ${String(candidate.version)}; this environment reads versions ${PACKAGE_TYPE_SUPPORTED_EXPORT_VERSIONS.join(" and ")}.`,
     };
   }
   return { ok: true, file: candidate as PackageTypeExport };
 };
 
-/** Readable phase range of an export or import result. */
+/** Readable phases of an export or import result, in workflow order. */
 export const describePhaseRange = (range: PackageTypeExport["package_type"]["phase_range"]): string => {
-  if (!range) return "No phase range";
-  const phases =
-    range.end_phase_name && range.end_phase_name !== range.start_phase_name
-      ? `${range.start_phase_name} → ${range.end_phase_name}`
-      : range.start_phase_name;
-  return `${range.ea_act_name} / ${range.work_type_name}: ${phases}`;
+  if (!range) return "No phases";
+  return `${range.ea_act_name} / ${range.work_type_name}: ${phaseNamesOf(range).join(" → ")}`;
 };

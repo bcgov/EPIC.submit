@@ -14,14 +14,15 @@ class TestFoldImpact:
     """Combining work counts and package type ranges."""
 
     def test_counts_works_and_distinct_package_types_per_phase(self):
-        """A package type counts once per phase, also when its start and end phase are the same."""
+        """A package type counts once per phase it is mapped to, including middle phases."""
         impact = TrackPhaseAdminService.fold_impact(
             {1: 3},
-            [(10, 1, 2), (11, 1, 1), (12, None, None), (13, None, 2)])
+            [(10, 1), (10, 2), (10, 3), (11, 1), (13, 2), (13, 2)])
 
         assert impact == {
             1: {'work_count': 3, 'package_type_count': 2},
             2: {'work_count': 0, 'package_type_count': 2},
+            3: {'work_count': 0, 'package_type_count': 1},
         }
 
     def test_phases_with_nothing_attached_are_absent(self):

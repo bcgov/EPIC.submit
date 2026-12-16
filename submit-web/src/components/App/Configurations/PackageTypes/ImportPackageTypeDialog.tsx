@@ -32,7 +32,7 @@ type ImportPackageTypeDialogProps = Readonly<{
 
 const ACTION_TEXT: Record<PackageTypeImportResult["action"], string> = {
   created: "A new package type will be created.",
-  updated: "The existing package type with this system name and phase range will be updated.",
+  updated: "The existing package type with this system name and phases will be updated.",
   unchanged: "The package type already matches this file. Nothing will change.",
 };
 

@@ -40,14 +40,34 @@ class TestResolvePackageType:
         assert result is type_model.find_by_id.return_value
         type_model.find_by_id.assert_called_once_with(3)
 
-    def test_explicit_phases_use_name_and_phase_pair(self, type_model):
-        """Phase ids sent by the client select the exact row."""
-        result = PackageService._resolve_package_type(  # pylint: disable=protected-access
-            {'type': 'IPD', 'start_phase_id': 1, 'end_phase_id': 2})
+    def test_explicit_phase_selects_the_row_mapped_to_it(self, type_model, work_model):
+        """The phase id sent by the client selects the same-name row mapped to that phase."""
+        row = Mock()
+        type_model.find_for_work_phase.return_value = [row]
 
-        assert result is type_model.find_by_name_and_phases.return_value
-        type_model.find_by_name_and_phases.assert_called_once_with('IPD', 1, 2)
+        result = PackageService._resolve_package_type(  # pylint: disable=protected-access
+            {'type': 'IPD', 'phase_id': 7, 'account_project_work_id': 11})
+
+        assert result is row
+        type_model.find_for_work_phase.assert_called_once_with('IPD', 7)
+        work_model.find_by_id.assert_not_called()
         type_model.find_unique_by_name.assert_not_called()
+
+    def test_explicit_phase_not_mapped_to_the_type_is_refused(self, type_model):
+        """A phase that is not one of the type's mapped phases is a 400, not a guess by name."""
+        type_model.find_for_work_phase.return_value = []
+
+        with pytest.raises(BadRequestError, match='not available in this phase'):
+            PackageService._resolve_package_type({'type': 'IPD', 'phase_id': 7})  # pylint: disable=protected-access
+
+        type_model.find_unique_by_name.assert_not_called()
+
+    def test_explicit_phase_matching_several_rows_is_ambiguous(self, type_model):
+        """Two rows mapped to the phase are refused, not guessed."""
+        type_model.find_for_work_phase.return_value = [Mock(), Mock()]
+
+        with pytest.raises(BadRequestError, match='ambiguous'):
+            PackageService._resolve_package_type({'type': 'IPD', 'phase_id': 7})  # pylint: disable=protected-access
 
     def test_work_phase_selects_the_matching_row(self, type_model, work_model):
         """Without phases, the work's current phase picks the same-name row."""

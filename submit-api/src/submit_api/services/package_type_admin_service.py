@@ -15,7 +15,7 @@ from submit_api.services.package_type_service import PackageTypeService
 from submit_api.services.track_phase_admin_service import TrackPhaseAdminService
 
 
-PHASE_FIELDS = ('ea_act_name', 'work_type_name', 'phase_name')
+PHASE_FIELDS = ('ea_act_name', 'work_type_name', 'phase_names')
 MANDATORY_SYNC_WARNING = (
     'Works already in the phase get this package the next time EPIC.submit updates from EPIC.track.'
 )
@@ -160,28 +160,24 @@ class PackageTypeAdminService:
 
     @classmethod
     def _apply_phases(cls, package_type: PackageType, data: dict[str, Any], locked: bool) -> None:
-        """Change the phase range, only while no package uses the package type."""
+        """Change the mapped phases, only while no package uses the package type."""
         if not all(data.get(field) for field in PHASE_FIELDS):
             return
         try:
-            start_phase, end_phase = PackageTypeService._resolve_phases(data)  # pylint: disable=protected-access
+            phases = PackageTypeService._resolve_phases(data)  # pylint: disable=protected-access
         except ValueError as err:
             raise BadRequestError(str(err)) from err
 
-        if (start_phase.id, end_phase.id) == (package_type.start_phase_id, package_type.end_phase_id):
+        phase_ids = {phase.id for phase in phases}
+        if phase_ids == package_type.phase_ids:
             return
-        cls._guard(locked, 'phase range')
-        if None not in (start_phase.sort_order, end_phase.sort_order) and end_phase.sort_order < start_phase.sort_order:
-            raise BadRequestError('The end phase cannot come before the start phase.')
+        cls._guard(locked, 'phases')
 
-        duplicate = PackageType.find_by_name_and_phases(package_type.name, start_phase.id, end_phase.id)
+        duplicate = PackageType.find_by_name_and_phase_ids(package_type.name, phase_ids)
         if duplicate and duplicate.id != package_type.id:
-            raise ResourceExistsError(f"A '{package_type.name}' package type already exists for that phase range.")
-        PackageTypeService.ensure_no_phase_overlap(
-            package_type.name, start_phase.id, end_phase.id, exclude_id=package_type.id
-        )
-        package_type.start_phase = start_phase
-        package_type.end_phase = end_phase
+            raise ResourceExistsError(f"A '{package_type.name}' package type already exists for those phases.")
+        PackageTypeService.ensure_no_phase_overlap(package_type.name, phase_ids, exclude_id=package_type.id)
+        package_type.set_phases(phases)
 
     @classmethod
     def _apply_item_types(cls, package_type: PackageType, requested: list[dict[str, Any]]) -> None:
@@ -229,12 +225,11 @@ class PackageTypeAdminService:
     @staticmethod
     def _phase_warnings(package_type: PackageType) -> list[str]:
         """Warn about phases that do not accept submissions, which hides the package type."""
-        phases = {phase.id: phase for phase in (package_type.start_phase, package_type.end_phase) if phase}
         return [
             f"Submissions are off for {phase.display_name or phase.name}, "
             "so proponents won't see this package type there yet. "
             'Turn them on in the Phases tab when the package type is ready.'
-            for phase in phases.values() if not phase.enable_submit
+            for phase in package_type.phases if not phase.enable_submit
         ]
 
     @staticmethod
@@ -245,20 +240,15 @@ class PackageTypeAdminService:
 
     @staticmethod
     def _summary(package_type: PackageType) -> dict[str, Any]:
-        """Return the scalar view of a package type including phase names."""
-        start, end = package_type.start_phase, package_type.end_phase
+        """Return the scalar view of a package type including its phases."""
+        phases = package_type.phases
         return {
             'id': package_type.id,
             'name': package_type.name,
             'title': package_type.title,
-            'ea_act_name': start.ea_act_name if start else None,
-            'work_type_name': start.work_type_name if start else None,
-            'phase_name': (start.display_name or start.name) if start else None,
-            'end_phase_name': (end.display_name or end.name) if end else None,
-            'start_phase_id': package_type.start_phase_id,
-            'end_phase_id': package_type.end_phase_id,
-            'start_phase_enable_submit': start.enable_submit if start else None,
-            'end_phase_enable_submit': end.enable_submit if end else None,
+            'ea_act_name': phases[0].ea_act_name if phases else None,
+            'work_type_name': phases[0].work_type_name if phases else None,
+            'phases': PackageTypeService.describe_phases(package_type),
             'phase_label': package_type.phase_label,
             'approval_type': package_type.approval_type.value if package_type.approval_type else None,
             'versioning_enabled': package_type.versioning_enabled,

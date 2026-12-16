@@ -140,6 +140,10 @@ export const NewWorkPackageSubmissionForm = ({
     });
   }, [package_types, mappedPackages]);
 
+  // The work's current phase picks the package type: the backend checks that it is one of the type's phases.
+  const getPhaseId = (pkgType?: PackageType) =>
+    pkgType?.phases?.length ? currentPhase?.id : undefined;
+
   const onSubmitAdditionalInfo = (data: AdditionalInfoForm) => {
     const selectedPkgType = packages.find(
       (pkg) => pkg.value === selectedPackageValue,
@@ -154,8 +158,7 @@ export const NewWorkPackageSubmissionForm = ({
       name: data.name.trim(),
       description: data.description?.trim() || undefined,
       type: SubmissionPackageType.ADDITIONAL_INFORMATION,
-      start_phase_id: selectedPkgType?.start_phase_id,
-      end_phase_id: selectedPkgType?.end_phase_id,
+      phase_id: getPhaseId(selectedPkgType),
       account_project_work_id: accountProjectWorkId,
     });
   };
@@ -208,8 +211,7 @@ export const NewWorkPackageSubmissionForm = ({
         name: selectedPackageType.title || selectedPackageType.name,
         description: undefined,
         type: selectedPackageType.name,
-        start_phase_id: selectedPackageType.start_phase_id,
-        end_phase_id: selectedPackageType.end_phase_id,
+        phase_id: getPhaseId(selectedPackageType),
         account_project_work_id: accountProjectWorkId,
       });
     }

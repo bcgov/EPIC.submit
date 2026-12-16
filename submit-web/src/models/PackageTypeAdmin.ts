@@ -1,3 +1,5 @@
+import { PackageTypePhase } from "./Package";
+
 export type UploadSectionRole = "main" | "supporting";
 
 /** An upload section; its folder identifies it. */
@@ -65,12 +67,8 @@ export interface PackageTypeSummary {
   title: string | null;
   ea_act_name: string | null;
   work_type_name: string | null;
-  phase_name: string | null;
-  end_phase_name: string | null;
-  start_phase_id: number | null;
-  end_phase_id: number | null;
-  start_phase_enable_submit: boolean | null;
-  end_phase_enable_submit: boolean | null;
+  /** Phases the package type can be submitted in, in workflow order. Empty for phase-less package types. */
+  phases: PackageTypePhase[];
   phase_label: string | null;
   approval_type: string | null;
   versioning_enabled: boolean;
@@ -98,7 +96,7 @@ export interface PhaseLookup {
   enable_submit: boolean;
   /** Active works currently in this phase. */
   work_count: number;
-  /** Package types whose start or end phase is this phase. */
+  /** Package types mapped to this phase. */
   package_type_count: number;
 }
 
@@ -138,8 +136,8 @@ export interface PackageTypeUpdatePayload {
   success_message?: string | null;
   ea_act_name?: string;
   work_type_name?: string;
-  phase_name?: string;
-  end_phase_name?: string | null;
+  /** Names of every phase the package type can be submitted in. */
+  phase_names?: string[];
   item_types?: ItemTypeLink[];
 }
 
@@ -149,8 +147,8 @@ export interface PackageTypeCreatePayload {
   package_type_title: string;
   ea_act_name: string;
   work_type_name: string;
-  phase_name: string;
-  end_phase_name?: string;
+  /** Names of every phase the package type can be submitted in; the earliest is the start and the latest the end. */
+  phase_names: string[];
   phase_label?: string | null;
   mandatory: boolean;
   approval_type?: string | null;
@@ -173,7 +171,21 @@ export interface ItemTypeUpdatePayload {
 }
 
 export const PACKAGE_TYPE_EXPORT_FORMAT = "epic-submit.package-type";
-export const PACKAGE_TYPE_EXPORT_VERSION = 1;
+export const PACKAGE_TYPE_EXPORT_VERSION = 2;
+/** Versions this environment can import. Version 1 listed a start phase and an end phase. */
+export const PACKAGE_TYPE_SUPPORTED_EXPORT_VERSIONS = [1, 2];
+
+/** The phases of a package type by name: a version 2 list, or the start and end of a version 1 file. */
+export interface PackageTypePhaseRange {
+  ea_act_name: string;
+  work_type_name: string;
+  /** Every phase in workflow order (version 2). */
+  phase_names?: string[];
+  /** Version 1 files only. */
+  start_phase_name?: string;
+  /** Version 1 files only. */
+  end_phase_name?: string | null;
+}
 
 /** A package type configuration identified by names only, for import in another environment. */
 export interface PackageTypeExport {
@@ -187,12 +199,7 @@ export interface PackageTypeExport {
     versioning_enabled: boolean;
     mandatory: boolean;
     success_message: string | null;
-    phase_range: {
-      ea_act_name: string;
-      work_type_name: string;
-      start_phase_name: string;
-      end_phase_name: string | null;
-    } | null;
+    phase_range: PackageTypePhaseRange | null;
     item_types: {
       name: string;
       submission_method: ItemTypeMethod;

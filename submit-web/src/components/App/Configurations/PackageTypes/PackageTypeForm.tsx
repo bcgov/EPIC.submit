@@ -68,8 +68,9 @@ const buildSchema = (isCreate: boolean, hasPhaseRange: boolean, locked: boolean)
       .max(255, "Use 255 characters or fewer."),
     ea_act_name: hasPhaseRange ? yup.string().required("Select an EA Act.") : yup.string(),
     work_type_name: hasPhaseRange ? yup.string().required("Select a work type.") : yup.string(),
-    phase_name: hasPhaseRange ? yup.string().required("Select a start phase.") : yup.string(),
-    end_phase_name: yup.string(),
+    phase_names: hasPhaseRange
+      ? yup.array().of(yup.string().required()).min(1, "Select at least one phase.").required("Select at least one phase.")
+      : yup.array().of(yup.string().required()),
     phase_label: yup.string().max(255, "Use 255 characters or fewer."),
     approval_type: yup
       .string()
@@ -144,7 +145,7 @@ const PackageTypeFormBody = ({
 }: PackageTypeFormBodyProps) => {
   const isCreate = !detail;
   const locked = Boolean(detail?.locked);
-  const hasPhaseRange = isCreate || detail?.start_phase_id != null;
+  const hasPhaseRange = isCreate || (detail?.phases.length ?? 0) > 0;
   const initialValues = useMemo(
     () => (detail ? valuesFromDetail(detail) : emptyFormValues()),
     [detail],
@@ -201,7 +202,7 @@ const PackageTypeFormBody = ({
     if (!detail) {
       if (findDuplicate(formValues, existing)) {
         setError("package_type_name", {
-          message: "A package type with this system name and phase range already exists. Edit it instead.",
+          message: "A package type with this system name and these phases already exists. Edit it instead.",
         });
         return;
       }
@@ -287,7 +288,7 @@ const PackageTypeFormBody = ({
           {locked && (
             <Alert severity="info">
               {packagesUse(detail?.package_count ?? 0)} this package type. You can't change its approval
-              type, versioning or phase range, or remove item types those packages contain.
+              type, versioning or phases, or remove item types those packages contain.
             </Alert>
           )}
           <Box>
@@ -398,7 +399,7 @@ const PackageTypeFormBody = ({
               <ConfigField
                 name="mandatory"
                 label="Created automatically (mandatory)"
-                helperText="EPIC.submit creates one package of this type for each onboarded work when the work enters the start or end phase. Works already in the phase get it the next time EPIC.submit updates from EPIC.track. Proponents confirm before they submit it as their official submission."
+                helperText="EPIC.submit creates one package of this type for each onboarded work when the work enters one of its phases. Works already in one of the phases get it the next time EPIC.submit updates from EPIC.track. Proponents confirm before they submit it as their official submission."
               >
                 {({ labelId, describedBy }) => (
                   <Controller
@@ -448,7 +449,7 @@ const PackageTypeFormBody = ({
             <PhaseRangeFields lookups={lookups} disabled={locked} />
           ) : (
             <Alert severity="info">
-              This package type is not tied to a phase range, so there are no phases to configure.
+              This package type is not tied to any phases, so there are no phases to configure.
             </Alert>
           )}
           <ItemTypesEditor
@@ -493,7 +494,7 @@ const PackageTypeFormBody = ({
             typeName={previewValues.package_type_name}
             title={previewValues.package_type_title}
             phaseLabel={previewValues.phase_label}
-            phaseName={hasPhaseRange ? previewValues.phase_name : null}
+            phaseName={hasPhaseRange ? (previewValues.phase_names[0] ?? null) : null}
             approvalType={previewValues.approval_type}
             items={previewValues.item_types.flatMap((entry): PreviewItem[] => {
               const itemType = catalog.find((item) => item.id === entry.item_type_id);

@@ -1,3 +1,5 @@
+import { PackageTypePhase } from "@/models/Package";
+import type { StatusChipTheme } from "@/components/Shared/StatusChip";
 import {
   PackageTypeAdminDetail,
   PackageTypeCreatePayload,
@@ -17,8 +19,8 @@ export type PackageTypeFormValues = {
   package_type_title: string;
   ea_act_name: string;
   work_type_name: string;
-  phase_name: string;
-  end_phase_name: string;
+  /** Names of every phase the package type can be submitted in. */
+  phase_names: string[];
   phase_label: string;
   approval_type: string;
   versioning_enabled: boolean;
@@ -32,8 +34,7 @@ export const emptyFormValues = (): PackageTypeFormValues => ({
   package_type_title: "",
   ea_act_name: "",
   work_type_name: "",
-  phase_name: "",
-  end_phase_name: "",
+  phase_names: [],
   phase_label: "",
   approval_type: "",
   versioning_enabled: true,
@@ -49,12 +50,7 @@ export const valuesFromDetail = (
   package_type_title: detail.title ?? "",
   ea_act_name: detail.ea_act_name ?? "",
   work_type_name: detail.work_type_name ?? "",
-  phase_name: detail.phase_name ?? "",
-  // An end phase equal to the start phase is shown as "same as start".
-  end_phase_name:
-    detail.end_phase_name && detail.end_phase_name !== detail.phase_name
-      ? detail.end_phase_name
-      : "",
+  phase_names: detail.phases.map((phase) => phase.name),
   phase_label: detail.phase_label ?? "",
   approval_type: detail.approval_type ?? "",
   versioning_enabled: detail.versioning_enabled,
@@ -75,8 +71,7 @@ export const buildCreatePayload = (
   package_type_title: values.package_type_title.trim(),
   ea_act_name: values.ea_act_name,
   work_type_name: values.work_type_name,
-  phase_name: values.phase_name,
-  ...(values.end_phase_name ? { end_phase_name: values.end_phase_name } : {}),
+  phase_names: values.phase_names,
   phase_label: blankToNull(values.phase_label),
   mandatory: values.mandatory,
   approval_type: values.approval_type || null,
@@ -89,9 +84,9 @@ export const buildCreatePayload = (
 });
 
 type UpdateOptions = Readonly<{
-  /** Packages exist, so approval type, versioning and the phase range are not sent. */
+  /** Packages exist, so approval type, versioning and the phases are not sent. */
   locked: boolean;
-  /** Phase-less package types never send a phase range. */
+  /** Phase-less package types never send phases. */
   hasPhaseRange: boolean;
 }>;
 
@@ -116,12 +111,14 @@ export const buildUpdatePayload = (
           ? {
               ea_act_name: values.ea_act_name,
               work_type_name: values.work_type_name,
-              phase_name: values.phase_name,
-              end_phase_name: values.end_phase_name || values.phase_name,
+              phase_names: values.phase_names,
             }
           : {}),
       }),
 });
+
+const sameNames = (first: string[], second: string[]) =>
+  first.length === second.length && first.every((name) => second.includes(name));
 
 /** The existing package type that a new one would overwrite, if any. */
 export const findDuplicate = (
@@ -129,14 +126,15 @@ export const findDuplicate = (
   existing: PackageTypeSummary[],
 ): PackageTypeSummary | undefined => {
   const name = values.package_type_name.trim();
-  const end = values.end_phase_name || values.phase_name;
   return existing.find(
     (item) =>
       item.name === name &&
       item.ea_act_name === values.ea_act_name &&
       item.work_type_name === values.work_type_name &&
-      item.phase_name === values.phase_name &&
-      (item.end_phase_name ?? item.phase_name) === end,
+      sameNames(
+        item.phases.map((phase) => phase.name),
+        values.phase_names,
+      ),
   );
 };
 
@@ -150,24 +148,62 @@ export const phasesFor = (
 ): PhaseLookup[] =>
   workTypesFor(lookups, eaAct).find((item) => item.name === workType)?.phases ?? [];
 
-/** Phases that can end a range starting at the given phase (not before it). */
-export const endPhasesFor = (
+/** What a selected phase is for the package type. */
+export type PhaseRole = "start" | "middle" | "end" | "start-end";
+
+export const PHASE_ROLE_LABELS: Record<PhaseRole, string> = {
+  start: "Start",
+  middle: "Middle",
+  end: "End",
+  "start-end": "Start and end",
+};
+
+export const PHASE_ROLE_THEMES: Record<PhaseRole, StatusChipTheme> = {
+  start: "success",
+  middle: "neutral",
+  end: "info",
+  "start-end": "purple",
+};
+
+/** The role of a phase the package type is already mapped to. */
+export const roleOfPhase = (phase: PackageTypePhase): PhaseRole => {
+  if (phase.is_start && phase.is_end) return "start-end";
+  if (phase.is_start) return "start";
+  return phase.is_end ? "end" : "middle";
+};
+
+/**
+ * The role of each selected phase. The earliest selected phase is the start and the latest is the end,
+ * judged by the workflow order of `phases`; a single phase is both. Phases that are not selected have no role.
+ */
+export const phaseRoles = (
   phases: PhaseLookup[],
-  startLabel: string,
-): PhaseLookup[] => {
-  const start = phases.find((phase) => phase.label === startLabel);
-  if (!start || start.sort_order === null) return phases;
-  return phases.filter(
-    (phase) => phase.sort_order === null || phase.sort_order >= (start.sort_order as number),
+  selectedNames: string[],
+): Map<string, PhaseRole> => {
+  const selected = phases.filter((phase) => selectedNames.includes(phase.label));
+  return new Map(
+    selected.map((phase, index): [string, PhaseRole] => {
+      const isStart = index === 0;
+      const isEnd = index === selected.length - 1;
+      if (isStart && isEnd) return [phase.label, "start-end"];
+      if (isStart) return [phase.label, "start"];
+      return [phase.label, isEnd ? "end" : "middle"];
+    }),
   );
 };
 
-/** Phases of a range that do not accept submissions, which hides the package type. */
+/** The selected names in workflow order, so the form never depends on the order boxes were ticked in. */
+export const orderedSelection = (
+  phases: PhaseLookup[],
+  selectedNames: string[],
+): string[] =>
+  phases.filter((phase) => selectedNames.includes(phase.label)).map((phase) => phase.label);
+
+/** Selected phases that do not accept submissions, which hides the package type there. */
 export const disabledPhaseLabels = (
   phases: PhaseLookup[],
-  startLabel: string,
-  endLabel: string,
+  selectedNames: string[],
 ): string[] =>
-  [startLabel, endLabel || startLabel]
-    .filter((label, index, all) => label && all.indexOf(label) === index)
-    .filter((label) => phases.find((phase) => phase.label === label)?.enable_submit === false);
+  phases
+    .filter((phase) => selectedNames.includes(phase.label) && phase.enable_submit === false)
+    .map((phase) => phase.label);

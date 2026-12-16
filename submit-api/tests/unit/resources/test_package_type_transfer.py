@@ -11,7 +11,7 @@ from submit_api.schemas.package_type_transfer import EXPORT_FORMAT, EXPORT_VERSI
 from tests.utilities.factory_scenarios import TestJwtClaims
 from tests.utilities.factory_utils import (
     factory_auth_header, factory_document_submission_model, factory_item_model, factory_package_model,
-    factory_track_phase, factory_user_model, set_global_token_info)
+    factory_package_type, factory_track_phase, factory_user_model, set_global_token_info)
 
 
 PACKAGE_TYPES_URL = '/api/staff/package-types'
@@ -62,14 +62,12 @@ def _item_type(session, name=None, method=SubmissionMethod.DOCUMENT_UPLOAD, uplo
     return item_type
 
 
-def _package_type(session, item_types, start, end, **overrides):
+def _package_type(session, item_types, start, end, phases=None, **overrides):
     """Persist a package type with ordered, required item types."""
-    fields = {'name': _unique('PT'), 'title': 'Title', 'start_phase_id': start.id, 'end_phase_id': end.id,
+    fields = {'name': _unique('PT'), 'title': 'Title',
               'versioning_enabled': False, 'mandatory': True, 'approval_type': PackageApprovalType.B,
               'phase_label': 'Label', 'success_message': 'Thanks', **overrides}
-    package_type = PackageType(**fields)
-    session.add(package_type)
-    session.flush()
+    package_type = factory_package_type(session, phases=phases or [start, end], **fields)
     for position, item_type in enumerate(item_types, start=1):
         session.add(PackageItemType(
             package_type_id=package_type.id, item_type_id=item_type.id, sort_order=position, is_required=True))
@@ -89,7 +87,7 @@ def _file(start, end, item_types, **overrides):
         'name': _unique('DPD'), 'title': 'Detailed Project Description', 'phase_label': 'Readiness Decision',
         'approval_type': 'B', 'versioning_enabled': False, 'mandatory': True, 'success_message': 'Thanks',
         'phase_range': {'ea_act_name': start.ea_act_name, 'work_type_name': start.work_type_name,
-                        'start_phase_name': start.name, 'end_phase_name': end.name},
+                        'phase_names': [start.name, end.name]},
         'item_types': item_types, **overrides,
     }
     return {'format': EXPORT_FORMAT, 'version': EXPORT_VERSION, 'package_type': package_type}
@@ -127,9 +125,9 @@ class TestExport:
 
     def test_export_uses_names_and_no_database_ids(self, client, session, admin_headers):
         """Phases and item types are named, the layout is included, and no id travels."""
-        start, end = _phases(session)
+        start, middle, end = _phases(session, count=3)
         item_type = _item_type(session, upload_config=_layout())
-        package_type = _package_type(session, [item_type], start, end)
+        package_type = _package_type(session, [item_type], start, end, phases=[start, middle, end])
 
         response = client.get(f'{PACKAGE_TYPES_URL}/{package_type.id}/export', headers=admin_headers)
 
@@ -138,7 +136,7 @@ class TestExport:
         assert body['format'] == EXPORT_FORMAT and body['version'] == EXPORT_VERSION
         assert body['package_type']['phase_range'] == {
             'ea_act_name': start.ea_act_name, 'work_type_name': start.work_type_name,
-            'start_phase_name': start.name, 'end_phase_name': end.name,
+            'phase_names': [start.name, middle.name, end.name],
         }
         assert body['package_type']['approval_type'] == 'B'
         assert body['package_type']['item_types'] == [{
@@ -184,13 +182,68 @@ class TestImport:
         assert response.status_code == HTTPStatus.OK
         assert body['action'] == 'created' and body['dry_run'] is False
         assert [item['action'] for item in body['item_types']] == ['unchanged', 'created']
-        created = PackageType.find_by_name_and_phases(file['package_type']['name'], start.id, end.id)
+        created = PackageType.find_by_name_and_phase_ids(file['package_type']['name'], {start.id, end.id})
         assert created is not None and created.id == body['package_type']['id']
         assert created.approval_type == PackageApprovalType.B and created.mandatory is True
         assert ItemType.find_by_name(new_name).upload_config['sections'][0]['folder'] == 'table_of_responses'
         links = PackageItemType.query.filter_by(package_type_id=created.id).order_by(PackageItemType.sort_order)
         assert [(ItemType.find_by_id(link.item_type_id).name, link.is_required) for link in links] == [
             (existing.name, True), (new_name, False)]
+
+    def test_import_creates_a_package_type_with_middle_phases(self, client, session, admin_headers):
+        """Every phase in the file is mapped, with the earliest as the start and the latest as the end."""
+        start, middle, end = _phases(session, count=3)
+        file = _file(start, end, [{'name': _item_type(session).name, 'submission_method': 'DOCUMENT_UPLOAD'}])
+        file['package_type']['phase_range']['phase_names'] = [end.name, start.name, middle.name]
+
+        body = client.post(IMPORT_URL, json=file, headers=admin_headers).get_json()
+
+        assert body['action'] == 'created'
+        assert body['package_type']['phase_range']['phase_names'] == [start.name, middle.name, end.name]
+        created = PackageType.find_by_id(body['package_type']['id'])
+        assert [(m.phase_id, m.is_start, m.is_end) for m in created.ordered_phase_mappings] == [
+            (start.id, True, False), (middle.id, False, False), (end.id, False, True)]
+
+    def test_import_reads_a_version_1_file(self, client, session, admin_headers):
+        """A file with a start and an end phase is read as a package type with those two phases."""
+        start, end = _phases(session)
+        file = _file(start, end, [{'name': _item_type(session).name, 'submission_method': 'DOCUMENT_UPLOAD'}])
+        file['version'] = 1
+        file['package_type']['phase_range'] = {
+            'ea_act_name': start.ea_act_name, 'work_type_name': start.work_type_name,
+            'start_phase_name': start.name, 'end_phase_name': end.name}
+
+        response = client.post(IMPORT_URL, json=file, headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.OK
+        created = PackageType.find_by_id(response.get_json()['package_type']['id'])
+        assert created.phase_ids == {start.id, end.id}
+        assert (created.start_phase.id, created.end_phase.id) == (start.id, end.id)
+
+    def test_import_refuses_a_version_1_file_with_the_end_before_the_start(self, client, session, admin_headers):
+        """A version 1 range must run forward."""
+        start, end = _phases(session)
+        file = _file(start, end, [{'name': _item_type(session).name, 'submission_method': 'DOCUMENT_UPLOAD'}])
+        file['version'] = 1
+        file['package_type']['phase_range'] = {
+            'ea_act_name': start.ea_act_name, 'work_type_name': start.work_type_name,
+            'start_phase_name': end.name, 'end_phase_name': start.name}
+
+        response = client.post(IMPORT_URL, json=file, headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+
+    def test_import_refuses_a_middle_phase_owned_by_another_same_name_package_type(
+            self, client, session, admin_headers):
+        """Sharing only a middle phase with a same-name package type is a conflict."""
+        first, second, third, fourth = _phases(session, count=4)
+        existing = _package_type(session, [_item_type(session)], first, second, phases=[first, second, third])
+        file = _file(third, fourth, [{'name': _item_type(session).name, 'submission_method': 'DOCUMENT_UPLOAD'}],
+                     name=existing.name)
+
+        response = client.post(IMPORT_URL, json=file, headers=admin_headers)
+
+        assert response.status_code == HTTPStatus.CONFLICT
 
     def test_dry_run_reports_changes_without_saving(self, client, session, admin_headers):
         """A dry run returns the plan and leaves the database untouched."""
@@ -203,7 +256,7 @@ class TestImport:
         body = response.get_json()
         assert response.status_code == HTTPStatus.OK
         assert body['dry_run'] is True and body['action'] == 'created' and body['package_type']['id'] is None
-        assert PackageType.find_by_name_and_phases(file['package_type']['name'], start.id, end.id) is None
+        assert PackageType.find_by_name_and_phase_ids(file['package_type']['name'], {start.id, end.id}) is None
         assert ItemType.find_by_name(new_name) is None
 
     def test_reimporting_the_same_file_is_unchanged(self, client, session, admin_headers):
@@ -283,7 +336,7 @@ class TestImport:
         """Phases must exist in this environment."""
         start, end = _phases(session)
         file = _file(start, end, [{'name': _unique('Item'), 'submission_method': 'DOCUMENT_UPLOAD'}])
-        file['package_type']['phase_range']['start_phase_name'] = 'No such phase'
+        file['package_type']['phase_range']['phase_names'] = [start.name, 'No such phase']
 
         response = client.post(IMPORT_URL, json=file, headers=admin_headers)
 
@@ -318,7 +371,9 @@ class TestImport:
 
     @pytest.mark.parametrize('mutate', [
         lambda file: file.update(format='something-else'),
-        lambda file: file.update(version=2),
+        lambda file: file.update(version=3),
+        lambda file: file['package_type']['phase_range'].update(start_phase_name='Both forms'),
+        lambda file: file['package_type']['phase_range'].update(phase_names=[]),
         lambda file: file['package_type'].update(item_types=[]),
         lambda file: file['package_type'].update(item_types=[{'name': 'A', 'submission_method': 'X'}]),
         lambda file: file['package_type'].pop('title'),
