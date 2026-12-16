@@ -9,7 +9,6 @@ from submit_api.exceptions import BadRequestError
 from submit_api.models.item_type import SubmissionItemType
 from submit_api.models.package import Package, PackageStatus
 from submit_api.models.queries.package import PackageItemQueries
-from submit_api.services.management_plan_requirements import get_certificate_requirements
 from submit_api.services.package_service import PackageService
 
 
@@ -26,16 +25,6 @@ def test_provided_purpose(package_type, purpose, expected):
         meta=SimpleNamespace(json={'main_condition': {'condition_attributes': {'submitted_to_eao_for': purpose}}}),
     )
     assert Package.is_provided_plan.fget(package) is expected
-
-
-def test_legacy_condition_purpose():
-    """Accept the old Conditions label during rollout."""
-    attributes = {'requires_management_plan': 'true', 'submitted_to_eao_for': 'N/A'}
-    condition = {'condition_number': 14, 'plan_name': 'Dust', 'condition_attributes': attributes}
-    with patch('submit_api.services.management_plan_requirements.ConditionApiClient.get_project_conditions',
-               return_value=[condition]):
-        [rows] = get_certificate_requirements('abc').values()
-    assert rows[0]['condition_attributes']['submitted_to_eao_for'] == 'Provide'
 
 
 @pytest.fixture

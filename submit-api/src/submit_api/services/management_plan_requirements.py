@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from werkzeug.exceptions import BadGateway
 
-from submit_api.enums.management_plan import ManagementPlanSubmissionPurpose
 from submit_api.enums.package_type import PackageTypeEnum
 from submit_api.exceptions import BadRequestError, ResourceExistsError
 from submit_api.services.condition_api_client import ConditionApiClient
@@ -58,10 +57,6 @@ def get_certificate_requirements(epic_guid):
             package_type = PackageTypeEnum.MANAGEMENT_PLAN.value
         else:
             continue
-
-        # Conditions may still send the old label during the rollout.
-        if attributes.get("submitted_to_eao_for") == "N/A":
-            attributes["submitted_to_eao_for"] = ManagementPlanSubmissionPurpose.PROVIDE.value
 
         key = PlanKey.from_condition(package_type, condition)
         if key is None:
