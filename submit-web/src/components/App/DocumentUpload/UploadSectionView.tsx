@@ -62,7 +62,7 @@ export const UploadSectionView = ({
         <Typography
           variant="body2"
           sx={{
-            color: BCDesignTokens.typographyColorPlaceholder,
+            color: BCDesignTokens.themeGray80,
             whiteSpace: "pre-line",
           }}
         >

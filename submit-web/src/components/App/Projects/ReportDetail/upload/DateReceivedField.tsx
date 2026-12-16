@@ -29,7 +29,7 @@ export const DateReceivedField = () => {
       <Typography
         id={HELP_ID}
         variant="body2"
-        sx={{ color: BCDesignTokens.typographyColorPrimary }}
+        sx={{ color: BCDesignTokens.themeGray80 }}
       >
         {DATE_RECEIVED_HELP_TEXT}
       </Typography>

@@ -345,11 +345,20 @@ it.each([true, false])("keeps identically named filings separate (staff=%s)", (s
   }));
   render(<OtherReportsDetail reportPackage={pkg} staff={staff} />);
   const [latest, previous] = screen.getAllByRole("table");
-  expect(latest.querySelectorAll("col")).toHaveLength(staff ? 6 : 5);
+  expect(screen.getByRole("columnheader", { name: "Cond #" })).toBeVisible();
+  expect(Array.from(latest.querySelectorAll("col"), col => col.style.width)).toEqual(
+    staff ? ["88px", "auto", "15%", "10%", "15%", "15%"] : ["88px", "auto", "20%", "10%", "15%"],
+  );
   expect(previous.querySelector("colgroup")).toEqual(latest.querySelector("colgroup"));
   expect(previous.querySelector("thead")).toBeNull();
   expect(latest).toHaveTextContent("second.pdf");
   expect(latest).not.toHaveTextContent("first.pdf");
   expect(previous).toHaveTextContent("first.pdf");
   expect(screen.queryAllByRole("button", { name: /^verify$/i })).toHaveLength(staff ? 2 : 0);
+});
+
+it.each([true, false])("keeps the headings for empty Other Reports (staff=%s)", (staff) => {
+  render(<OtherReportsDetail staff={staff} />);
+  expect(screen.getAllByRole("columnheader")).toHaveLength(staff ? 6 : 5);
+  expect(screen.getByRole("cell", {name:"No documents have been submitted yet."})).toHaveAttribute("colspan", staff ? "6" : "5");
 });

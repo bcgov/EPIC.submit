@@ -1,3 +1,4 @@
+import { BCDesignTokens } from "epic.theme";
 import { openModal, useModal } from "@/components/Shared/Modals/modalStore";
 import { modalStyle } from "@/components/Shared/Modals/constants";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
@@ -67,6 +68,14 @@ export function MoveReportButton(props: MoveProps) {
       variant="outlined"
       size="small"
       startIcon={<ArrowForwardIcon />}
+      aria-label={`Move ${props.group.report_name} to a report package`}
+      sx={{
+        backgroundColor: BCDesignTokens.surfaceColorBackgroundWhite,
+        whiteSpace: "nowrap",
+        "&:hover": {
+          backgroundColor: BCDesignTokens.surfaceColorBackgroundWhite,
+        },
+      }}
       onClick={() => openModal(<MoveReportModal {...props} />)}
     >
       Move to
@@ -80,6 +89,7 @@ function MoveReportModal({ projectId, group, count, packages }: MoveProps) {
   const titleId = useId();
 
   const [selected, setSelected] = useState("");
+  const [fieldError, setFieldError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const destinations = getDestinations(packages);
@@ -93,7 +103,7 @@ function MoveReportModal({ projectId, group, count, packages }: MoveProps) {
   async function move() {
     const target = destinations.find((row) => String(row.id) === selected);
     if (!target) {
-      setError("Select a report package.");
+      setFieldError("Select a report package.");
       return;
     }
     const currentModal = useModal.getState().modalContent;
@@ -159,9 +169,13 @@ function MoveReportModal({ projectId, group, count, packages }: MoveProps) {
             select: { native: true },
             inputLabel: { shrink: true },
           }}
-          helperText="Packages for the same condition are listed first."
+          error={Boolean(fieldError)}
+          helperText={
+            fieldError || "Packages for the same condition are listed first."
+          }
           onChange={(event) => {
             setSelected(event.target.value);
+            setFieldError("");
             setError("");
           }}
         >
@@ -186,7 +200,12 @@ function MoveReportModal({ projectId, group, count, packages }: MoveProps) {
       </DialogContent>
       <Divider />
       <DialogActions sx={{ p: 2 }}>
-        <Button variant="text" disabled={saving} onClick={setClose}>
+        <Button
+          color="secondary"
+          sx={{ border: 0 }}
+          disabled={saving}
+          onClick={setClose}
+        >
           Cancel
         </Button>
         <LoadingButton variant="contained" loading={saving} onClick={move}>

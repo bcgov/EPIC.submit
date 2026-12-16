@@ -9,7 +9,8 @@ import {
 import { Alert, Box, Button } from "@mui/material";
 import ControlledSelect from "@/components/Shared/ControlledFormFields/ControlledSelect";
 import ControlledTextField from "@/components/Shared/ControlledFormFields/ControlledTextField";
-import { BCDesignTokens } from "epic.theme";
+import { ReportFormField } from "./ReportFormField";
+import { reportSelectSlotProps, reportTextSlotProps } from "./reportFieldSlots";
 import { useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -206,7 +207,6 @@ export function OtherReportUpload({
         display: "grid",
         gap: 2,
         width: "100%",
-        "& .MuiFormControl-root": { width: "100%", maxWidth: 480 },
       }}
     >
       <BarBlueTitle title="Document Information" bold={false} />
@@ -216,74 +216,110 @@ export function OtherReportUpload({
           number.
         </Alert>
       )}
-      <ControlledSelect
-        name="condition"
-        required
-        label="Condition"
-        clearable={false}
-        options={options([...choices.keys(), "Other"])}
-        onChange={() => form.clearErrors("condition")}
-        helperText={
-          form.formState.errors.condition?.message ??
-          "Select the condition this document is submitted for. Only conditions that require a management plan are listed. If the condition is not listed, select Other."
-        }
-        sx={{
-          "& .MuiFormHelperText-root:not(.Mui-error)": {
-            color: BCDesignTokens.typographyColorSecondary,
-          },
-        }}
-      />
-      {condition === "Other" && (
-        <ControlledTextField
-          name="number"
-          required
-          label="Condition number"
-          onChange={(e) => {
-            if (e.target.value.trim()) form.clearErrors("number");
-          }}
-          helperText="As written in your certificate, for example 11.2 or 14.3(b)."
-        />
-      )}
-      <ControlledTextField
-        name="name"
-        required
-        label="Report Name"
-        onChange={(e) => {
-          if (e.target.value.trim()) form.clearErrors("name");
-        }}
-        helperText="For example, Caribou Monitoring Report 2026."
-      />
-      {phases.isError && (
-        <Alert
-          severity="error"
-          action={
-            <Button variant="text" onClick={() => phases.refetch()}>
-              Retry
-            </Button>
-          }
+      <Box sx={{ display: "grid", gap: "36px" }}>
+        <ReportFormField
+          name="condition"
+          label="Condition"
+          helperText="Select the condition this document is submitted for. Only conditions that require a management plan are listed. If the condition is not listed, select Other."
         >
-          Could not load report phases.
-        </Alert>
-      )}
-      <ControlledSelect
-        name="phase"
-        required
-        label="Phase"
-        placeholder="Select a phase"
-        clearable={false}
-        options={options(phases.data?.phases ?? [])}
-        onChange={() => form.clearErrors("phase")}
-      />
-      <ControlledSelect
-        name="frequency"
-        label="Frequency (optional)"
-        clearable={false}
-        placeholder="No frequency"
-        options={[
-          { value: "", label: "No frequency" },
-          ...options(frequencies),
-        ]}
-      />
+          {(control) => (
+            <ControlledSelect
+              fullWidth
+              name="condition"
+              clearable={false}
+              options={options([...choices.keys(), "Other"])}
+              onChange={() => form.clearErrors("condition")}
+              id={control.id}
+              helperText=""
+              slotProps={reportSelectSlotProps(control, true)}
+            />
+          )}
+        </ReportFormField>
+        {condition === "Other" && (
+          <ReportFormField
+            name="number"
+            label="Condition number"
+            helperText="As written in your certificate, for example 11.2 or 14.3(b)."
+            controlShowsError
+          >
+            {(control) => (
+              <ControlledTextField
+                fullWidth
+                name="number"
+                onChange={(e) => {
+                  if (e.target.value.trim()) form.clearErrors("number");
+                }}
+                id={control.id}
+                helperText=""
+                slotProps={reportTextSlotProps(control, true)}
+              />
+            )}
+          </ReportFormField>
+        )}
+        <ReportFormField
+          name="name"
+          label="Report Name"
+          helperText="For example, Caribou Monitoring Report 2026."
+          controlShowsError
+        >
+          {(control) => (
+            <ControlledTextField
+              fullWidth
+              name="name"
+              onChange={(e) => {
+                if (e.target.value.trim()) form.clearErrors("name");
+              }}
+              id={control.id}
+              helperText=""
+              slotProps={reportTextSlotProps(control, true)}
+            />
+          )}
+        </ReportFormField>
+        {phases.isError && (
+          <Alert
+            severity="error"
+            action={
+              <Button variant="text" onClick={() => phases.refetch()}>
+                Retry
+              </Button>
+            }
+          >
+            Could not load report phases.
+          </Alert>
+        )}
+        <ReportFormField name="phase" label="Phase">
+          {(control) => (
+            <ControlledSelect
+              fullWidth
+              name="phase"
+              placeholder="Select a phase"
+              clearable={false}
+              options={options(phases.data?.phases ?? [])}
+              onChange={() => form.clearErrors("phase")}
+              id={control.id}
+              helperText=""
+              slotProps={reportSelectSlotProps(control, true)}
+            />
+          )}
+        </ReportFormField>
+        <ReportFormField name="frequency" label="Frequency" optional>
+          {(control) => (
+            <ControlledSelect
+              fullWidth
+              name="frequency"
+              clearable={false}
+              placeholder="No frequency"
+              options={[
+                { value: "", label: "No frequency" },
+                ...options(frequencies),
+              ]}
+              id={control.id}
+              helperText=""
+              slotProps={reportSelectSlotProps(control, false)}
+            />
+          )}
+        </ReportFormField>
+      </Box>
     </Box>
   );
   return (

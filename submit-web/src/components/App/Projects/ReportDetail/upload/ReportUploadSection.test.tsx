@@ -96,3 +96,17 @@ describe("ReportUploadSection", () => {
     ).toBeInTheDocument();
   });
 });
+it("downloads the selected file under its original name", () => {
+  const staged = makeStaged("a", "Annual report.pdf");
+  render(<ReportUploadSection {...baseProps} files={[staged]} />);
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
+  try {
+    screen.getByRole("button", { name: staged.file.name }).click();
+    expect(create).toHaveBeenCalledWith(staged.file);
+    expect(click.mock.instances[0]).toMatchObject({ download: staged.file.name, href: "blob:report" });
+  } finally {
+    click.mockRestore();
+    create.mockRestore();
+  }
+});
