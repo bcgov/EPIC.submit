@@ -1395,13 +1395,13 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
     @classmethod
     def _mark_as_provided(cls, package_id):
-        """Complete an N/A management plan without a review decision."""
+        """Complete a management plan or IEM ToE without a review decision."""
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise ResourceNotFoundError("Package not found")
             if not package.is_provided_plan:
-                raise BadRequestError("Only N/A management plans can be marked as provided")
+                raise BadRequestError("Only submissions with the 'Provide' purpose can be marked as provided")
             if not package.submitted_on or package.completed_on or PackageStatus.WITHDRAWN in package.status:
                 raise BadRequestError("Package must be submitted and not already completed or withdrawn")
 
@@ -1409,6 +1409,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             for item in package.items:
                 if item.type.name in (
                     SubmissionItemType.MANAGEMENT_PLAN_FORM.value,
+                    SubmissionItemType.IEM.value,
                     SubmissionItemType.CONSULTATION_RECORD.value,
                 ):
                     item.status = ItemStatus.PROVIDED
@@ -1424,7 +1425,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
             ActivityLogService.log_activity(
                 entity_id=package.version.original_package_id,
                 entity_version=package.version.version,
-                action=ActivityActionType.MP_PROVIDED.value,
+                action=(ActivityActionType.IEM_PROVIDED.value if package.type.name == PackageTypeEnum.IEM.value
+                        else ActivityActionType.MP_PROVIDED.value),
                 session=session,
             )
             session.add(package)
@@ -1973,7 +1975,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             raise ResourceNotFoundError("Package not found")
         package.ensure_not_archived()
         if package.is_provided_plan:
-            raise BadRequestError("Provided plans do not require a review")
+            raise BadRequestError("Provided submissions do not require a review")
         if package.completed_on:
             raise BadRequestError(
                 "Cannot create a review for a package that has been completed")
