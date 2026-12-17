@@ -17,7 +17,7 @@ from submit_api.models.db import db, session_scope
 from submit_api.models.geo_data_upload import GeoDataUpload
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.models.package_item_type import PackageItemType
-from submit_api.enums.package_type import PackageApprovalType, REPORT_RELATED_TYPES
+from submit_api.enums.package_type import PackageApprovalType, PackageTypeEnum, REPORT_RELATED_TYPES
 from submit_api.models.queries.package import PackageSubmissionQueries
 from submit_api.models.submission import (
     MAIN_DOCUMENT_SORT_ORDER,
@@ -681,6 +681,11 @@ class SubmissionService:
             raise BadRequestError("Cannot add documents to a rejected package")
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError("Cannot add documents to a not approved package")
+        if PackageStatus.NOT_ACCEPTED in package.status:
+            raise BadRequestError("Cannot add documents to a not accepted package")
+        if (package.type and package.type.name == PackageTypeEnum.REVISED_APPLICATION.value
+                and PackageStatus.ACCEPTED in package.status):
+            raise BadRequestError("Cannot add documents to an accepted package")
 
         # Check if package is acknowledged
         is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status

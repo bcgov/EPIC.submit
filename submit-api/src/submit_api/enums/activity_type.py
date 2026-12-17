@@ -62,3 +62,5 @@ class ActivityActionType(enum.Enum):
     IEM_REVIEWED = "IEM Reviewed"
     RESUBMISSION_INVITATION = "Resubmission Invitation"
     NOT_APPROVED = "Not Approved"
+    ACCEPTED = "Accepted"
+    NOT_ACCEPTED = "Not Accepted"

@@ -18,11 +18,15 @@ const ApproveSubmissionFormSchema = yup.object().shape({
 
 type ApproveSubmissionForm = yup.InferType<typeof ApproveSubmissionFormSchema>;
 
+export type DecisionWording = "approval" | "acceptance";
+
 type ApproveSubmissionModalProps = {
   onConfirm: (data: ApproveSubmissionForm) => void;
   onCancel: () => void;
   hasOpenUpdateRequests: boolean;
   openRequestSectionNames: string[];
+  /** "acceptance" words the modal for a package that is accepted rather than approved. */
+  wording?: DecisionWording;
 };
 
 const ApproveSubmissionModal = ({
@@ -30,7 +34,9 @@ const ApproveSubmissionModal = ({
   onCancel,
   hasOpenUpdateRequests,
   openRequestSectionNames,
+  wording = "approval",
 }: ApproveSubmissionModalProps) => {
+  const isAcceptance = wording === "acceptance";
   const methods = useForm<ApproveSubmissionForm>({
     resolver: yupResolver(ApproveSubmissionFormSchema),
     mode: "onChange",
@@ -52,12 +58,12 @@ const ApproveSubmissionModal = ({
   // Show confirmation modal when no blocking requests
   return (
     <ConfirmationModal
-      title="Approve Submission"
+      title={isAcceptance ? "Accept Submission" : "Approve Submission"}
       onConfirm={methods.handleSubmit((data) => {
         onConfirm(data);
       })}
       onSecondaryAction={onCancel}
-      confirmText="Approve Submission"
+      confirmText={isAcceptance ? "Confirm Acceptance" : "Approve Submission"}
       secondaryActionText="Cancel"
       confirmDisabled={!methods.formState.isValid}
       description={
@@ -70,12 +76,12 @@ const ApproveSubmissionModal = ({
           }}
         >
           <Typography variant="body1">
-            You are confirming this Initial Project Description &amp; Engagement
-            Plan is approved.
+            {isAcceptance
+              ? "You are confirming that this package has been accepted by the appropriate decision maker."
+              : "You are confirming this Initial Project Description & Engagement Plan is approved."}
           </Typography>
           <Typography variant="body1">
-            This decision will be recorded internally. No further changes can be
-            made to this package after it has been approved.
+            {`This decision will be recorded internally. No further changes can be made to this package after it has been ${isAcceptance ? "accepted" : "approved"}.`}
           </Typography>
           <FormProvider {...methods}>
             <Grid container spacing={2}>

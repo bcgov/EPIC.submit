@@ -147,7 +147,9 @@ export function useStaffSubmissionPage({
   const isPackagePastApproval = useMemo(
     () =>
       submissionPackage?.status.includes(PACKAGE_STATUS.APPROVED.value) ||
-      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_APPROVED.value),
+      submissionPackage?.status.includes(PACKAGE_STATUS.ACCEPTED.value) ||
+      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
+      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_ACCEPTED.value),
     [submissionPackage],
   );
 

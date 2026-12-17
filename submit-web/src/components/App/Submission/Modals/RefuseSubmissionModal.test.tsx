@@ -101,4 +101,88 @@ describe("RefuseSubmissionModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Section A")).toBeInTheDocument();
   });
+
+  describe("acceptance wording", () => {
+    it("test_renders_not_accepted_title_warning_and_body", () => {
+      render(<RefuseSubmissionModal {...defaultProps} wording="acceptance" />);
+
+      expect(
+        screen.getByText("Submission package not accepted"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Not accepting this package will automatically create a new package so the proponent can submit again. Any open update requests will be cancelled.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This decision will be recorded internally. No further changes can be made to this package.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("test_renders_optional_reason_field_with_helper_text", () => {
+      render(<RefuseSubmissionModal {...defaultProps} wording="acceptance" />);
+
+      expect(
+        screen.getByText("Reason for not accepting this package"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Internal note only.")).toBeInTheDocument();
+      expect(
+        screen.getByPlaceholderText(
+          "Provide a reason for not accepting this package (optional)...",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("test_confirm_passes_decision_date_and_reason", async () => {
+      const onConfirm = vi.fn();
+      render(
+        <RefuseSubmissionModal
+          {...defaultProps}
+          wording="acceptance"
+          onConfirm={onConfirm}
+        />,
+      );
+
+      const confirmButton = screen.getByRole("button", {
+        name: "Confirm Package is NOT Accepted",
+      });
+      await waitFor(() => expect(confirmButton).toBeEnabled());
+      await userEvent.click(confirmButton);
+
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+      expect(onConfirm.mock.calls[0][0]).toHaveProperty("decisionDate");
+      expect(onConfirm.mock.calls[0][0]).toHaveProperty("reason");
+    });
+
+    it("test_confirm_disabled_and_error_shown_when_date_cleared", async () => {
+      render(<RefuseSubmissionModal {...defaultProps} wording="acceptance" />);
+
+      await userEvent.click(screen.getByRole("spinbutton", { name: "Year" }));
+      await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+
+      await waitFor(() =>
+        expect(screen.getByText("Decision Date is required")).toBeInTheDocument(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Confirm Package is NOT Accepted" }),
+      ).toBeDisabled();
+    });
+
+    it("test_renders_alert_modal_when_open_update_requests", () => {
+      render(
+        <RefuseSubmissionModal
+          {...defaultProps}
+          wording="acceptance"
+          hasOpenUpdateRequests
+          openRequestSectionNames={["Section A"]}
+        />,
+      );
+
+      expect(
+        screen.getByText("Resolve Update Requests to Proceed"),
+      ).toBeInTheDocument();
+    });
+  });
 });

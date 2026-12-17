@@ -232,4 +232,63 @@ describe("useSubmissionBannerState", () => {
     expect(result.current.showApprovalBanner).toBe(false);
   });
 
+
+  describe("EA Revised Application", () => {
+    const revisedApplication: SubmissionPackage = {
+      ...basePackage,
+      type: {
+        ...basePackage.type,
+        name: SubmissionPackageType.REVISED_APPLICATION,
+      },
+    };
+
+    it("never shows the revision required banner", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: revisedApplication,
+          hasUpdatedItems: false,
+          isRevisionRequired: true,
+        }),
+      );
+
+      expect(result.current.showRevisionRequiredBanner).toBe(false);
+    });
+
+    it("shows the not approved banner when the package is Not Accepted", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: { ...revisedApplication, status: ["NOT_ACCEPTED"] },
+          hasUpdatedItems: false,
+          isRevisionRequired: false,
+        }),
+      );
+
+      expect(result.current.showNotApprovedBanner).toBe(true);
+      expect(result.current.showSubmissionConfirmation).toBe(false);
+    });
+
+    it("shows the approval banner when the package is Accepted", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: { ...revisedApplication, status: ["ACCEPTED"] },
+          hasUpdatedItems: false,
+          isRevisionRequired: false,
+        }),
+      );
+
+      expect(result.current.showApprovalBanner).toBe(true);
+    });
+
+    it("keeps the revision required banner on a Management Plan", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: basePackage,
+          hasUpdatedItems: false,
+          isRevisionRequired: true,
+        }),
+      );
+
+      expect(result.current.showRevisionRequiredBanner).toBe(true);
+    });
+  });
 });

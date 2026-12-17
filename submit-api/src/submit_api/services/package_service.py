@@ -1,12 +1,12 @@
 """Service for package management."""
 # pylint: disable=too-many-lines
 from collections import defaultdict
-from datetime import date, datetime, UTC
+from datetime import date, datetime, timedelta, UTC
 
 from flask import current_app
 from sqlalchemy import func
 
-from submit_api.enums.activity_type import ActorTypeEnum, ActivityActionType
+from submit_api.enums.activity_type import ActorTypeEnum, ActivityActionType, VisibilityTypeEnum
 from submit_api.enums.item_status import ItemStatus
 from submit_api.enums.package_type import (
     MANAGEMENT_PLAN_RELATED_TYPES,
@@ -58,6 +58,13 @@ from submit_api.utils.token_info import TokenInfo
 from submit_api.services.management_plan_requirements import PlanKey, prepare_package
 from submit_api.services.package_version_service import PackageVersionService
 
+# A decision date can be a day ahead of the server's UTC clock for a user in the far east, so a date
+# up to the largest UTC offset ahead is not treated as being in the future.
+MAX_UTC_OFFSET = timedelta(hours=14)
+
+# Package statuses that mean an EA Revised Application has already been decided.
+REVISED_APPLICATION_DECIDED_STATUSES = (PackageStatus.ACCEPTED, PackageStatus.NOT_ACCEPTED)
+
 # Canonical chip display order (D9).
 # Primary status first, then review stream, then overlays last.
 # Rule: Passed Consultation Check must never sort before Under Consultation Check.
@@ -66,7 +73,7 @@ CANONICAL_STATUS_ORDER = (
     'NEW', 'CREATED', 'IN_PROGRESS', 'SUBMITTED', 'NEW_SUBMISSION', 'RESUBMITTED',
     # Terminal outcomes
     'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'PROVIDED', 'NO_REVISION_REQUIRED',
-    'VERIFIED', 'ACKNOWLEDGED', 'UPLOADED_BY_EAO', 'NOT_APPROVED', 'REVIEW_REJECTED', 'WITHDRAWN',
+    'VERIFIED', 'ACKNOWLEDGED', 'UPLOADED_BY_EAO', 'NOT_APPROVED', 'NOT_ACCEPTED', 'REVIEW_REJECTED', 'WITHDRAWN',
     # Review stream statuses
     'UNDER_CONSULTATION_CHECK', 'PASSED_CONSULTATION_CHECK',
     'UNDER_REVIEW', 'AWAITING_MANAGER_APPROVAL',
@@ -129,6 +136,10 @@ class PackageService:  # pylint: disable=too-many-public-methods
             PackageStatus.NOT_APPROVED.value: {
                 UserType.PROPONENT: PackageStatus.NOT_APPROVED.value,
                 UserType.STAFF: PackageStatus.NOT_APPROVED.value
+            },
+            PackageStatus.NOT_ACCEPTED.value: {
+                UserType.PROPONENT: PackageStatus.NOT_ACCEPTED.value,
+                UserType.STAFF: PackageStatus.NOT_ACCEPTED.value
             },
             # end work related package statuses
             PackageStatus.PARTIALLY_COMPLETED.value: {
@@ -937,6 +948,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
             raise BadRequestError("Cannot resubmit a package that has been rejected")
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has not been approved")
+        if cls.is_revised_application(package) and cls._is_revised_application_decided(package):
+            raise BadRequestError("Cannot resubmit a package that has been accepted or not accepted")
         if PackageStatus.WITHDRAWN in package.status:
             raise BadRequestError("Cannot resubmit a package that has been withdrawn")
         if package.completed_on:
@@ -1559,13 +1572,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 )
 
             # Approve all documents
-            for item in package.items:
-                item.status = ItemStatus.APPROVED
-                session.add(item)
-                for submission in item.submissions:
-                    if submission.type == SubmissionType.DOCUMENT:
-                        submission.status = SubmissionStatus.APPROVED
-                        session.add(submission)
+            cls._set_decided_statuses(package, ItemStatus.APPROVED, SubmissionStatus.APPROVED, session)
 
             package.status = [PackageStatus.APPROVED.value]
             if decision_date is not None:
@@ -1574,13 +1581,95 @@ class PackageService:  # pylint: disable=too-many-public-methods
             session.flush()
             return package
 
+    @staticmethod
+    def _set_decided_statuses(package, item_status, submission_status, session):
+        """Set the status of every item, and of every document when a document status is given."""
+        for item in package.items:
+            item.status = item_status
+            session.add(item)
+            if submission_status is None:
+                continue
+            for submission in item.submissions:
+                if submission.type == SubmissionType.DOCUMENT:
+                    submission.status = submission_status
+                    session.add(submission)
+
+    @staticmethod
+    def _is_revised_application_decided(package):
+        """Return True when an accepted or not accepted decision is already recorded on the package."""
+        current = {getattr(status, "value", status) for status in package.status}
+        return any(status.value in current for status in REVISED_APPLICATION_DECIDED_STATUSES)
+
+    @staticmethod
+    def is_revised_application(package):
+        """Return True when the package is an EA Revised Application."""
+        return bool(package.type) and package.type.name == PackageTypeEnum.REVISED_APPLICATION.value
+
+    @staticmethod
+    def _validate_decision_date(decision_date):
+        """Require a decision date that is not in the future."""
+        if decision_date is None:
+            raise BadRequestError("Decision Date is required")
+        decided_at = decision_date if decision_date.tzinfo else decision_date.replace(tzinfo=UTC)
+        if decided_at > datetime.now(UTC) + MAX_UTC_OFFSET:
+            raise BadRequestError("Decision Date cannot be in the future")
+
+    @classmethod
+    def _validate_revised_application_decision(cls, package, decision_date):
+        """Check that an EA Revised Application can be accepted or not accepted."""
+        if not package:
+            raise BadRequestError("Package not found")
+        if not cls.is_revised_application(package):
+            raise BadRequestError("This package type does not support acceptance.")
+        if cls._is_revised_application_decided(package):
+            raise BadRequestError("A decision has already been recorded for this package.")
+        cls._validate_decision_date(decision_date)
+        if cls._has_open_update_requests(package):
+            raise BadRequestError(
+                "Package cannot be decided while there are open update requests. "
+                "Please accept or withdraw all update requests first."
+            )
+
+    @classmethod
+    def accept_package(cls, package_id, decision_date=None):
+        """Accept an EA Revised Application, lock it and record the decision date in the history.
+
+        Only Team Leads and users with full_access role can accept packages.
+        """
+        authorization.require_team_lead_access()
+
+        with session_scope() as session:
+            package = cls.get_package_by_id(package_id)
+            cls._validate_revised_application_decision(package, decision_date)
+
+            cls._set_decided_statuses(package, ItemStatus.ACCEPTED, None, session)
+
+            package.status = [PackageStatus.ACCEPTED.value]
+            package.decision_date = decision_date
+            session.add(package)
+
+            ActivityLogService.log_activity(
+                entity_id=package.version.original_package_id if package.version else package.id,
+                action=ActivityActionType.ACCEPTED.value,
+                entity_version=package.version.version if package.version else 1,
+                visibility=VisibilityTypeEnum.PUBLIC.value,
+                decision_date=decision_date,
+                session=session
+            )
+            session.flush()
+            return package
+
     @classmethod
     def refuse_package(cls, package_id, decision_date, reason=None):
-        """Do not approve the package."""
+        """Do not approve the package (not accepted, for an EA Revised Application)."""
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+
+            is_revised_application = cls.is_revised_application(package)
+            if is_revised_application:
+                cls._validate_revised_application_decision(package, decision_date)
 
             # Check for open update requests
             if cls._has_open_update_requests(package):
@@ -1598,7 +1687,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
                         submission.status = None
                         session.add(submission)
 
-            package.status = [PackageStatus.NOT_APPROVED.value]
+            package.status = [(PackageStatus.NOT_ACCEPTED if is_revised_application
+                               else PackageStatus.NOT_APPROVED).value]
             package.decision_date = decision_date
             session.add(package)
 
@@ -1618,13 +1708,18 @@ class PackageService:  # pylint: disable=too-many-public-methods
             # Add works
             new_package.account_project_work = package.account_project_work
 
-            # Log activity
+            # Log activity. The Revised Application decision is visible to both sides; the schema
+            # keeps the reason for staff only.
+            decision_action = ActivityActionType.NOT_ACCEPTED if is_revised_application \
+                else ActivityActionType.NOT_APPROVED
             ActivityLogService.log_activity(
                 entity_id=package.version.original_package_id if package.version else package.id,
-                action=ActivityActionType.NOT_APPROVED.value,
+                action=decision_action.value,
                 entity_version=package.version.version if package.version else 1,
                 note=reason,
                 decision_date=decision_date,
+                visibility=(VisibilityTypeEnum.PUBLIC if is_revised_application
+                            else VisibilityTypeEnum.STAFF).value,
                 session=session
             )
 
@@ -1706,6 +1801,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         terminal_reasons = (
             (PackageStatus.APPROVED, "Cannot withdraw an approved package"),
             (PackageStatus.NOT_APPROVED, "Cannot withdraw a package that has not been approved"),
+            (PackageStatus.NOT_ACCEPTED, "Cannot withdraw a package that has not been accepted"),
             (PackageStatus.ACCEPTED, "Cannot withdraw an accepted package"),
             (PackageStatus.WITHDRAWN, "Package has already been withdrawn"),
         )
@@ -1896,6 +1992,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
         status = request_data.get("status")
         if status == PackageStatus.APPROVED.value:
             return cls.approve_package(package_id, decision_date=request_data.get("decision_date"))
+        if status == PackageStatus.ACCEPTED.value:
+            return cls.accept_package(package_id, decision_date=request_data.get("decision_date"))
         state_updater = cls._get_state_updater(status)
         return state_updater(package_id)
 
@@ -1963,6 +2061,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been approved")
+        if PackageStatus.NOT_ACCEPTED in package.status:
+            raise BadRequestError(
+                "Cannot create an update request for a package that has not been accepted")
         return package
 
     @classmethod

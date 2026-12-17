@@ -5,6 +5,13 @@ from submit_api.enums.activity_type import ActivityActionType
 from submit_api.models.user import UserType
 
 
+# Decisions whose reason only EAO staff may read.
+STAFF_ONLY_NOTE_ACTIONS = frozenset({
+    ActivityActionType.NOT_APPROVED.value,
+    ActivityActionType.NOT_ACCEPTED.value,
+})
+
+
 def get_activity_action(action: str, user_type: str) -> str:
     """Map activity log actions based on user type (Proponent/Staff)."""
     action_mapping = {
@@ -59,6 +66,14 @@ def get_activity_action(action: str, user_type: str) -> str:
         ActivityActionType.MP_REVIEW_FAILED.value: {
             UserType.PROPONENT: ActivityActionType.REVISION_REQUIRED.value,
             UserType.STAFF: ActivityActionType.MP_REVIEW_FAILED.value,
+        },
+        ActivityActionType.ACCEPTED.value: {
+            UserType.PROPONENT: ActivityActionType.ACCEPTED.value,
+            UserType.STAFF: ActivityActionType.ACCEPTED.value,
+        },
+        ActivityActionType.NOT_ACCEPTED.value: {
+            UserType.PROPONENT: ActivityActionType.NOT_ACCEPTED.value,
+            UserType.STAFF: ActivityActionType.NOT_ACCEPTED.value,
         },
         ActivityActionType.RESUBMISSION_INVITATION.value: {
             UserType.PROPONENT: ActivityActionType.RESUBMISSION_INVITATION.value,
@@ -117,6 +132,9 @@ class ActivityLogSchema(Schema):
         is_proponent = self.context.get("is_proponent", False)  # Default to False
 
         user_type = UserType.PROPONENT if is_proponent else UserType.STAFF
+
+        if is_proponent and data.get("action") in STAFF_ONLY_NOTE_ACTIONS:
+            data.pop("note", None)
 
         data["action"] = get_activity_action(data["action"], user_type)
         return data

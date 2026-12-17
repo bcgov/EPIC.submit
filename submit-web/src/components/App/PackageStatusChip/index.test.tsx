@@ -81,4 +81,12 @@ describe("PackageStatusChip color system", () => {
     render(<PackageStatusChip status="RESUBMITTED" />);
     expect(screen.getByText("Resubmitted")).toBeInTheDocument();
   });
+  it("maps Not Accepted to the red (danger) theme and labels it", () => {
+    expect(themeFor("NOT_ACCEPTED")).toBe("danger");
+    render(<PackageStatusChip status="NOT_ACCEPTED" />);
+    expect(screen.getByText("Not Accepted")).toBeInTheDocument();
+  });
+  it("maps Accepted to the green (success) theme", () => {
+    expect(themeFor("ACCEPTED")).toBe("success");
+  });
 });

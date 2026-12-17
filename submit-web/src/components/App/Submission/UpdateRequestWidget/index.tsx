@@ -101,7 +101,8 @@ export default function UpdateRequestWidget({
     if (!submissionPackage?.status) return false;
     return submissionPackage.status.includes(PACKAGE_STATUS.APPROVED.value) ||
            submissionPackage.status.includes(PACKAGE_STATUS.REJECTED.value) ||
-           submissionPackage.status.includes(PACKAGE_STATUS.NOT_APPROVED.value);
+           submissionPackage.status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
+           submissionPackage.status.includes(PACKAGE_STATUS.NOT_ACCEPTED.value);
   }, [submissionPackage?.status]);
 
   if (!updateRequests) return null;

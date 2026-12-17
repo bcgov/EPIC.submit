@@ -7,6 +7,7 @@ export enum SubmissionPackageType {
   MANAGEMENT_PLAN = "Management Plan",
   IEM = "IEM",
   IPD = "IPD",
+  REVISED_APPLICATION = "EA Revised Application",
   ADDITIONAL_INFORMATION = "Additional Information",
   REPORT = "Report",
 }
@@ -150,6 +151,7 @@ export type PackageStatus =
   | "READY_FOR_APPROVAL"
   | "ACKNOWLEDGED"
   | "NOT_APPROVED"
+  | "NOT_ACCEPTED"
   | "WITHDRAWN"
   | "UPLOADED_BY_EAO";
 
@@ -285,6 +287,10 @@ export const PACKAGE_STATUS: Record<
   NOT_APPROVED: {
     value: "NOT_APPROVED",
     label: "Not Approved",
+  },
+  NOT_ACCEPTED: {
+    value: "NOT_ACCEPTED",
+    label: "Not Accepted",
   },
   WITHDRAWN: {
     value: "WITHDRAWN",

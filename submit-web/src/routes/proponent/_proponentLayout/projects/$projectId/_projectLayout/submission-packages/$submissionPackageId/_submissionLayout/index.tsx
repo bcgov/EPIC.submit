@@ -638,6 +638,12 @@ export default function SubmissionPage() {
                   contactEmail={contactEmail}
                   packageTypeName={submissionPackage.type.title ?? submissionPackage.type.name}
                   nextVersion={nextPackageVersion}
+                  decision={
+                    submissionPackage.type.name ===
+                    SubmissionPackageType.REVISED_APPLICATION
+                      ? "accepted"
+                      : "approved"
+                  }
                 />
               </When>
               <When condition={showRevisionRequiredBanner}>

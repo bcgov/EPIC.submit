@@ -10,6 +10,7 @@ import { FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import dayjs from "dayjs";
+import type { DecisionWording } from "./ApproveSubmissionModal";
 
 const RefuseSubmissionFormSchema = yup.object().shape({
   decisionDate: yup
@@ -28,6 +29,8 @@ type RefuseSubmissionModalProps = {
   onCancel: () => void;
   hasOpenUpdateRequests?: boolean;
   openRequestSectionNames?: string[];
+  /** "acceptance" words the modal for a package that is not accepted rather than not approved. */
+  wording?: DecisionWording;
 };
 
 const RefuseSubmissionModal = ({
@@ -35,7 +38,10 @@ const RefuseSubmissionModal = ({
   onCancel,
   hasOpenUpdateRequests = false,
   openRequestSectionNames = [],
+  wording = "approval",
 }: RefuseSubmissionModalProps) => {
+  const isAcceptance = wording === "acceptance";
+  const decision = isAcceptance ? "accepting" : "approving";
   const methods = useForm<RefuseSubmissionForm>({
     resolver: yupResolver(RefuseSubmissionFormSchema),
     mode: "onChange",
@@ -58,13 +64,21 @@ const RefuseSubmissionModal = ({
   // Show confirmation modal when no blocking requests
   return (
     <ConfirmationModal
-      title="Submission package not approved"
+      title={
+        isAcceptance
+          ? "Submission package not accepted"
+          : "Submission package not approved"
+      }
       onConfirm={methods.handleSubmit((data) => {
         onConfirm(data);
       })}
-      confirmButtonColor="error"
+      confirmButtonColor={isAcceptance ? "primary" : "error"}
       onSecondaryAction={onCancel}
-      confirmText="Confirm Package is not Approved"
+      confirmText={
+        isAcceptance
+          ? "Confirm Package is NOT Accepted"
+          : "Confirm Package is not Approved"
+      }
       secondaryActionText="Cancel"
       confirmDisabled={!methods.formState.isValid}
       description={
@@ -89,16 +103,17 @@ const RefuseSubmissionModal = ({
               />
               <Box>
                 <Typography variant="body2">
-                  Not approving this package will automatically create a new
-                  package so the proponent can submit again. Any open update
-                  requests will be cancelled.
+                  {isAcceptance ? "Not accepting" : "Not approving"} this package
+                  will automatically create a new package so the proponent can
+                  submit again. Any open update requests will be cancelled.
                 </Typography>
               </Box>
             </Box>
           </WarningBox>
           <Typography variant="body1">
-            This decision will be recorded internally. No further changes can be
-            made to this package after it has been approved.
+            {isAcceptance
+              ? "This decision will be recorded internally. No further changes can be made to this package."
+              : "This decision will be recorded internally. No further changes can be made to this package after it has been approved."}
           </Typography>
           <FormProvider {...methods}>
             <Grid container spacing={2}>
@@ -122,7 +137,7 @@ const RefuseSubmissionModal = ({
                 <Typography variant="body1" sx={{
                   fontWeight: "bold"
                 }}>
-                  Reason for not approving this package
+                  {`Reason for not ${decision} this package`}
                 </Typography>
               </Grid>
               <Grid sx={{ pt: "0px !important" }} size={12}>
@@ -131,7 +146,7 @@ const RefuseSubmissionModal = ({
                   fullWidth
                   multiline
                   rows={4}
-                  placeholder="Provide a reason for not approving this package (optional)..."
+                  placeholder={`Provide a reason for not ${decision} this package (optional)...`}
                   helperText={
                     <Typography
                       variant="body2"
