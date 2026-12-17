@@ -9,6 +9,7 @@ import AcknowledgeSubmissionModal from "@/components/App/Submission/Modals/Ackno
 import ApproveSubmissionModal from "@/components/App/Submission/Modals/ApproveSubmissionModal";
 import RefuseSubmissionModal from "@/components/App/Submission/Modals/RefuseSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
+import { getDecisionActions } from "@/components/App/Submission/decisionWording";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { SectionUpdateRequestPanel } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel";
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
@@ -152,14 +153,18 @@ export default function SubmissionPage() {
     );
   };
 
+  // A Revised Application is accepted or not accepted; other packages are approved or not.
+  const decisionActions = getDecisionActions(submissionPackage?.type.name);
+
   const handleApproveSubmissionClick = () => {
     setOpenModal(
       <ApproveSubmissionModal
+        wording={decisionActions.wording}
         onConfirm={(data) => {
           updatePackageState({
             packageId: submissionPackageId,
             data: {
-              status: PACKAGE_STATUS.APPROVED.value,
+              status: decisionActions.positiveStatus,
               decision_date: data.decisionDate,
             },
           });
@@ -174,6 +179,7 @@ export default function SubmissionPage() {
   const handleNotApprovedClick = () => {
     setOpenModal(
       <RefuseSubmissionModal
+        wording={decisionActions.wording}
         onConfirm={(data) => {
           refusePackage({
             packageId: submissionPackageId,
@@ -355,7 +361,7 @@ export default function SubmissionPage() {
                       disabled={isLoading}
                       loading={isLoading}
                     >
-                      Not Approved
+                      {decisionActions.negativeButtonLabel}
                     </Button>
                     <Button
                       variant="outlined"
@@ -364,7 +370,7 @@ export default function SubmissionPage() {
                       disabled={isLoading}
                       loading={isLoading}
                     >
-                      Approve Submission
+                      {decisionActions.positiveButtonLabel}
                     </Button>
                   </>
                 )}

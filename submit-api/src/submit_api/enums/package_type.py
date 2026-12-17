@@ -12,6 +12,7 @@ class PackageTypeEnum(enum.Enum):
     IEM = 'IEM'
     ADDITIONAL_INFORMATION = 'Additional Information'
     REPORT = 'Report'
+    REVISED_APPLICATION = 'EA Revised Application'
 
 
 class PackageTypeId(enum.Enum):
@@ -32,7 +33,7 @@ class PackageApprovalType(enum.Enum):
 # Package statuses that mean a package is done. A package with one of these (and not still awaiting
 # approval) can be archived once its work has moved past the package type's phase range.
 FINISHED_PACKAGE_STATUS_NAMES = frozenset({
-    'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'NOT_APPROVED',
+    'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'NOT_APPROVED', 'NOT_ACCEPTED',
     'ACKNOWLEDGED', 'PROVIDED', 'WITHDRAWN', 'COMPLETED',
 })
 

@@ -80,6 +80,7 @@ class PackageStatus(enum.Enum):
     UPDATED = "UPDATED"
     READY_FOR_APPROVAL = "READY_FOR_APPROVAL"
     NOT_APPROVED = 'NOT_APPROVED'
+    NOT_ACCEPTED = 'NOT_ACCEPTED'
     WITHDRAWN = 'WITHDRAWN'
     # The newest main report/notification document was uploaded by EAO staff on
     # behalf of the Regulated Party. Report-card status only; never an item or

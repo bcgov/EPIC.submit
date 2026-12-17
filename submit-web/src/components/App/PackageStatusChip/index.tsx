@@ -62,6 +62,7 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
       theme: "danger",
     },
     NOT_APPROVED: { label: "Not Approved", theme: "danger" },
+    NOT_ACCEPTED: { label: "Not Accepted", theme: "danger" },
 
     REVIEW_NOT_COMPLETED: {
       label: "Review Not Completed",

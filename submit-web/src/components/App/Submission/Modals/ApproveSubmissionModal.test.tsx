@@ -95,4 +95,75 @@ describe("ApproveSubmissionModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Section A")).toBeInTheDocument();
   });
+
+  describe("acceptance wording", () => {
+    it("test_renders_accept_title_body_and_buttons", () => {
+      render(<ApproveSubmissionModal {...defaultProps} wording="acceptance" />);
+
+      expect(screen.getAllByText("Accept Submission").length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getByText(
+          "You are confirming that this package has been accepted by the appropriate decision maker.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This decision will be recorded internally. No further changes can be made to this package after it has been accepted.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Confirm Acceptance" }),
+      ).toBeInTheDocument();
+    });
+
+    it("test_confirm_acceptance_passes_decision_date", async () => {
+      const onConfirm = vi.fn();
+      render(
+        <ApproveSubmissionModal
+          {...defaultProps}
+          wording="acceptance"
+          onConfirm={onConfirm}
+        />,
+      );
+
+      const confirmButton = screen.getByRole("button", {
+        name: "Confirm Acceptance",
+      });
+      await waitFor(() => expect(confirmButton).toBeEnabled());
+      await userEvent.click(confirmButton);
+
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+      expect(onConfirm.mock.calls[0][0]).toHaveProperty("decisionDate");
+    });
+
+    it("test_confirm_disabled_and_error_shown_when_date_cleared", async () => {
+      render(<ApproveSubmissionModal {...defaultProps} wording="acceptance" />);
+
+      await userEvent.click(screen.getByRole("spinbutton", { name: "Year" }));
+      await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+
+      await waitFor(() =>
+        expect(screen.getByText("Decision Date is required")).toBeInTheDocument(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Confirm Acceptance" }),
+      ).toBeDisabled();
+    });
+
+    it("test_cancel_calls_on_cancel", async () => {
+      const onCancel = vi.fn();
+      render(
+        <ApproveSubmissionModal
+          {...defaultProps}
+          wording="acceptance"
+          onCancel={onCancel}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+  });
 });

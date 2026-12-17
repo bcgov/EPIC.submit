@@ -86,7 +86,12 @@ const HistoryTableBody = ({
       </TableRow>
       {isStaff && log.note && (
         <TableRow>
-          <TableCell colSpan={4}>Reason for not approving the package: {log.note}</TableCell>
+          <TableCell colSpan={4}>
+            {log.action === "Not Accepted"
+              ? "Reason for not accepting the package"
+              : "Reason for not approving the package"}
+            : {log.note}
+          </TableCell>
         </TableRow>
       )}
     </>
