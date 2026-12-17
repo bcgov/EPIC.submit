@@ -224,11 +224,10 @@ def test_assigned_work_staff_can_verify(client, session, jwt):
     assert response.status_code == HTTPStatus.OK
 
 
-def test_acknowledge_requires_approve(client, session, jwt):
-    """Acknowledging needs the approve role; edit alone is not enough."""
-    package, work = _work_package(session, PackageApprovalType.B)
-    headers = _assigned_work_staff(session, jwt, [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value], work)
-    submission = _document(package, SubmissionStatus.VERIFIED)
+def test_acknowledge_requires_approve_outside_work_package(client, session, jwt):
+    """Outside a work package, acknowledging needs the approve role; edit alone is not enough."""
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.EAO_VIEW.value, EpicSubmitRole.EAO_EDIT.value])
+    submission = _document(_package(session), SubmissionStatus.VERIFIED)
 
     response = _patch(client, submission, SubmissionStatus.ACKNOWLEDGED.value, headers)
 
@@ -247,6 +246,31 @@ def test_acknowledge_with_approve_succeeds(client, session, jwt):
 
     assert response.status_code == HTTPStatus.OK
     assert response.get_json()["status"] == SubmissionStatus.ACKNOWLEDGED.value
+
+
+def test_acknowledge_with_edit_role_on_work_package_succeeds(client, session, jwt):
+    """Team Member (w_edit, no w_extended_edit) assigned to the work can acknowledge."""
+    package, work = _work_package(session, PackageApprovalType.B)
+    headers = _assigned_work_staff(session, jwt, [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value], work)
+    submission = _document(package, SubmissionStatus.VERIFIED)
+
+    response = _patch(client, submission, SubmissionStatus.ACKNOWLEDGED.value, headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.get_json()["status"] == SubmissionStatus.ACKNOWLEDGED.value
+
+
+def test_acknowledge_with_edit_role_unassigned_forbidden(client, session, jwt):
+    """w_edit on a work the user is not assigned to cannot acknowledge."""
+    package, _ = _work_package(session, PackageApprovalType.B)
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value],
+                        staff_profile=True)
+    submission = _document(package, SubmissionStatus.VERIFIED)
+
+    response = _patch(client, submission, SubmissionStatus.ACKNOWLEDGED.value, headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    _assert_unchanged(session, submission, SubmissionStatus.VERIFIED)
 
 
 # --- GIS documents ------------------------------------------------------------------------------

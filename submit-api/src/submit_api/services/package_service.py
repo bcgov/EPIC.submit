@@ -1352,14 +1352,14 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def acknowledge_package(cls, package_id):
         """Acknowledge the package.
 
-        Only users with w_extended_edit or full_access can acknowledge packages.
+        Only users with w_extended_edit or full_access can acknowledge packages. On a work package,
+        w_edit (Team Member) is enough too.
         """
-        authorization.require_team_lead_access()
-
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            authorization.require_acknowledge_access(bool(package.account_project_work_id))
 
             # Acknowledgement only applies to package types that follow the staged
             # approval workflow (approval types A/B/C).

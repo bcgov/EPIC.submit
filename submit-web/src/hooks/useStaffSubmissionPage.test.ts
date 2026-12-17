@@ -69,12 +69,14 @@ interface PackageOverrides {
   status?: string[];
   approvalType?: string;
   originalPackageId?: number;
+  isWorkPackage?: boolean;
 }
 
 const setPackage = ({
   status = [],
   approvalType = "A",
   originalPackageId = 100,
+  isWorkPackage = false,
 }: PackageOverrides = {}) => {
   mockGetPackage.mockReturnValue({
     data: {
@@ -82,6 +84,7 @@ const setPackage = ({
       status,
       type: { approval_type: approvalType },
       version: { original_package_id: originalPackageId },
+      account_project_work: isWorkPackage ? { id: 9 } : undefined,
     },
     isFetching: false,
   } as unknown as ReturnType<typeof useGetStaffSubmissionPackage>);
@@ -242,6 +245,31 @@ describe("useStaffSubmissionPage", () => {
       setPackage({ status: ["VERIFIED"] });
       const { result } = setup();
       expect(result.current.canAcknowledge).toBe(false);
+    });
+
+    it("allows a Team Member with w_edit to acknowledge a work package", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit"] });
+      setPackage({ status: ["VERIFIED"], isWorkPackage: true });
+      const { result } = setup();
+      expect(result.current.canAcknowledge).toBe(true);
+    });
+
+    it("blocks w_edit from acknowledging a package outside a work", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit"] });
+      setPackage({ status: ["VERIFIED"], isWorkPackage: false });
+      const { result } = setup();
+      expect(result.current.canAcknowledge).toBe(false);
+    });
+
+    it("does not show approve buttons for a Team Member with w_edit", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit"] });
+      setPackage({
+        status: ["ACKNOWLEDGED"],
+        approvalType: "C",
+        isWorkPackage: true,
+      });
+      const { result } = setup();
+      expect(result.current.showApproveButtons).toBe(false);
     });
 
     it("blocks users with only the GIS role", () => {

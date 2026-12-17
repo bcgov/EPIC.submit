@@ -21,11 +21,12 @@ from flask_restx import Namespace, Resource, abort
 
 from submit_api.auth import auth
 from submit_api.enums.package_operation import PackageOperation
+from submit_api.models import Package as PackageModel
 from submit_api.models import Submission as SubmissionModel
 from submit_api.models.submission import SubmissionStatus
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.submission import CreateSubmissionRequestSchema, SubmissionSchema, UpdateSubmissionStatusSchema
-from submit_api.services.authorization import has_gis_extended_edit_role
+from submit_api.services.authorization import has_gis_extended_edit_role, has_work_edit_role
 from submit_api.utils.constants import GIS_ITEM_TYPE_NAME
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.submission import SubmissionService
@@ -238,7 +239,8 @@ class SubmissionUpdateStatus(Resource):
 
         Verifying a document, or undoing that, is a staff decision: it needs the package's
         edit role (the GIS role for GIS documents). Acknowledging also needs the package's
-        approve role. Authorization runs before the payload is read.
+        approve role. On a work package, w_edit (Team Member) is enough to acknowledge.
+        Authorization runs before the payload is read.
         """
         submission = SubmissionModel.find_by_id(submission_id)
         if not submission:
@@ -257,7 +259,9 @@ class SubmissionUpdateStatus(Resource):
 
         edit_submission_data = UpdateSubmissionStatusSchema().load(API.payload)
         status = edit_submission_data.get("status")
-        if status == SubmissionStatus.ACKNOWLEDGED.value:
+        if status == SubmissionStatus.ACKNOWLEDGED.value and not (
+            has_work_edit_role() and PackageModel.find_by_id(package_id).account_project_work_id
+        ):
             PackageAccessControl.check_package_access(package_id, PackageOperation.APPROVE)
         edited_submission = SubmissionService.update_submission_status(submission_id, status)
         return SubmissionSchema().dump(edited_submission), HTTPStatus.OK
