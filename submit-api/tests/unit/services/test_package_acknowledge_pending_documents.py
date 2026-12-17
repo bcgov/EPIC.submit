@@ -37,7 +37,7 @@ def _document(status):
 
 @patch('submit_api.services.package_service.SubmitEmailQueueService')
 @patch('submit_api.services.package_service.session_scope', _fake_session_scope)
-@patch('submit_api.services.package_service.authorization.require_team_lead_access')
+@patch('submit_api.services.package_service.authorization.require_acknowledge_access')
 @patch.object(PackageService, 'get_package_by_id')
 def test_acknowledge_leaves_pending_documents_pending(mock_get, _mock_auth, _mock_email):
     """Acknowledging a non-versioned package skips documents the holder has not submitted."""
@@ -63,7 +63,7 @@ def test_acknowledge_leaves_pending_documents_pending(mock_get, _mock_auth, _moc
 @patch('submit_api.services.package_service.ActivityLogService.log_activity')
 @patch('submit_api.services.package_service.SubmitEmailQueueService')
 @patch('submit_api.services.package_service.session_scope', _fake_session_scope)
-@patch('submit_api.services.package_service.authorization.require_team_lead_access')
+@patch('submit_api.services.package_service.authorization.require_acknowledge_access')
 @patch.object(PackageService, 'get_package_by_id')
 def test_acknowledge_records_history(mock_get, _mock_auth, _mock_email, mock_log):
     """Acknowledging a package writes an Acknowledged entry to the submission history."""
