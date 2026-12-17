@@ -1,7 +1,7 @@
 """Add NOT_ACCEPTED package status
 
 Revision ID: b7c8d9e0f1a2
-Revises: e1d2c3b4a5f6
+Revises: ab78d902c341
 Create Date: 2026-12-15 10:00:00.000000
 
 """
@@ -10,7 +10,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = 'b7c8d9e0f1a2'
-down_revision = 'e1d2c3b4a5f6'
+down_revision = 'ab78d902c341'
 branch_labels = None
 depends_on = None
 
