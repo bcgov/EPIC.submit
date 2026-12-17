@@ -12,16 +12,19 @@ from submit_api.models.queries.package import PackageItemQueries
 from submit_api.services.package_service import PackageService
 
 
-@pytest.mark.parametrize('purpose, expected', [('N/A', True), ('Review', False), ('', False), (None, False)])
-def test_provided_plan_requires_explicit_na(purpose, expected):
-    """Only the explicit N/A purpose selects the Provided flow."""
+@pytest.mark.parametrize('package_type, purpose, expected', [
+    ('Management Plan', 'Provide', True),
+    ('IEM', 'Provide', True),
+    ('IEM', 'Review', False),
+    ('Management Plan', 'Approval', False),
+])
+def test_provided_purpose(package_type, purpose, expected):
+    """Only Provide skips review."""
     package = SimpleNamespace(
-        type=SimpleNamespace(name='Management Plan'),
+        type=SimpleNamespace(name=package_type),
         meta=SimpleNamespace(json={'main_condition': {'condition_attributes': {'submitted_to_eao_for': purpose}}}),
     )
     assert Package.is_provided_plan.fget(package) is expected
-    package.type.name = 'IEM'
-    assert Package.is_provided_plan.fget(package) is False
 
 
 @pytest.fixture
@@ -37,8 +40,14 @@ def provided_package():
     )
 
 
-def test_mark_as_provided_completes_and_enforces_current_version(provided_package):
+@pytest.mark.parametrize('package_type, item_type, action', [
+    ('Management Plan', SubmissionItemType.MANAGEMENT_PLAN_FORM, 'MP Provided'),
+    ('IEM', SubmissionItemType.IEM, 'IEM ToE Provided'),
+])
+def test_mark_as_provided_completes_and_enforces_current_version(provided_package, package_type, item_type, action):
     """Completion updates both reviewable items and replaces the enforceable version."""
+    provided_package.type = SimpleNamespace(name=package_type)
+    provided_package.items[0].type.name = item_type.value
     previous_package = SimpleNamespace(id=1, enforceable=True)
     versions = [SimpleNamespace(package=previous_package), SimpleNamespace(package=provided_package)]
     with (
@@ -57,7 +66,7 @@ def test_mark_as_provided_completes_and_enforces_current_version(provided_packag
     assert previous_package.enforceable is False
     assert all(item.status == ItemStatus.PROVIDED for item in result.items)
     close_requests.assert_called_once()
-    assert log_activity.call_args.kwargs['action'] == 'MP Provided'
+    assert log_activity.call_args.kwargs['action'] == action
 
 
 @pytest.mark.parametrize('change', [
