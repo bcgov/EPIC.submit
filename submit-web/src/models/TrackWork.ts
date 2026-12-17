@@ -11,6 +11,8 @@ export type TrackWork = {
   phase_label?: string | null;
   /** Name of the end phase the work has not reached yet, when it is only in the start phase. */
   awaiting_phase_name?: string | null;
+  /** False when no package type is configured for the work's current phase, so nothing can be submitted. */
+  accepts_submissions?: boolean;
 };
 
 export enum WORK_TYPE_NAMES {

@@ -275,36 +275,123 @@ describe("Project work card status text", () => {
   });
 });
 
-describe("Project work card phase banner props", () => {
-  const workCardProps = () =>
+describe("Project work cards per phase", () => {
+  const allCards = () =>
     submissionsCardSpy.mock.calls
       .map(([props]) => props)
-      .find((props) => props.title !== "Management Plans & Related Documents");
+      .filter((props) => props.title !== "Management Plans & Related Documents");
 
   beforeEach(() => {
     submissionsCardSpy.mockClear();
     setAccount([roleWith(USER_MANAGEMENT_ROLE.PROJECT_ADMIN)]);
   });
 
-  it("passes the awaiting phase and the archive flag from the work to its card", () => {
+  const withTypePhases = (
+    pkg: SubmissionPackage,
+    phases: { id: number; name: string; sort_order: number }[],
+    phase_label: string,
+  ) => {
+    pkg.type = { ...pkg.type, phases, phase_label } as typeof pkg.type;
+    return pkg;
+  };
+
+  const makeTwoPhaseProject = (): AccountProject => {
     const project = makeEarlyEngagementAccountProject();
-    project.account_project_works![0].work.awaiting_phase_name =
-      "Readiness Decision";
-    project.account_project_works![0].has_archived_packages = true;
+    const apw = project.account_project_works![0];
+    apw.work.current_phase_id = 3;
+    apw.work.current_phase = {
+      id: 3,
+      name: "DPD",
+      sort_order: 3,
+      work_type_id: 1,
+      legislated: false,
+    };
+    apw.work.phase_label = "DPD/Readiness Decision";
+    apw.work.awaiting_phase_name = "Readiness Decision";
+    apw.work.accepts_submissions = true;
+    apw.archived_phase_sort_orders = [1];
+    apw.has_archived_packages = true;
+    const oldPackage = withTypePhases(
+      makePackage(20, SubmissionPackageType.IPD),
+      [
+        { id: 1, name: "Pre-EA", sort_order: 1 },
+        { id: 2, name: "Early Engagement", sort_order: 2 },
+      ],
+      "Pre-EA/Early Engagement",
+    );
+    oldPackage.account_project_work = { id: 1 } as never;
+    const newPackage = withTypePhases(
+      makePackage(21, SubmissionPackageType.IPD),
+      [
+        { id: 3, name: "DPD", sort_order: 3 },
+        { id: 4, name: "Readiness Decision", sort_order: 4 },
+      ],
+      "DPD/Readiness Decision",
+    );
+    newPackage.account_project_work = { id: 1 } as never;
+    project.packages = [oldPackage, newPackage];
+    return project;
+  };
 
-    render(<Project accountProject={project} />);
+  it("renders one card for a work whose packages are all in the current phase", () => {
+    render(<Project accountProject={makeEarlyEngagementAccountProject()} />);
 
-    expect(workCardProps()).toMatchObject({
-      awaitingPhaseName: "Readiness Decision",
-      hasArchivedPackages: true,
+    expect(allCards()).toHaveLength(1);
+    expect(allCards()[0]).toMatchObject({
+      hasArchivedPackages: false,
+      hideNewSubmission: false,
     });
   });
 
-  it("passes no banner data for a work that has none", () => {
-    render(<Project accountProject={makeEarlyEngagementAccountProject()} />);
+  it("renders an earlier-phase card above the current card when an old package lingers", () => {
+    render(<Project accountProject={makeTwoPhaseProject()} />);
 
-    const props = workCardProps();
-    expect(props.awaitingPhaseName).toBeUndefined();
-    expect(props.hasArchivedPackages).toBeUndefined();
+    const [earlier, current] = allCards();
+    expect(allCards()).toHaveLength(2);
+    expect(earlier.status).toBe(
+      "Submitting documents for Pre-EA/Early Engagement",
+    );
+    expect(earlier.packages.map((pkg: SubmissionPackage) => pkg.id)).toEqual([20]);
+    expect(current.status).toBe("Submitting documents for DPD/Readiness Decision");
+    expect(current.packages.map((pkg: SubmissionPackage) => pkg.id)).toEqual([21]);
+  });
+
+  it("hides New Submission and both banners on the earlier-phase card", () => {
+    render(<Project accountProject={makeTwoPhaseProject()} />);
+
+    expect(allCards()[0]).toMatchObject({
+      hideNewSubmission: true,
+      hasArchivedPackages: false,
+    });
+    expect(allCards()[0].awaitingPhaseName).toBeUndefined();
+  });
+
+  it("gives the current card the yellow banner and the blue banner from earlier archived documents", () => {
+    render(<Project accountProject={makeTwoPhaseProject()} />);
+
+    expect(allCards()[1]).toMatchObject({
+      awaitingPhaseName: "Readiness Decision",
+      hasArchivedPackages: true,
+      hideNewSubmission: false,
+    });
+  });
+
+  it("gives the blue banner to a later-phase card only when archived documents are earlier than its phase", () => {
+    const project = makeTwoPhaseProject();
+    project.account_project_works![0].archived_phase_sort_orders = [3];
+
+    render(<Project accountProject={project} />);
+
+    expect(allCards()[1].hasArchivedPackages).toBe(false);
+  });
+
+  it("flags a current phase without a package type as having no submissions open", () => {
+    const project = makeEarlyEngagementAccountProject();
+    project.account_project_works![0].work.accepts_submissions = false;
+    project.packages = [];
+
+    render(<Project accountProject={project} />);
+
+    expect(allCards()[0].noSubmissionsOpen).toBe(true);
   });
 });

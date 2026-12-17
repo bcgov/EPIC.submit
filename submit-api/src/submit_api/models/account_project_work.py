@@ -67,6 +67,26 @@ class AccountProjectWork(BaseModel):
             ).exists()
         ).scalar()
 
+    @property
+    def archived_phase_sort_orders(self) -> list[int]:
+        """Return the sorted, distinct last-phase sort orders of the package types archived for this work.
+
+        Each archived package type contributes the highest sort order of the phases it is mapped to, so the
+        UI can tell whether archived documents belong to an earlier phase than a given card. Package types
+        without phases are left out.
+        """
+        # pylint: disable=import-outside-toplevel
+        from .package import Package
+        from .package_type import PackageType
+        package_types = PackageType.query.join(Package, Package.type_id == PackageType.id).filter(
+            Package.account_project_work_id == self.id, Package.archived_on.isnot(None)
+        ).distinct().all()
+        orders = {
+            max(mapping.phase.sort_order or 0 for mapping in package_type.phase_mappings)
+            for package_type in package_types if package_type.phase_mappings
+        }
+        return sorted(orders)
+
     @classmethod
     def find_by_account_project_id(cls, account_project_id: int):
         """Return account project works by account project id."""
