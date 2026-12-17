@@ -188,7 +188,7 @@ class TestAcknowledgePackage:
     @patch("submit_api.services.package_service.current_app", new=Mock())
     @patch("submit_api.services.package_service.SubmitEmailQueueService")
     @patch("submit_api.services.package_service.session_scope", _fake_session_scope)
-    @patch("submit_api.services.package_service.authorization.require_team_lead_access")
+    @patch("submit_api.services.package_service.authorization.require_acknowledge_access")
     @patch.object(PackageService, "get_package_by_id")
     def test_acknowledge_skips_rejected_documents(self, mock_get, _mock_auth, _mock_email):
         """Clean documents become ACKNOWLEDGED; the rejected one keeps its status."""

@@ -133,16 +133,24 @@ export function useStaffSubmissionPage({
     [submissionPackage],
   );
 
-  // Only users with w_extended_edit or full_access can approve/acknowledge
-  // packages (hasPermission always includes full_access). This mirrors
+  // Only users with w_extended_edit or full_access can approve packages
+  // (hasPermission always includes full_access). This mirrors
   // authorization.require_team_lead_access in the API.
   const hasAcknowledgeOrApproveRole = hasPermission({
     permissions: account.roles || [],
     scopes: [EPIC_SUBMIT_ROLE.w_extended_edit],
   });
 
-  const canAcknowledge =
-    isPackageReadyToAcknowledge && hasAcknowledgeOrApproveRole;
+  // Team Members (w_edit) may acknowledge, but only on work packages. This mirrors
+  // authorization.require_acknowledge_access in the API.
+  const isWorkPackage = submissionPackage?.account_project_work != null;
+  const hasWorkEditRole = hasPermission({
+    permissions: account.roles || [],
+    scopes: [EPIC_SUBMIT_ROLE.w_edit],
+  });
+  const hasAcknowledgeRole =
+    hasAcknowledgeOrApproveRole || (isWorkPackage && hasWorkEditRole);
+  const canAcknowledge = isPackageReadyToAcknowledge && hasAcknowledgeRole;
 
   const isPackagePastApproval = useMemo(
     () =>

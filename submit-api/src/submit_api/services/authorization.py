@@ -122,6 +122,31 @@ def require_team_lead_access():
     abort(HTTPStatus.FORBIDDEN)
 
 
+def has_work_edit_role() -> bool:
+    """Return True if the user holds the work package edit role (w_edit, Team Member)."""
+    return jwt.contains_role([EpicSubmitRole.W_EDIT.value])
+
+
+def require_acknowledge_access(is_work_package: bool):
+    """Check if current user may acknowledge a package.
+
+    Allowed for full_access and w_extended_edit (Team Lead). On a work package, w_edit
+    (Team Member) is enough too. Approving and accepting stay Team Lead only; see
+    require_team_lead_access.
+
+    Args:
+        is_work_package: True if the package belongs to an account project work.
+
+    Raises:
+        HTTPStatus.FORBIDDEN: If the user has none of the roles that allow acknowledging
+    """
+    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.W_EXTENDED_EDIT.value]):
+        return
+    if is_work_package and has_work_edit_role():
+        return
+    abort(HTTPStatus.FORBIDDEN)
+
+
 def has_gis_extended_edit_role(user_roles=None):
     """Check if user has GIS extended edit role.
 
