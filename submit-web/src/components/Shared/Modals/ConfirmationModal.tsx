@@ -29,6 +29,7 @@ type ConfirmationModalProps = {
   onCancel?: () => void;
   secondaryActionText?: string;
   onSecondaryAction?: () => void;
+  width?: string | number;
 };
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -43,6 +44,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   onCancel,
   secondaryActionText,
   onSecondaryAction,
+  width,
 }) => {
   const { setClose, isLoading } = useModal();
   const titleId = useId();
@@ -67,9 +69,11 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const showCancel = !secondaryActionText;
 
   return (
-    <Box sx={modalStyle} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
+    <Box sx={{ ...modalStyle, ...(width !== undefined && { width }) }} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
       <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-        <DialogTitle id={titleId}>{title}</DialogTitle>
+        <DialogTitle id={titleId} sx={{ flex: "1 1 auto", minWidth: 0 }}>
+          {title}
+        </DialogTitle>
         <IconButton onClick={handleCancel} aria-label="Close confirmation">
           <CloseIcon />
         </IconButton>

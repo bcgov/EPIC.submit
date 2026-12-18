@@ -30,14 +30,13 @@ const OfficialSubmissionModal = ({
           onCancel={onCancel}
           confirmText="Submit Official Package"
           cancelText="Cancel"
+          width="568px"
           description={
-            <Box sx={{ width: "520px" }}>
-              <Typography variant="body1">
-                You are submitting your official {packageName} to the EAO. This
-                is not a draft. If you want the EAO to review a draft first,
-                cancel and send it as an Additional Information submission.
-              </Typography>
-            </Box>
+            <Typography variant="body1">
+              You are submitting your official {packageName} to the EAO. This
+              is not a draft. If you want the EAO to review a draft first,
+              cancel and send it as an Additional Information submission.
+            </Typography>
           }
         />
       </Box>
