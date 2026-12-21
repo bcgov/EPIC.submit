@@ -58,7 +58,7 @@ export const NewWorkPackageSubmissionForm = ({
   const { handleSubmit, reset } = methods;
 
   // Map package types from API to dropdown options
-  // Show existing packages (including mandatory ones) and available non-mandatory package types
+  // Show existing packages and creation options for non-mandatory package types only
   const packages = useMemo(() => {
     // Create a map of package type identities (name + phases) to existing packages (can have multiple per type)
     const existingPackagesByType = new Map<string, typeof mappedPackages>();
@@ -79,13 +79,13 @@ export const NewWorkPackageSubmissionForm = ({
 
     // Build list from package types
     package_types.forEach((pkgType) => {
+      // Mandatory packages are created automatically, so they are never offered here
+      if (pkgType.mandatory) {
+        return;
+      }
+
       const existingPackages =
         existingPackagesByType.get(getPackageTypeKey(pkgType)) || [];
-
-      // If mandatory and doesn't exist, skip it (can't be created from UI)
-      // if (pkgType.mandatory && existingPackages.length === 0) {
-      //   return;
-      // }
 
       // Sort existing packages alphabetically by label
       const sortedExistingPackages = [...existingPackages].sort((a, b) =>
@@ -112,18 +112,16 @@ export const NewWorkPackageSubmissionForm = ({
         });
       });
 
-      // For non-mandatory types, add option to create new (after existing packages)
-      // if (!pkgType.mandatory) {
-        packageOptions.push({
-          value: `new-${getPackageTypeKey(pkgType)}`,
-          packageType: pkgType.name as SubmissionPackageType,
-          pkgType,
-          label: pkgType.title || pkgType.name,
-          id: null,
-          isExisting: false,
-          sortOrder: 1, // Creation options come after existing
-        });
-      // }
+      // Add option to create new (after existing packages)
+      packageOptions.push({
+        value: `new-${getPackageTypeKey(pkgType)}`,
+        packageType: pkgType.name as SubmissionPackageType,
+        pkgType,
+        label: pkgType.title || pkgType.name,
+        id: null,
+        isExisting: false,
+        sortOrder: 1, // Creation options come after existing
+      });
     });
 
     // Sort by package type first, then by sortOrder (existing before new), then by label

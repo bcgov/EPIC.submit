@@ -198,6 +198,35 @@ describe("NewWorkPackageSubmissionForm", () => {
     );
   });
 
+  it("does not list mandatory package types or their existing packages", async () => {
+    const mandatoryType = buildType({
+      id: 20,
+      name: SubmissionPackageType.REPORT,
+      title: "Mandatory Report",
+      mandatory: true,
+      phases: [],
+    });
+    mockPackageTypes.mockReturnValue([firstIpd, mandatoryType]);
+    setStore({
+      mappedPackages: [
+        {
+          value: SubmissionPackageType.REPORT,
+          typeKey: getPackageTypeKey(mandatoryType),
+          label: "Mandatory Report",
+          id: 401,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("combobox"));
+
+    const listbox = within(screen.getByRole("listbox"));
+    expect(listbox.queryByText("Mandatory Report", { exact: false })).toBeNull();
+    expect(listbox.getByText("IPD (first range)", { exact: false })).toBeInTheDocument();
+  });
+
   it("asks the proponent to select a submission before continuing", async () => {
     setStore();
     const user = userEvent.setup();
