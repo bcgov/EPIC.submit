@@ -21,7 +21,7 @@ export type ProjectReport = {
   id: number;
   project_id: number;
   report_id: number;
-  condition_number?: number | null;
+  condition_number?: string | null;
   condition_subsection?: string | null;
   report_type?: string | null;
   report_sub_type?: string | null;

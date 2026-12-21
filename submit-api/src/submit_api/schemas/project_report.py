@@ -28,7 +28,7 @@ class ProjectReportSchema(Schema):
     id = fields.Int(data_key="id")
     project_id = fields.Int(data_key="project_id")
     report_id = fields.Int(data_key="report_id")
-    condition_number = fields.Int(data_key="condition_number", allow_none=True)
+    condition_number = fields.Str(data_key="condition_number", allow_none=True)
     condition_subsection = fields.Str(data_key="condition_subsection", allow_none=True)
     report_type = fields.Str(data_key="report_type", allow_none=True)
     report_sub_type = fields.Str(data_key="report_sub_type", allow_none=True)

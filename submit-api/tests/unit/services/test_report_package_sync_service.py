@@ -123,6 +123,14 @@ def test_flatten_uses_submission_id_as_report_id(app):
     assert records[0]["report_id"] == 142
 
 
+@pytest.mark.parametrize("number,expected", [(21, "21"), ("21", "21"), ("A7", "A7"), (None, None)])
+def test_flatten_stores_condition_number_as_text(app, number, expected):
+    """Whole numbers and identifiers such as A7 are both stored as text."""
+    payload = _reports_payload()
+    payload[0]["condition_number"] = number
+    assert _flatten_reports(payload)[0]["condition_number"] == expected
+
+
 def test_flatten_renames_legacy_any_phase(app):
     """The pre-rename any-phase label is stored under its current name."""
     payload = _reports_payload()

@@ -71,7 +71,7 @@ def test_get_project_by_id_includes_project_report_on_report_package(client, ses
 
     project_report = factory_project_report_model(
         project_id=project.id,
-        condition_number=7,
+        condition_number="7",
         condition_subsection="2",
         display_name="Annual Report",
         frequency="Annually",
@@ -92,7 +92,7 @@ def test_get_project_by_id_includes_project_report_on_report_package(client, ses
     )
     assert report_entry is not None
     assert report_entry["project_report"] is not None
-    assert report_entry["project_report"]["condition_number"] == 7
+    assert report_entry["project_report"]["condition_number"] == "7"
     assert report_entry["project_report"]["condition_subsection"] == "2"
     assert report_entry["project_report"]["display_name"] == "Annual Report"
     assert report_entry["project_report"]["frequency"] == "Annually"

@@ -317,7 +317,7 @@ def test_requirement_search_counts_projects_before_paging(session, world):
             assert [card["project_id"] for card in cards] == [project.id]
             group = cards[0]["management_plan_groups"][1]
             assert group["count"] == 2
-            assert [row["condition_number"] for row in group["rows"]] == [3, 11]
+            assert [row["condition_number"] for row in group["rows"]] == ["3", "11"]
             assert cards[0]["packages"] == []
         assert fetch.call_count == 2
 

@@ -16,7 +16,7 @@ vi.mock("@tanstack/react-router", () => ({
 const requirements = [
   {
     type: SubmissionPackageType.IEM,
-    condition_number: 30,
+    condition_number: "30",
     plan_name: "IEM Terms",
     main_condition: { condition_attributes: {} },
   },

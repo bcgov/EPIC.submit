@@ -7,6 +7,7 @@ from werkzeug.exceptions import BadGateway
 from submit_api.enums.package_type import PackageTypeEnum
 from submit_api.exceptions import BadRequestError, ResourceExistsError
 from submit_api.services.condition_api_client import ConditionApiClient
+from submit_api.utils.condition_number import condition_number_key
 
 
 @dataclass(frozen=True)
@@ -14,7 +15,7 @@ class PlanKey:
     """Identity within one account project. Conditions does not expose a plan ID."""
 
     package_type: str
-    condition_number: int
+    condition_number: str
     normalized_name: str
 
     @classmethod
@@ -23,12 +24,12 @@ class PlanKey:
         if not isinstance(condition, dict):
             return None
         name = condition.get("plan_name") or fallback_name
-        number = condition.get("condition_number")
+        number = condition_number_key(condition.get("condition_number"))
         if not isinstance(name, str) or not name.strip():
             return None
-        if not str(number).isdecimal():
+        if number is None:
             return None
-        return cls(package_type, int(number), " ".join(name.split()).casefold())
+        return cls(package_type, number, " ".join(name.split()).casefold())
 
     @classmethod
     def from_package(cls, original):

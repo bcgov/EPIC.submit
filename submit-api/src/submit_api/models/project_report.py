@@ -46,7 +46,7 @@ class ProjectReport(BaseModel):  # pylint: disable=too-many-instance-attributes
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False)
     # Condition repository submission id (stable per report phase row).
     report_id = Column(Integer, nullable=False)
-    condition_number = Column(Integer, nullable=True)
+    condition_number = Column(String(50), nullable=True)
     condition_subsection = Column(String(255), nullable=True)
     report_type = Column(String(255), nullable=True)
     report_sub_type = Column(String(255), nullable=True)
