@@ -15,6 +15,7 @@ from tests.utilities.factory_utils import (
 fake = Faker()
 URL = "/api/staff-user-works"
 LEAD_GROUP = "SUBMIT/OPS_TEAM_LEAD"
+TRACK_GROUP = {"path": "/TRACK/EAO"}
 
 
 def _work(session):
@@ -60,7 +61,7 @@ def test_create_assignment_for_existing_user_assigns_group(session, client, auth
     staff_user = _staff_user(session)
     payload = {"email": staff_user.work_email_address, "work_id": work.id, "role": "TEAM_LEAD"}
 
-    with patch.object(AuthService, "get_user_groups", return_value=[]), \
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP]), \
             patch.object(AuthService, "update_user_group") as update_group:
         response = client.post(URL, json=payload, headers=auth_header)
 
@@ -75,7 +76,7 @@ def test_create_assignment_user_already_in_group(session, client, auth_header):
     staff_user = _staff_user(session)
     payload = {"email": staff_user.work_email_address, "work_id": work.id, "role": "TEAM_LEAD"}
 
-    with patch.object(AuthService, "get_user_groups", return_value=[{"path": LEAD_GROUP}]), \
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP, {"path": LEAD_GROUP}]), \
             patch.object(AuthService, "update_user_group") as update_group:
         response = client.post(URL, json=payload, headers=auth_header)
 
@@ -90,7 +91,7 @@ def test_create_assignment_creates_missing_staff_user(session):
     auth_user = {"username": f"{fake.user_name()}@idir", "first_name": "New", "last_name": "Person", "email": email}
 
     with patch.object(AuthService, "get_user_by_email", return_value=auth_user), \
-            patch.object(AuthService, "get_user_groups", return_value=[]), \
+            patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP]), \
             patch.object(AuthService, "update_user_group"):
         assignment = StaffUserWorkService.create_or_update_staff_user_work(email, work.id, "TEAM_MEMBER")
 
@@ -106,12 +107,41 @@ def test_create_assignment_reactivates_inactive(session):
     assignment.is_active = False
     session.flush()
 
-    with patch.object(AuthService, "get_user_groups", return_value=[{"path": LEAD_GROUP}]):
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP, {"path": LEAD_GROUP}]):
         result = StaffUserWorkService.create_or_update_staff_user_work(
             staff_user.work_email_address, work.id, "TEAM_LEAD")
 
     assert result.id == assignment.id
     assert result.is_active is True
+
+
+def test_create_assignment_skipped_when_user_has_no_track_group(session, client, auth_header):
+    """Users removed from EPIC.track are not assigned to SUBMIT and get no work record."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+    payload = {"email": staff_user.work_email_address, "work_id": work.id, "role": "TEAM_LEAD"}
+
+    with patch.object(AuthService, "get_user_groups", return_value=[{"path": "/SUBMIT/EAO_MANAGER"}]), \
+            patch.object(AuthService, "update_user_group") as update_group:
+        response = client.post(URL, json=payload, headers=auth_header)
+
+    assert response.status_code == HTTPStatus.OK
+    update_group.assert_not_called()
+    assert StaffUserWork.find_by_staff_user_and_work(staff_user.id, work.id) is None
+
+
+def test_create_assignment_skipped_when_user_has_no_groups(session):
+    """A user with no groups at all is skipped."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+
+    with patch.object(AuthService, "get_user_groups", return_value=[]), \
+            patch.object(AuthService, "update_user_group") as update_group:
+        result = StaffUserWorkService.create_or_update_staff_user_work(
+            staff_user.work_email_address, work.id, "TEAM_MEMBER")
+
+    assert result is None
+    update_group.assert_not_called()
 
 
 def test_create_assignment_error_paths(session):
@@ -168,7 +198,7 @@ def test_create_assignment_error_paths(session):
             pass
 
     # unknown work
-    with patch.object(AuthService, "get_user_groups", return_value=[{"path": LEAD_GROUP}]):
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP, {"path": LEAD_GROUP}]):
         try:
             StaffUserWorkService.create_or_update_staff_user_work(email, 99999999, "TEAM_LEAD")
             assert False, "expected ResourceNotFoundError"

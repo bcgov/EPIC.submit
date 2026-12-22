@@ -69,6 +69,9 @@ STAFF_WORK_ROLE_KEYCLOAK_GROUPS = {
     'TEAM_MEMBER': 'SUBMIT/OPS_TEAM_MEMBER'
 }
 
+# Keycloak group prefix (path without leading slash) for EPIC.track groups
+TRACK_KEYCLOAK_GROUP_PREFIX = 'TRACK/'
+
 # Item type name for GIS/Geospatial submissions
 GIS_ITEM_TYPE_NAME = "Geospatial Information"
 

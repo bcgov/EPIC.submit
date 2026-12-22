@@ -5,7 +5,7 @@ from submit_api.exceptions import BadRequestError, ResourceNotFoundError
 from submit_api.models import StaffUserWork, TrackWork, StaffUser
 from submit_api.services.auth_service import AuthService
 from submit_api.services.staff_user_service import StaffUserService, _parse_group_path
-from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS
+from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS, TRACK_KEYCLOAK_GROUP_PREFIX
 
 
 class StaffUserWorkService:
@@ -21,7 +21,8 @@ class StaffUserWorkService:
             role: Work role (TEAM_LEAD or TEAM_MEMBER)
 
         Returns:
-            StaffUserWork: The created or updated work assignment
+            StaffUserWork: The created or updated work assignment, or None when the
+            user has no EPIC.track groups (removed from Track) and is skipped
 
         Raises:
             ResourceNotFoundError: If user not found or work doesn't exist
@@ -51,6 +52,12 @@ class StaffUserWorkService:
 
         try:
             user_groups = AuthService.get_user_groups(username)
+            if not cls._has_track_group(user_groups):
+                current_app.logger.info(
+                    f"Skipping user {username}: no {TRACK_KEYCLOAK_GROUP_PREFIX} group, "
+                    "user is no longer part of EPIC.track"
+                )
+                return None
             has_role_group = any(
                 group.get('path') == keycloak_group
                 for group in user_groups
@@ -96,6 +103,14 @@ class StaffUserWorkService:
         )
 
         return staff_user_work
+
+    @staticmethod
+    def _has_track_group(user_groups: list) -> bool:
+        """Return True if any of the user's Keycloak groups is under the TRACK group."""
+        return any(
+            (group.get('path') or '').lstrip('/').startswith(TRACK_KEYCLOAK_GROUP_PREFIX)
+            for group in user_groups
+        )
 
     @classmethod
     def remove_staff_user_work(cls, work_id: int, email: str):
