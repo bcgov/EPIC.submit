@@ -98,3 +98,21 @@ class TestRemoveStaffUserWork:
             StaffUserWorkService.remove_staff_user_work(
                 work_id=10, email="a@b.ca"
             )
+
+
+class TestHasTrackGroup:
+    """Tests for StaffUserWorkService._has_track_group."""
+
+    @pytest.mark.parametrize("path", ["/TRACK/EAO", "TRACK/EAO", "/TRACK/EAO/LEAD"])
+    def test_named_track_subgroup_counts(self, path):
+        """A TRACK sub-group with a name is a Track assignment."""
+        assert StaffUserWorkService._has_track_group([{"path": path}]) is True
+
+    @pytest.mark.parametrize("path", ["/TRACK", "TRACK", "/TRACK/", "/TRACKER/EAO", "/SUBMIT/OPS_TEAM_LEAD", None])
+    def test_bare_or_unrelated_group_does_not_count(self, path):
+        """A bare /TRACK group or an unrelated group is not a Track assignment."""
+        assert StaffUserWorkService._has_track_group([{"path": path}]) is False
+
+    def test_no_groups(self):
+        """No groups means no Track assignment."""
+        assert StaffUserWorkService._has_track_group([]) is False

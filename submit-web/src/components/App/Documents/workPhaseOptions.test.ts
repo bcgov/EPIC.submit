@@ -1,24 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildWorkPhaseOptions } from "./workPhaseOptions";
-import { AccountProjectWork } from "@/models/Project";
+import {
+  buildWorkPhaseOptions,
+  nonWorkPhaseKey,
+  workPhaseLabelKey,
+} from "./workPhaseOptions";
+import { DocumentWorkPhase } from "@/models/DocumentWorkPhase";
 import { NonWorkPackageMap } from "@/models/NonWorkPackageMap";
 
-const work = (
-  id: number,
-  title: string,
-  phase: { name: string; display_name?: string },
-  phaseLabel?: string | null,
-): AccountProjectWork => ({
-  id: id + 1000,
-  work_id: id,
-  work: {
-    id,
-    project_id: 1,
-    title,
-    current_phase: { id: 1, work_type_id: 1, legislated: false, ...phase },
-    phase_label: phaseLabel,
-  },
-});
+const workPhase = (
+  work_id: number,
+  work_title: string | null,
+  phase: string,
+): DocumentWorkPhase => ({ work_id, work_title, phase });
 
 const managementPlan: NonWorkPackageMap = {
   id: 1,
@@ -36,80 +29,102 @@ const report: NonWorkPackageMap = {
   sort_order: 2,
 };
 
+describe("key helpers", () => {
+  it("builds the work and phase label key", () => {
+    expect(workPhaseLabelKey(7, "Pre-EA/Early Engagement")).toBe(
+      "work_phase:7:Pre-EA/Early Engagement",
+    );
+  });
+
+  it("builds the non-work key", () => {
+    expect(nonWorkPhaseKey("REPORT")).toBe("non_work:REPORT");
+  });
+});
+
 describe("buildWorkPhaseOptions", () => {
-  it("labels works with the package type phase label when one is configured", () => {
+  it("labels a work option as work, submitted for, phase label", () => {
     const options = buildWorkPhaseOptions([
-      work(
-        7,
-        "EA Work",
-        { name: "Effects", display_name: "Effects Assessment" },
-        "Pre-EA/Early Engagement",
-      ),
+      workPhase(7, "EA Work", "Pre-EA/Early Engagement"),
     ]);
 
     expect(options).toEqual([
-      { value: "work:7", label: "EA Work - Pre-EA/Early Engagement" },
+      {
+        value: "work_phase:7:Pre-EA/Early Engagement",
+        label: "EA Work - Submitted for - Pre-EA/Early Engagement",
+      },
     ]);
   });
 
-  it("falls back to the phase display name when the phase label is empty", () => {
+  it("lists every phase label a work has documents for", () => {
     const options = buildWorkPhaseOptions([
-      work(7, "EA Work", { name: "Effects", display_name: "Effects Assessment" }, null),
+      workPhase(7, "EA Work", "Early"),
+      workPhase(7, "EA Work", "Late"),
+      workPhase(8, "Other Work", "Early"),
     ]);
 
-    expect(options[0].label).toBe("EA Work - Effects Assessment");
+    expect(options.map((o) => o.value)).toEqual([
+      "work_phase:7:Early",
+      "work_phase:7:Late",
+      "work_phase:8:Early",
+    ]);
+    expect(options[1].label).toBe("EA Work - Submitted for - Late");
   });
 
-  it("keys works by id and labels them with the phase display name", () => {
+  it("merges repeated work and phase label pairs into one option", () => {
     const options = buildWorkPhaseOptions([
-      work(7, "EA Work", { name: "Effects", display_name: "Effects Assessment" }),
+      workPhase(7, "EA Work", "Early"),
+      workPhase(7, "EA Work", "Early"),
     ]);
 
-    expect(options).toEqual([
-      { value: "work:7", label: "EA Work - Effects Assessment" },
-    ]);
+    expect(options).toHaveLength(1);
   });
 
-  it("falls back to the phase name when there is no display name", () => {
+  it("keeps work titles containing ' - ' and phases containing colons intact", () => {
     const options = buildWorkPhaseOptions([
-      work(7, "EA Work", { name: "Effects" }),
+      workPhase(9, "Title - with dash", "Part 1: Intro"),
     ]);
 
-    expect(options[0].label).toBe("EA Work - Effects");
+    expect(options[0]).toEqual({
+      value: "work_phase:9:Part 1: Intro",
+      label: "Title - with dash - Submitted for - Part 1: Intro",
+    });
   });
 
-  it("adds one option per eligible non-work item type, after the works", () => {
+  it("skips entries without a work id or phase", () => {
+    const options = buildWorkPhaseOptions([
+      workPhase(0, "No Id", "Early"),
+      workPhase(7, "No Phase", ""),
+    ]);
+
+    expect(options).toEqual([]);
+  });
+
+  it("shows only the phase when the work has no title", () => {
+    const options = buildWorkPhaseOptions([workPhase(7, null, "Early")]);
+
+    expect(options[0].label).toBe("Early");
+  });
+
+  it("adds one option per eligible non-work item type, after the works, in the same format", () => {
     const options = buildWorkPhaseOptions(
-      [work(7, "EA Work", { name: "Effects" })],
+      [workPhase(7, "EA Work", "Early")],
       [managementPlan, report],
     );
 
     expect(options.map((o) => o.value)).toEqual([
-      "work:7",
+      "work_phase:7:Early",
       "non_work:MANAGEMENT_PLAN",
       "non_work:REPORT",
     ]);
-    expect(options[2].label).toBe("Reports & Recurring Submissions - Post Decision");
     expect(options[1].label).toBe(
-      "Management Plan & Related Documents - Post Decision",
+      "Management Plan & Related Documents - Submitted for - Post Decision",
+    );
+    expect(options[2].label).toBe(
+      "Reports & Recurring Submissions - Submitted for - Post Decision",
     );
   });
 
-  it("dedupes works and handles missing inputs", () => {
-    const duplicated = work(7, "EA Work", { name: "Effects" });
-
-    expect(buildWorkPhaseOptions([duplicated, duplicated])).toHaveLength(1);
+  it("handles missing inputs", () => {
     expect(buildWorkPhaseOptions(undefined, undefined)).toEqual([]);
-  });
-
-  it("keeps work titles containing ' - ' intact as labels", () => {
-    const options = buildWorkPhaseOptions([
-      work(9, "Title - with dash", { name: "Effects" }),
-    ]);
-
-    expect(options[0]).toEqual({
-      value: "work:9",
-      label: "Title - with dash - Effects",
-    });
   });
 });

@@ -2,6 +2,7 @@ import DateSubmittedFromFilter from "@/components/App/Filters/DateSubmittedFromF
 import DateSubmittedToFilter from "@/components/App/Filters/DateSubmittedToFilter";
 import { SearchFilter } from "@/components/App/Filters/SearchFilter";
 import StatusFilter from "@/components/App/Filters/StatusFilter";
+import { useGetDocumentWorkPhasesByProjectId } from "@/hooks/api/useDocumentWorkPhases";
 import { useGetNonWorkPackageMapsByProjectId } from "@/hooks/api/useNonWorkPackageMaps";
 import { useGetPackageTypesByProjectId } from "@/hooks/api/usePackageTypes";
 import { AccountProject } from "@/models/Project";
@@ -58,19 +59,20 @@ export const DocumentFilter = ({
   const { userType } = useAccount();
   const isProponent = userType === USER_TYPE.PROPONENT;
 
-  // Available Work/Phases: the project's works plus the non-work package maps (e.g. Management Plan)
-  // it is eligible for. Each option's value is the key the API filters on.
+  // Available Work/Phases: the phases the project's documents were submitted for plus the non-work
+  // package maps (e.g. Management Plan) it is eligible for. Each option's value is the key the API filters on.
   const { data: nonWorkPackageMaps } = useGetNonWorkPackageMapsByProjectId({
+    projectId: selectedProject?.project_id,
+    enabled: Boolean(selectedProject),
+  });
+  const { data: documentWorkPhases } = useGetDocumentWorkPhasesByProjectId({
     projectId: selectedProject?.project_id,
     enabled: Boolean(selectedProject),
   });
   const availableWorkPhases = useMemo(() => {
     if (!selectedProject) return [];
-    return buildWorkPhaseOptions(
-      selectedProject.account_project_works,
-      nonWorkPackageMaps,
-    );
-  }, [selectedProject, nonWorkPackageMaps]);
+    return buildWorkPhaseOptions(documentWorkPhases, nonWorkPackageMaps);
+  }, [selectedProject, documentWorkPhases, nonWorkPackageMaps]);
   const workPhaseLabels = useMemo(
     () => new Map(availableWorkPhases.map((wp) => [wp.value, wp.label])),
     [availableWorkPhases],

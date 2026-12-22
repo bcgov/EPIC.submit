@@ -26,6 +26,7 @@ from submit_api.models.user import User, UserType
 from submit_api.models.account_project_search_options import AccountProjectSearchOptions
 from submit_api.models.package import NonCanonicalPackageStatus, PackageStatus
 from submit_api.resources.apihelper import Api as ApiHelper
+from submit_api.schemas.document_work_phase import DocumentWorkPhaseSchema
 from submit_api.schemas.package import PackageSchema
 from submit_api.schemas.non_work_package_map import NonWorkPackageMapSchema
 from submit_api.schemas.project import (
@@ -35,6 +36,7 @@ from submit_api.services import authorization
 from submit_api.services.management_plan_listing import list_management_plans
 from submit_api.services.package_service import PackageService
 from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
+from submit_api.services.submitted_document_service import DocumentService
 from submit_api.services.project_search import ProjectSearchInfo
 from submit_api.services.project_service import ProjectService
 from submit_api.services.report_package_sync_service import ReportPackageSyncService
@@ -58,6 +60,9 @@ project_list_model = ApiHelper.convert_ma_schema_to_restx_model(
 )
 non_work_package_map_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, NonWorkPackageMapSchema(), "Non Work Package Map"
+)
+document_work_phase_model = ApiHelper.convert_ma_schema_to_restx_model(
+    API, DocumentWorkPhaseSchema(), "Document Work Phase"
 )
 staff_project_list_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, StaffAccountProjectSchema(), "Project"
@@ -266,6 +271,28 @@ class ProjectNonWorkPackageMaps(Resource):
         """Return the eligible non-work package maps with their Work/Phase labels."""
         package_maps = NonWorkPackageMapService.get_eligible_for_project_id(project_id)
         return NonWorkPackageMapSchema(many=True).dump(package_maps), HTTPStatus.OK
+
+
+@cors_preflight("GET, OPTIONS")
+@API.route("/<int:project_id>/document-work-phases", methods=["GET", "OPTIONS"])
+@API.doc(params={"project_id": "The project identifier"})
+class ProjectDocumentWorkPhases(Resource):
+    """Resource for the work phases a project has submitted documents for."""
+
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Get the works and phase labels a project has submitted documents for"
+    )
+    @API.response(code=HTTPStatus.OK, model=[document_work_phase_model], description="Success")
+    @API.response(HTTPStatus.FORBIDDEN, "Forbidden")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(project_id):
+        """Return the distinct work and phase label combinations that have documents."""
+        is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
+        work_phases = DocumentService.get_work_phases_by_project_id(project_id, is_staff=is_staff)
+        return DocumentWorkPhaseSchema(many=True).dump(work_phases), HTTPStatus.OK
 
 
 @cors_preflight("POST, OPTIONS")
