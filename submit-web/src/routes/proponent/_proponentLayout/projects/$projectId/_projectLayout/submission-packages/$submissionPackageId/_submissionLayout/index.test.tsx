@@ -242,7 +242,7 @@ describe("proponent submission page: official submission confirmation", () => {
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
-  it("opens the modal on a resubmission before acknowledgement", async () => {
+  it("resubmits a main package directly, without the modal", async () => {
     mocks.submissionPackage = makePackage({
       submitted_on: "2026-12-01T00:00:00Z",
       status: [PACKAGE_STATUS.SUBMITTED.value],
@@ -250,10 +250,8 @@ describe("proponent submission page: official submission confirmation", () => {
     render(<SubmissionPage />);
     await clickSubmit();
 
-    expect(
-      screen.getByText("Submit your official Detailed Project Description"),
-    ).toBeInTheDocument();
-    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(officialModal()).toBeNull();
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the type name when the type has no title", async () => {
