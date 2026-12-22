@@ -238,7 +238,10 @@ export default function SubmissionPage() {
   const confirmOfficialSubmission = () => {
     if (!submissionPackage) return;
 
-    if (isOfficialMainPackage(submissionPackage.type)) {
+    if (
+      isOfficialMainPackage(submissionPackage.type) &&
+      !submissionPackage.submitted_on
+    ) {
       setShowOfficialModal(true);
       return;
     }

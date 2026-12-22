@@ -62,8 +62,8 @@ same rules as before; a work that moves from one phase of the type to another ke
 Proponents create a package by sending the package type name and the work's current phase (`phase_id`). The
 API checks that the phase is one of the package type's phases and answers 400 otherwise.
 Mandatory package types are the official EA packages (IPD, DPD, Application, Revised Application):
-proponents confirm in a modal before submitting them. Marking another package type mandatory adds that
-confirmation to it as well.
+proponents confirm in a modal the first time they submit one. Resubmitting the same package skips the
+modal. Marking another package type mandatory adds that confirmation to it as well.
 
 ## What is locked once packages exist
 
