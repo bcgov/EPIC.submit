@@ -74,6 +74,7 @@ class StaffUserWorkResource(Resource):
         endpoint_description="Create or update staff user work assignment from EPIC.track"
     )
     @API.expect(create_request_model, validate=True)
+    @API.response(code=200, description="User has no EPIC.track groups, skipped")
     @API.response(code=201, model=staff_user_work_model, description="Work assignment created/updated")
     @API.response(code=400, description="Invalid input")
     @API.response(code=404, description="User not found in Keycloak or work doesn't exist")
@@ -89,6 +90,10 @@ class StaffUserWorkResource(Resource):
                 work_id=request_data.get("work_id"),
                 role=request_data.get("role")
             )
+            if staff_user_work is None:
+                return {
+                    "message": "User has no EPIC.track groups; not assigned to EPIC.submit."
+                }, HTTPStatus.OK
             return StaffUserWorkSchema().dump(staff_user_work), HTTPStatus.CREATED
         except Exception as e:  # pylint:disable=broad-exception-caught  # noqa: B902
             return {"message": str(e)}, HTTPStatus.INTERNAL_SERVER_ERROR
