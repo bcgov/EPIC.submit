@@ -10,6 +10,7 @@ from submit_api.exceptions import PermissionDeniedError
 from submit_api.models.user import UserType
 from submit_api.schemas.project import AccountProjectPackageSchema, StaffAccountProjectPackageSchema
 from submit_api.services.management_plan_requirements import PlanKey, get_requirements
+from submit_api.utils.condition_number import condition_number_sort_key
 from submit_api.utils.roles import EpicSubmitRole
 
 
@@ -78,10 +79,12 @@ def not_started_group(account_project, requirements):
     rows, warnings, started_plans = [], [], []
     for key, matches in requirements.items():
         name = matches[0]["plan_name"]
-        selection = {"type": key.package_type, "condition_number": key.condition_number, "plan_name": name}
+        selection = {
+            "type": key.package_type, "condition_number": str(matches[0]["condition_number"]), "plan_name": name}
         packages = started.get(key, [])
         if len(matches) > 1:
-            warnings.append(f"Condition {key.condition_number}: multiple {key.package_type} requirements named {name}.")
+            warnings.append(
+                f"Condition {selection['condition_number']}: multiple {key.package_type} requirements named {name}.")
         elif not packages:
             rows.append({**selection, "main_condition": matches[0]})
         elif len(packages) == 1:
@@ -93,6 +96,7 @@ def not_started_group(account_project, requirements):
             ids = ", ".join(str(p.version.original_package_id if p.version else p.id) for p in packages)
             warnings.append(f"Check the requirement match for submission package(s) {ids}.")
 
-    rows.sort(key=lambda row: (row["condition_number"], row["plan_name"].casefold(), row["type"]))
+    rows.sort(key=lambda row: (
+        condition_number_sort_key(row["condition_number"]), row["plan_name"].casefold(), row["type"]))
     return {"group": "not_started", "rows": rows, "count": len(rows), "warnings": warnings,
             "started_plans": started_plans}

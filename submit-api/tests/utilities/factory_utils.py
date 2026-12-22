@@ -340,7 +340,7 @@ def factory_package_of_type(
 def factory_project_report_model(
     project_id,
     report_id=None,
-    condition_number=7,
+    condition_number="7",
     condition_subsection="2",
     report_type="Annual Report",
     report_sub_type=None,

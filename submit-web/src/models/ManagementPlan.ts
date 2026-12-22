@@ -7,7 +7,8 @@ export const planSelectionSchema = z.object({
     SubmissionPackageType.MANAGEMENT_PLAN,
     SubmissionPackageType.IEM,
   ]),
-  condition_number: z.number().int(),
+  // Links saved before condition numbers became text hold whole numbers.
+  condition_number: z.union([z.string().min(1), z.number().int().transform(String)]),
   plan_name: z.string().min(1),
 });
 

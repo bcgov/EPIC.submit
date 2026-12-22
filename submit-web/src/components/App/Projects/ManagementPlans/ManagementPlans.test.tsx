@@ -45,7 +45,7 @@ vi.mock("@/utils/axiosUtils", () => ({
 
 const selection = {
   type: SubmissionPackageType.IEM,
-  condition_number: 30,
+  condition_number: "30",
   plan_name: "IEM Terms",
 } as const;
 const requirement = {
@@ -340,7 +340,7 @@ describe("Creating a selected requirement", () => {
           rows: [],
           count: 0,
           started_plans: [
-            { ...selection, condition_number: 2, package_id: 21 },
+            { ...selection, condition_number: "2", package_id: 21 },
             { ...selection, package_id: 42 },
           ],
         },
@@ -396,7 +396,7 @@ describe("Creating a selected requirement", () => {
           rows: [],
           count: 0,
           started_plans: [
-            { ...selection, condition_number: 2, package_id: 21 },
+            { ...selection, condition_number: "2", package_id: 21 },
           ],
         },
         completed,
@@ -453,7 +453,7 @@ describe("Creating a selected requirement", () => {
   });
   it("sends the selected requirement and supporting numbers only on confirmation and opens the returned package", async () => {
     vi.mocked(conditionLibraryRequest).mockResolvedValue({
-      conditions: [30, 35, 35].map((condition_number) => ({
+      conditions: ["30", "A35", "A35"].map((condition_number) => ({
         condition_number,
         condition_name: "Monitoring",
         condition_attributes: { requires_management_plan: "true" },
@@ -468,7 +468,7 @@ describe("Creating a selected requirement", () => {
     const options = await screen.findAllByRole("option");
     expect(options).toHaveLength(1);
     fireEvent.click(options[0]);
-    expect(screen.getByText("Condition 35")).toBeInTheDocument();
+    expect(screen.getByText("Condition A35")).toBeInTheDocument();
     expect(submitRequest).toHaveBeenCalledTimes(1);
     vi.mocked(submitRequest).mockResolvedValueOnce({ id: 42 });
     fireEvent.click(screen.getByRole("button", { name: "Create Submission" }));
@@ -481,7 +481,7 @@ describe("Creating a selected requirement", () => {
     expect(submitRequest).toHaveBeenCalledWith({
       url: "/projects/12/management-plans",
       method: "post",
-      data: { ...selection, supporting_condition_numbers: [35] },
+      data: { ...selection, supporting_condition_numbers: ["A35"] },
     });
     expect(client.getQueryData([QUERY_KEY.SUBMISSION_PACKAGE, 42])).toEqual({
       id: 42,

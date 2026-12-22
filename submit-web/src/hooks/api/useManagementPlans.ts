@@ -35,7 +35,7 @@ export function useStartManagementPlan(accountProjectId: number) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (
-      selection: PlanSelection & { supporting_condition_numbers: number[] },
+      selection: PlanSelection & { supporting_condition_numbers: string[] },
     ) =>
       submitRequest<SubmissionPackage>({
         url: endpoint(accountProjectId),

@@ -11,9 +11,9 @@ import { useGetConditions } from "@/hooks/useConditions";
 
 type Props = {
   projectGuid: string;
-  mainNumber: number;
-  selected: number[];
-  onChange: (numbers: number[]) => void;
+  mainNumber: string;
+  selected: string[];
+  onChange: (numbers: string[]) => void;
 };
 
 export function SupportingConditions({
@@ -29,11 +29,11 @@ export function SupportingConditions({
     includeAttributes: true,
     enabled: adding,
   });
-  const options = new Map<number, string>();
+  const options = new Map<string, string>();
   for (const condition of conditions.data ?? []) {
-    const number = condition.condition_number;
+    const number = String(condition.condition_number ?? "");
     if (
-      number !== null &&
+      number &&
       number !== mainNumber &&
       !selected.includes(number)
     ) {
@@ -88,7 +88,7 @@ export function SupportingConditions({
                 value=""
                 sx={{ minWidth: 260 }}
                 onChange={(event) => {
-                  onChange([...selected, Number(event.target.value)]);
+                  onChange([...selected, event.target.value]);
                   setAdding(false);
                 }}
               >

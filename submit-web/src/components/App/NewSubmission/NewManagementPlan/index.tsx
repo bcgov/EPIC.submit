@@ -35,7 +35,7 @@ export function NewManagementPlan({ accountProject, selection }: Props) {
   const { project, id } = accountProject;
   const listing = useManagementPlans(id);
   const start = useStartManagementPlan(id);
-  const [supporting, setSupporting] = useState<number[]>([]);
+  const [supporting, setSupporting] = useState<string[]>([]);
   const [correct, setCorrect] = useState(true);
   const pending = listing.data?.groups.find(
     (group) => group.group === "not_started",

@@ -4,7 +4,7 @@ This module defines the schema for the project entity.
 """
 from datetime import datetime
 
-from marshmallow import EXCLUDE, Schema, fields, validate
+from marshmallow import EXCLUDE, Schema, fields, pre_load, validate
 
 from submit_api.exceptions import BadRequestError
 from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
@@ -13,6 +13,7 @@ from submit_api.schemas.package import PackageSchema, StaffPackageSchema
 from submit_api.schemas.proponent import ProponentSchema
 from submit_api.schemas.account_project_work import AccountProjectWorkSchema
 from submit_api.schemas.track_work import TrackWorkSchema
+from submit_api.utils.condition_number import condition_number_key
 
 
 class ProjectSchema(Schema):
@@ -143,9 +144,22 @@ class StartManagementPlanSchema(Schema):
     """Identify the selected requirement using fields published by Conditions."""
 
     type = fields.Str(required=True, validate=validate.OneOf(MANAGEMENT_PLAN_RELATED_TYPES))
-    condition_number = fields.Int(required=True, strict=True)
+    condition_number = fields.Str(required=True)
     plan_name = fields.Str(required=True, validate=validate.Length(min=1))
-    supporting_condition_numbers = fields.List(fields.Int(strict=True), load_default=list)
+    supporting_condition_numbers = fields.List(fields.Str(), load_default=list)
+
+    @pre_load
+    def normalize_condition_numbers(self, data, **kwargs):  # pylint: disable=unused-argument
+        """Accept 7, "7" and "a7" from any client. Anything else becomes null and is refused."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "condition_number" in data:
+            data["condition_number"] = condition_number_key(data["condition_number"])
+        supporting = data.get("supporting_condition_numbers")
+        if isinstance(supporting, list):
+            data["supporting_condition_numbers"] = [condition_number_key(number) for number in supporting]
+        return data
 
     def handle_error(self, error, data, **kwargs):
         """Return a client error for an incomplete selection on either creation route."""

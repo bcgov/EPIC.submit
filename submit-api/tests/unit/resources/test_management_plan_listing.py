@@ -23,8 +23,8 @@ from tests.utilities.factory_utils import (
 
 
 def condition(number, name, flag="requires_management_plan"):
-    """Build one external Conditions row."""
-    return {"condition_number": number, "condition_name": f"Condition {number}", "plan_name": name,
+    """Build one external Conditions row. Conditions sends the number as text."""
+    return {"condition_number": str(number), "condition_name": f"Condition {number}", "plan_name": name,
             "condition_attributes": {flag: "true"}}
 
 
@@ -48,7 +48,7 @@ def test_start_from_either_card(client, session, jwt, certificate):
     for viewer in [headers, staff]:
         active, pending, completed = client.get(url, headers=viewer).json["groups"]
         assert active["count"] == completed["count"] == 0
-        assert [row["condition_number"] for row in pending["rows"]] == [2, 8, 30, 30]
+        assert [row["condition_number"] for row in pending["rows"]] == ["2", "8", "30", "30"]
     assert Package.query.filter_by(account_project_id=project.id).count() == 0
 
     selection = {"condition_number": 30, "plan_name": "  WATER   plan", "type": "Management Plan",
@@ -57,7 +57,7 @@ def test_start_from_either_card(client, session, jwt, certificate):
     created = client.post(url, headers=headers, json=selection)
     assert created.status_code == 201
     assert created.json["meta"]["main_condition"] == certificate[0]
-    assert [row["condition_number"] for row in created.json["meta"]["supporting_conditions"]] == [2]
+    assert [row["condition_number"] for row in created.json["meta"]["supporting_conditions"]] == ["2"]
     repeated = client.post(url, headers=headers, json=selection)
     assert repeated.status_code == 200
     assert repeated.json["id"] == created.json["id"]
@@ -67,7 +67,7 @@ def test_start_from_either_card(client, session, jwt, certificate):
         assert [row["id"] for row in active["rows"]] == [created.json["id"]]
         assert active["rows"][0]["status"] == [expected_status]
         assert [(row["condition_number"], row["plan_name"]) for row in pending["rows"]] == [
-            (2, "Water Plan"), (8, "Monitoring Terms"), (30, "Aquatic Plan")]
+            ("2", "Water Plan"), ("8", "Monitoring Terms"), ("30", "Aquatic Plan")]
 
 
 @pytest.mark.parametrize("role,expected_groups,expected_post_status", [
@@ -88,12 +88,46 @@ def test_invalid_selection(client, session, jwt, certificate):
     headers, project = setup_authenticated_proponent(session, jwt)
     url = f"/api/projects/{project.id}/management-plans"
     selection = {"condition_number": 8, "plan_name": "Monitoring Terms", "type": "IEM"}
-    for supporting in [[8], [30, 30], [999]]:
+    for supporting in [[8], ["8"], [30, 30], [30, "30"], [999], ["A-7"], [None]]:
         response = client.post(url, headers=headers, json={**selection, "supporting_condition_numbers": supporting})
         assert response.status_code == 400
     certificate.clear()
     assert client.post(url, headers=headers, json=selection).status_code == 409
     assert Package.query.filter_by(account_project_id=project.id).count() == 0
+
+
+def test_alphanumeric_condition_numbers(client, session, jwt, certificate):
+    """Numbers are shown as written, listed in natural order and matched without regard to case."""
+    headers, project = setup_authenticated_proponent(session, jwt)
+    url = f"/api/projects/{project.id}/management-plans"
+    certificate[:] = [condition(number, "Water Plan") for number in ["a10", "10", "A2", "7A", "7"]]
+    pending = client.get(url, headers=headers).json["groups"][1]
+    assert [row["condition_number"] for row in pending["rows"]] == ["7", "7A", "10", "A2", "a10"]
+
+    selection = {"condition_number": "a2", "plan_name": "Water Plan", "type": "Management Plan"}
+    assert client.post(url, headers=headers, json={
+        **selection, "supporting_condition_numbers": ["A2"]}).status_code == 400
+    created = client.post(url, headers=headers, json={**selection, "supporting_condition_numbers": ["A10", "7"]})
+    assert created.status_code == 201
+    assert created.json["meta"]["main_condition"]["condition_number"] == "A2"
+    assert [row["condition_number"] for row in created.json["meta"]["supporting_conditions"]] == ["a10", "7"]
+    pending = client.get(url, headers=headers).json["groups"][1]
+    assert [row["condition_number"] for row in pending["rows"]] == ["7", "7A", "10", "a10"]
+    assert not pending["warnings"]
+
+
+@pytest.mark.parametrize("source,snapshot", [("30", 30), (30, 30), (30, "30")])
+def test_whole_number_snapshots_still_match(client, session, jwt, certificate, source, snapshot):
+    """A plan started before numbers became text stays started, whichever form Conditions sends."""
+    headers, project = setup_authenticated_proponent(session, jwt)
+    url = f"/api/projects/{project.id}/management-plans"
+    certificate[:] = [{**condition(30, "Water Plan"), "condition_number": source}]
+    payload = TestPackageScenarios.get_payload(plan_name="Water Plan", condition_number=snapshot)
+    package = PackageService.create_first_package(project.id, payload)
+    pending = client.get(url, headers=headers).json["groups"][1]
+    assert pending["rows"] == [] and not pending["warnings"]
+    assert pending["started_plans"] == [
+        {"type": "Management Plan", "condition_number": "30", "plan_name": "Water Plan", "package_id": package.id}]
 
 
 def test_existing_package_during_source_outage(client, session, jwt, certificate, monkeypatch):
@@ -192,7 +226,7 @@ def test_completed_latest_version_keeps_requirement_started(client, session, jwt
     """Only the latest version appears, including after review completion."""
     headers, project = setup_authenticated_proponent(session, jwt)
     url = f"/api/projects/{project.id}/management-plans"
-    selection = {"condition_number": 8, "plan_name": "Monitoring Terms", "type": "IEM"}
+    selection = {"condition_number": "8", "plan_name": "Monitoring Terms", "type": "IEM"}
     original = client.post(url, headers=headers, json=selection).json
     latest = PackageService.create_new_package_from_original(original["id"], session)
     # A later version has its own display data. The original still identifies the requirement.
@@ -312,7 +346,7 @@ def test_historical_display_name_only_matches_unique_requirement(client, session
     active, pending, _ = client.get(url, headers=headers).json["groups"]
     assert active["rows"][0]["id"] == original.id
     assert [(r["condition_number"], r["plan_name"]) for r in pending["rows"]] == [
-        (2, "Water Plan"), (8, "Monitoring Terms"), (30, "Aquatic Plan")]
+        ("2", "Water Plan"), ("8", "Monitoring Terms"), ("30", "Aquatic Plan")]
     retry = client.post(url, headers=headers, json=selection)
     assert retry.status_code == 200 and retry.json["id"] == original.id
 

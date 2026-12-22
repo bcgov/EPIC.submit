@@ -35,7 +35,7 @@ def test_report_package_serializes_project_report(session):
     project, account_project = _setup_account_project(session)
     project_report = factory_project_report_model(
         project_id=project.id,
-        condition_number=7,
+        condition_number="7",
         condition_subsection="2",
         display_name="Annual Report",
         frequency="Annually",
@@ -47,7 +47,7 @@ def test_report_package_serializes_project_report(session):
     dumped = PackageSchema().dump(package)
 
     assert dumped["project_report"] is not None
-    assert dumped["project_report"]["condition_number"] == 7
+    assert dumped["project_report"]["condition_number"] == "7"
     assert dumped["project_report"]["condition_subsection"] == "2"
     assert dumped["project_report"]["display_name"] == "Annual Report"
     assert dumped["project_report"]["frequency"] == "Annually"
@@ -75,7 +75,7 @@ def test_also_required_in_phases_lists_other_phases_in_order(session):
     project, account_project = _setup_account_project(session)
 
     shared = dict(
-        condition_number=6,
+        condition_number="6",
         condition_subsection="2",
         report_type="Compliance Self-Report",
         report_name="Compliance Self-Report",
@@ -111,7 +111,7 @@ def test_also_required_in_phases_empty_for_single_phase_report(session):
     project, account_project = _setup_account_project(session)
     project_report = factory_project_report_model(
         project_id=project.id,
-        condition_number=8,
+        condition_number="8",
         report_type="Compliance Notification",
         report_name="Compliance Notification",
         phase="All Phases",

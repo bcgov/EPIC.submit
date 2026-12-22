@@ -59,6 +59,8 @@ def _flatten_reports(reports):
     for report in reports or []:
         report_type = report.get("report_type")
         condition_number = report.get("condition_number")
+        if condition_number is not None:
+            condition_number = str(condition_number)
 
         for submission in report.get("submissions") or []:
             # The submission id is the stable per-phase identifier (phase row id).
