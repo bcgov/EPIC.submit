@@ -116,3 +116,50 @@ class TestHasTrackGroup:
     def test_no_groups(self):
         """No groups means no Track assignment."""
         assert StaffUserWorkService._has_track_group([]) is False
+
+
+class TestHasOpsGroup:
+    """Tests for StaffUserWorkService._has_ops_group."""
+
+    @pytest.mark.parametrize("path", ["SUBMIT/OPS_TEAM_LEAD", "/SUBMIT/OPS_TEAM_MEMBER"])
+    def test_ops_group_detected(self, path):
+        """OPS team groups are detected with or without a leading slash."""
+        assert StaffUserWorkService._has_ops_group([{"path": path}]) is True
+
+    @pytest.mark.parametrize("path", ["/TRACK/EAO", "/SUBMIT", None])
+    def test_non_ops_group_ignored(self, path):
+        """Unrelated groups are not OPS groups."""
+        assert StaffUserWorkService._has_ops_group([{"path": path}]) is False
+
+
+class TestCreateOrUpdateWithoutTrackGroup:
+    """Tests for create_or_update_staff_user_work when the user has no Track group."""
+
+    @staticmethod
+    def _run(groups):
+        with patch(
+            "submit_api.services.staff_user_work_service.StaffUserService"
+        ) as user_service, patch(
+            "submit_api.services.staff_user_work_service.AuthService"
+        ) as auth_service, patch.object(
+            StaffUserWorkService, "remove_staff_user_works_by_auth_guid"
+        ) as remove:
+            user_service.get_or_create_staff_user_from_email.return_value = (Mock(id=1), "guid-1")
+            auth_service.get_user_groups.return_value = groups
+            result = StaffUserWorkService.create_or_update_staff_user_work("a@b.ca", 10, "TEAM_LEAD")
+        return result, remove, auth_service
+
+    def test_ops_group_without_track_group_is_cleaned_up(self):
+        """A user with OPS groups but no Track group has access removed and is skipped."""
+        result, remove, auth_service = self._run([{"path": "SUBMIT/OPS_TEAM_MEMBER"}])
+
+        assert result is None
+        remove.assert_called_once_with("guid-1")
+        auth_service.update_user_group.assert_not_called()
+
+    def test_no_ops_and_no_track_group_skips_without_cleanup(self):
+        """A user with neither group type is skipped and nothing is removed."""
+        result, remove, _ = self._run([{"path": "/TRACK"}])
+
+        assert result is None
+        remove.assert_not_called()
