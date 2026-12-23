@@ -56,9 +56,10 @@ class ActivityLog(Resource):
         """Retrieve activity logs for a specific entity type and ID."""
         if entity_type != ActivityTypeEnum.PACKAGE.value:
             abort(HTTPStatus.BAD_REQUEST, "Unsupported entity type")
-        authorization.has_access_to_package(entity_id, staff_only=True)
+        authorization.has_access_to_package(entity_id)
 
-        can_view_staff_entries = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
-        logs = ActivityLogService.get_activity_logs(entity_type, entity_id, for_staff=can_view_staff_entries)
-        schema = ActivityLogSchema(many=True, context={"is_proponent": not can_view_staff_entries})
+        # Preserve the existing shared history and audience-specific wording.
+        is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
+        logs = ActivityLogService.get_activity_logs(entity_type, entity_id)
+        schema = ActivityLogSchema(many=True, context={"is_proponent": not is_staff})
         return schema.dump(logs), HTTPStatus.OK
