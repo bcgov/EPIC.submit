@@ -10,7 +10,7 @@ from submit_api.models.account_terms_of_service import TermsOfService
 from submit_api.models.submission import SubmissionStatus
 from tests.utilities.factory_utils import (
     factory_account_model, factory_document_submission_model, factory_item_model, factory_package_model,
-    setup_authenticated_proponent)
+    factory_account_project_model, factory_project_model, setup_authenticated_proponent)
 
 
 fake = Faker()
@@ -97,20 +97,50 @@ def test_terms_of_service_not_found_when_none_active(session, client, auth_heade
 def _log(session, visibility, entity_id):
     log = ActivityLog(
         entity_type=ActivityTypeEnum.PACKAGE.value, entity_id=entity_id, action="Did a thing",
-        actor_id="someone", actor_type="staff", visibility=visibility)
+        actor_id="someone", actor_type="staff", visibility=visibility, note="Internal note")
     session.add(log)
     session.flush()
     return log
 
 
+def test_activity_log_requires_authentication(client):
+    """Anonymous requests cannot read package history."""
+    response = client.get(f"{API}/activity-logs/PACKAGE/1")
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+def test_activity_log_rejects_unsupported_entities(client, auth_header):
+    """Only packages have an activity history access check."""
+    response = client.get(f"{API}/activity-logs/USER/1", headers=auth_header)
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_activity_log_requires_project_access(session, client, jwt):
+    """Proponents retain shared history only for packages they can access."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=account_project)
+    project = factory_project_model(name="Other Project")
+    other = factory_package_model(account_project=factory_account_project_model(account_project.account_id, project.id))
+    _log(session, VisibilityTypeEnum.STAFF.value, package.id)
+
+    history = client.get(f"{API}/activity-logs/PACKAGE/{package.id}", headers=headers)
+    assert history.status_code == HTTPStatus.OK
+    assert [entry["action"] for entry in history.json] == ["Did a thing"]
+    assert set(history.json[0]) == {"action", "activity_at", "decision_date", "entity_version"}
+    denied = client.get(f"{API}/activity-logs/PACKAGE/{other.id}", headers=headers)
+    assert denied.status_code == HTTPStatus.FORBIDDEN
+
+
 def test_activity_logs_for_staff_include_all(session, client, auth_header):
     """Staff see staff and public log entries."""
-    entity_id = fake.random_int(100000, 999999)
+    entity_id = factory_package_model().id
     _log(session, VisibilityTypeEnum.STAFF.value, entity_id)
     _log(session, VisibilityTypeEnum.PUBLIC.value, entity_id)
     response = client.get(f"{API}/activity-logs/{ActivityTypeEnum.PACKAGE.value}/{entity_id}", headers=auth_header)
     assert response.status_code == HTTPStatus.OK
     assert len(response.get_json()) == 2
+    assert response.json[0]["actor_id"] == "someone"
+    assert response.json[0]["note"] == "Internal note"
 
 
 def test_activity_log_service_filters_public(session):
