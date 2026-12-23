@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import { SubmissionPackage } from "@/models/Package";
-import { SubmissionPackageType } from "@/models/Package";
+import {
+  SubmissionPackage,
+  SubmissionPackageType,
+  isNamedSubmissionType,
+} from "@/models/Package";
 
 /**
  * Custom hook to generate the display name for a submission package
@@ -28,7 +31,7 @@ export const useManagementPlanName = (
         return conditionNumber + " - " + submissionPackage.name;
       }
     }
-    if (submissionPackage.type.name === SubmissionPackageType.ADDITIONAL_INFORMATION) {
+    if (isNamedSubmissionType(submissionPackage.type)) {
       return `${submissionPackage.type.title} - ${submissionPackage.name}`;
     }
     return submissionPackage.name;

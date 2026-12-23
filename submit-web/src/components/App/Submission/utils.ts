@@ -1,4 +1,9 @@
-import { PackageType, SubmissionPackage, SubmissionPackageMeta } from "@/models/Package";
+import {
+  PackageType,
+  SubmissionPackage,
+  SubmissionPackageMeta,
+  isNamedSubmissionType,
+} from "@/models/Package";
 import {
   SUBMISSION_ITEM_STATUS,
   SUBMISSION_SORT_ORDER,
@@ -13,9 +18,16 @@ export { orderDocumentsBySortOrder } from "@/utils/submissionDocuments";
 /** Whether the item is labelled "(optional)": the package type does not require it. */
 export const isOptionalSubmissionItem = (item: { is_required?: boolean }) =>
   item.is_required === false;
+export { isNamedSubmissionType } from "@/models/Package";
+
+/**
+ * Whether the package is the official main submission, confirmed by the proponent before it is sent.
+ * A named submission (type A) has no approval step, so it is never an official main package.
+ */
 export const isOfficialMainPackage = (
-  type: Pick<PackageType, "mandatory">,
-): boolean => type.mandatory;
+  type: Pick<PackageType, "mandatory"> &
+    Partial<Pick<PackageType, "name" | "approval_type">>,
+): boolean => type.mandatory && !isNamedSubmissionType(type);
 
 export const getMissingMainDocumentMessage = (
   item: {

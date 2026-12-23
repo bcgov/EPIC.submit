@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getMissingMainDocumentMessage,
+  isNamedSubmissionType,
   isOptionalSubmissionItem,
   isOfficialMainPackage,
   isSubmissionItemReadyToSubmit,
@@ -16,7 +17,12 @@ import {
   type Submission,
   type SubmissionItemStatus,
 } from "@/models/Submission";
-import { SubmissionPackage } from "@/models/Package";
+import {
+  PackageType,
+  SubmissionPackage,
+  SubmissionPackageApprovalType,
+  SubmissionPackageType,
+} from "@/models/Package";
 
 const basePackage: SubmissionPackage = {
   id: 1,
@@ -323,5 +329,52 @@ describe("isOfficialMainPackage", () => {
 
   it("does not treat a non-mandatory package type as an official main EA package", () => {
     expect(isOfficialMainPackage({ mandatory: false })).toBe(false);
+  });
+
+  it("does not treat a mandatory named submission (type A) as an official main package", () => {
+    expect(
+      isOfficialMainPackage({
+        mandatory: true,
+        name: "Documents related to Process Planning" as SubmissionPackageType,
+        approval_type: SubmissionPackageApprovalType.A,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("isNamedSubmissionType", () => {
+  const type = (name: string, approval_type?: SubmissionPackageApprovalType) => ({
+    name: name as SubmissionPackageType,
+    approval_type,
+  });
+
+  it("accepts Additional Information and other approval type A package types", () => {
+    expect(isNamedSubmissionType(type("Additional Information", SubmissionPackageApprovalType.A))).toBe(true);
+    expect(isNamedSubmissionType(type("Documents related to Process Planning", SubmissionPackageApprovalType.A))).toBe(true);
+  });
+
+  it("ignores versioning and the mandatory flag", () => {
+    expect(
+      isNamedSubmissionType({
+        ...type("Draft documents related to Process Planning", SubmissionPackageApprovalType.A),
+        versioning_enabled: true,
+        mandatory: true,
+      } as Partial<PackageType>),
+    ).toBe(true);
+  });
+
+  it("rejects the Report type even though it is type A", () => {
+    expect(isNamedSubmissionType(type("Report", SubmissionPackageApprovalType.A))).toBe(false);
+  });
+
+  it("rejects approval types B and C and types without an approval type", () => {
+    expect(isNamedSubmissionType(type("EA Revised Application", SubmissionPackageApprovalType.B))).toBe(false);
+    expect(isNamedSubmissionType(type("Other", SubmissionPackageApprovalType.C))).toBe(false);
+    expect(isNamedSubmissionType(type("IEM"))).toBe(false);
+  });
+
+  it("rejects a missing package type", () => {
+    expect(isNamedSubmissionType(undefined)).toBe(false);
+    expect(isNamedSubmissionType(null)).toBe(false);
   });
 });

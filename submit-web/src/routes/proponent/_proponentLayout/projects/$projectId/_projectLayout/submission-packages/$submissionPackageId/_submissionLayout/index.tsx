@@ -51,7 +51,7 @@ import { useSubmissionBannerState } from "@/hooks/useSubmissionBannerState";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
 import { useWithdrawAvailability } from "@/hooks/useWithdrawAvailability";
 import { useAccount } from "@/store/accountStore";
-import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES } from "@/models/Package";
+import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES, isNamedSubmissionType } from "@/models/Package";
 import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import { SUBMISSION_TYPE } from "@/models/Submission";
 import { hasNewDocuments } from "@/utils/hasNewDocuments";
@@ -253,11 +253,9 @@ export default function SubmissionPage() {
       return;
     }
 
-    const isAdditionalInformation =
-      submissionPackage.type.name ===
-      SubmissionPackageType.ADDITIONAL_INFORMATION;
+    const isNamedSubmission = isNamedSubmissionType(submissionPackage.type);
 
-    if (isAdditionalInformation) {
+    if (isNamedSubmission) {
       const totalDocuments = submissionPackage.items.reduce((acc, item) => {
         const documentSubmissions = item.submissions.filter(
           (s) => s.type === SUBMISSION_TYPE.DOCUMENT,
@@ -318,7 +316,7 @@ export default function SubmissionPage() {
     }
 
     if (
-      !isAdditionalInformation &&
+      !isNamedSubmission &&
       submissionPackage.items.some(
         (item) =>
           !isSubmissionItemReadyToSubmit({
@@ -595,8 +593,7 @@ export default function SubmissionPage() {
                 <When
                   condition={
                     isValidating &&
-                    submissionPackage.type.name ===
-                      SubmissionPackageType.ADDITIONAL_INFORMATION &&
+                    isNamedSubmissionType(submissionPackage.type) &&
                     !hasDocuments
                   }
                 >

@@ -2,6 +2,7 @@
 import uuid
 from http import HTTPStatus
 
+from submit_api.enums.package_type import PackageApprovalType
 from submit_api.models.account_project_work import AccountProjectWork
 from tests.utilities.factory_utils import (
     factory_account_project_model, factory_package_type, factory_project_model, factory_track_phase,
@@ -155,3 +156,50 @@ def test_create_package_with_invalid_phase_id_is_rejected(client, session, jwt):
     response = _post(client, headers, account_project, type='IPD', phase_id='abc')
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def _approval_type(session, name, approval_type, **fields):
+    """Persist a phase-less package type with the given approval type."""
+    return factory_package_type(
+        session, name=name, title=name, approval_type=approval_type, versioning_enabled=False, **fields)
+
+
+def test_create_named_submission_package_keeps_the_name_and_description(client, session, jwt):
+    """An approval type A package type other than Additional Information is created with its name and description."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Documents related to Process Planning')
+    package_type = _approval_type(session, name, PackageApprovalType.A)
+    response = _post(
+        client, headers, account_project, type=name, name='Round 2 documents', description='Draft plan, round 2')
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json['type_id'] == package_type.id
+    assert response.json['name'] == 'Round 2 documents'
+    assert response.json['description'] == 'Draft plan, round 2'
+
+
+def test_create_named_submission_package_without_a_name_is_unprocessable(client, session, jwt):
+    """An approval type A package needs a name from the proponent."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Documents related to Reviews')
+    _approval_type(session, name, PackageApprovalType.A)
+    response = _post(client, headers, account_project, type=name, name='   ')
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert 'name of your submission' in response.json['message']
+
+
+def test_create_versioned_mandatory_type_a_package_without_a_name_is_unprocessable(client, session, jwt):
+    """Versioning and the mandatory flag do not exempt a type A package from needing a name."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Draft documents')
+    _approval_type(session, name, PackageApprovalType.A, mandatory=True)
+    response = _post(client, headers, account_project, type=name, name='')
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_create_package_of_another_approval_type_does_not_need_a_name(client, session, jwt):
+    """Types B and C keep their behaviour: the name is not checked."""
+    headers, account_project = setup_authenticated_proponent(session, jwt)
+    name = _unique('Approval B')
+    _approval_type(session, name, PackageApprovalType.B)
+    response = _post(client, headers, account_project, type=name, name='')
+    assert response.status_code == HTTPStatus.CREATED

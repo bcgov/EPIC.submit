@@ -86,6 +86,13 @@ describe("PackageTypePreview", () => {
     expect(screen.getByRole("button", { name: "Approve Submission" })).toBeDisabled();
   });
 
+  it("shows an optional acknowledge button for any approval type A package type", () => {
+    renderPreview({ approvalType: "A" });
+
+    expect(screen.getByRole("button", { name: /Acknowledge Submission Receipt \(optional\)/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Not Approved" })).not.toBeInTheDocument();
+  });
+
   it("shows no Verify or review buttons without an approval type", () => {
     renderPreview({ approvalType: "" });
 

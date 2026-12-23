@@ -15,7 +15,8 @@ from submit_api.enums.package_type import (
     PackageTypeEnum,
 )
 from submit_api.enums.role import ProponentPermissionsEnum
-from submit_api.exceptions import BadRequestError, ResourceExistsError, ResourceNotFoundError
+from submit_api.exceptions import (
+    BadRequestError, ResourceExistsError, ResourceNotFoundError, UnprocessableEntityError)
 from submit_api.models import Item as ItemModel, Submission, User
 from submit_api.models import Package as PackageModel
 from submit_api.models import PackageType as PackageTypeModel
@@ -527,6 +528,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
         package_type = cls._resolve_package_type(request_data)
         if not package_type:
             raise BadRequestError("Invalid package type.")
+        if package_type.is_named_submission and not (request_data.get("name") or "").strip():
+            raise UnprocessableEntityError("Enter the name of your submission.")
         with session_scope() as session:
             return cls._create_first_version(session, account_project_id, request_data, package_type)
 

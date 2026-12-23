@@ -4,7 +4,7 @@ import {
   PACKAGE_STATUS,
   PackageType,
   SubmissionPackage,
-  SubmissionPackageType,
+  isNamedSubmissionType,
 } from "@/models/Package";
 import { Submission, SUBMISSION_STATUS } from "@/models/Submission";
 import { isAxiosError } from "axios";
@@ -39,8 +39,8 @@ export function useDocumentRow({
     PACKAGE_STATUS.ACKNOWLEDGED.value,
   );
 
-  const isAdditionalInfo =
-    packageType?.name === SubmissionPackageType.ADDITIONAL_INFORMATION;
+  // Named submissions (Additional Information and the other type A types) are reviewed the same way.
+  const isAdditionalInfo = isNamedSubmissionType(packageType);
 
   const showUndoVerificationButton =
     !isPackageAcknowledged &&

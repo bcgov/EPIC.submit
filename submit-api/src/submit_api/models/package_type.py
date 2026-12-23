@@ -13,7 +13,7 @@ from .base_model import BaseModel
 from .db import db
 from .package_type_phase_mapping import PackageTypePhaseMapping
 from .track_phase import TrackPhase
-from ..enums.package_type import PackageApprovalType
+from ..enums.package_type import REPORT_RELATED_TYPES, PackageApprovalType
 from ..exceptions import BadRequestError
 
 
@@ -94,6 +94,15 @@ class PackageType(BaseModel):
     def end_phase(self) -> TrackPhase | None:
         """Return the phase flagged as the end, or None for a phase-less package type."""
         return next((mapping.phase for mapping in self.phase_mappings if mapping.is_end), None)
+
+    @property
+    def is_named_submission(self) -> bool:
+        """Return True when the proponent names each package of this type and adds a description.
+
+        Every approval type A package type works like Additional Information, versioned or not and mandatory or
+        not. The report types are type A as well, but they have their own submission flow.
+        """
+        return self.approval_type == PackageApprovalType.A and self.name not in REPORT_RELATED_TYPES
 
     @property
     def has_phase(self) -> bool:

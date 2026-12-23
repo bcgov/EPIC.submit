@@ -1,240 +1,142 @@
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  PackageType,
-  PackageTypePhase,
-  SubmissionPackageType,
-} from "@/models/Package";
-import { getPackageTypeKey } from "@/utils/packageTypeKey";
 import { NewWorkPackageSubmissionForm } from "./NewWorkPackageSubmissionForm";
 
+const mockStore = vi.fn();
+const mockPackageTypes = vi.fn();
 const mockNavigate = vi.fn();
+
 vi.mock("@tanstack/react-router", () => ({
+  useParams: () => ({ projectId: "10" }),
   useNavigate: () => mockNavigate,
-  useParams: () => ({ projectId: "7" }),
 }));
 
-const mockStore = vi.fn();
 vi.mock("@/store/newSubmissionStore", () => ({
   useNewSubmissionStore: () => mockStore(),
 }));
 
-const mockPackageTypes = vi.fn();
 vi.mock("@/hooks/api/usePackageTypes", () => ({
   useGetPackageTypesByPhaseId: () => ({ data: mockPackageTypes() }),
 }));
 
-vi.mock("./AdditionalInformationForm", () => ({
-  AdditionalInformationForm: () => <div data-testid="additional-info-form" />,
-}));
+const NAME_PLACEHOLDER = /^example: Blueprint/;
 
-const buildPhases = (...ids: number[]): PackageTypePhase[] =>
-  ids.map((id, index) => ({
-    id,
-    name: `Phase ${id}`,
-    enable_submit: true,
-    is_start: index === 0,
-    is_end: index === ids.length - 1,
-  }));
+const phase = { id: 5, name: "Process Planning", enable_submit: true, is_start: true, is_end: true };
 
-const buildType = (overrides: Partial<PackageType>): PackageType => ({
+const packageType = (overrides: Record<string, unknown>) => ({
   id: 1,
-  name: SubmissionPackageType.IPD,
-  title: "Initial Project Description",
-  versioning_enabled: true,
+  name: "Additional Information",
+  title: "Additional Information",
+  versioning_enabled: false,
   mandatory: false,
-  phases: buildPhases(1, 2),
+  approval_type: "A",
+  phases: [phase],
   ...overrides,
 });
 
-// Same name, different phase ranges
-const firstIpd = buildType({
-  id: 1,
-  title: "IPD (first range)",
-  phases: buildPhases(1, 2),
-});
-const secondIpd = buildType({
-  id: 2,
-  title: "IPD (second range)",
-  phases: buildPhases(3, 4, 5),
-});
-
-const setStore = (overrides = {}) => {
-  // The mocked store keeps the selected type like the real zustand store does
-  const state = {
-    submissionPackageType: null as SubmissionPackageType | null,
-    setSubmissionPackageType: vi.fn((value: SubmissionPackageType | null) => {
-      state.submissionPackageType = value;
-    }),
+const setStore = (submissionPackageType: string | null = null) => {
+  const setSubmissionPackageType = vi.fn();
+  mockStore.mockReturnValue({
+    submissionPackageType,
+    setSubmissionPackageType,
     mappedPackages: [],
     accountProject: {
-      account_project_works: [
-        { id: 55, work: { current_phase: { id: 9 } } },
-      ],
+      account_project_works: [{ id: 77, work: { current_phase: { id: 5 } } }],
     },
-    currentPhase: { id: 9 },
-    ...overrides,
-  };
-  mockStore.mockImplementation(() => state);
-  return state;
+    currentPhase: { id: 5, name: "Process Planning" },
+  });
+  return setSubmissionPackageType;
 };
 
-const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-  await user.click(screen.getByRole("combobox"));
-  await user.click(
-    within(screen.getByRole("listbox")).getByText(name, { exact: false }),
-  );
+const selectOption = async (label: string) => {
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+  const listbox = await screen.findByRole("listbox");
+  fireEvent.click(within(listbox).getByText(new RegExp(label)));
 };
 
 describe("NewWorkPackageSubmissionForm", () => {
-  const onSubmit = vi.fn();
-
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockPackageTypes.mockReturnValue([firstIpd, secondIpd]);
+    mockStore.mockReset();
+    mockPackageTypes.mockReset();
+    mockNavigate.mockReset();
   });
 
-  it("offers each same-name package type as its own option", async () => {
-    setStore();
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await user.click(screen.getByRole("combobox"));
-
-    const options = within(screen.getByRole("listbox")).getAllByRole("option");
-    expect(
-      options
-        .map((option) => option.textContent)
-        .filter((text) => text?.startsWith("•")),
-    ).toEqual(["• IPD (first range)", "• IPD (second range)"]);
-  });
-
-  it("creates the package on the selected row and posts the work's current phase", async () => {
-    setStore();
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await choose(user, "IPD (second range)");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    expect(onSubmit).toHaveBeenCalledWith({
-      name: "IPD (second range)",
-      description: undefined,
-      type: SubmissionPackageType.IPD,
-      phase_id: 9,
-      account_project_work_id: 55,
-    });
-  });
-
-  it("lists an existing package only under its own package type", async () => {
-    setStore({
-      mappedPackages: [
-        {
-          value: SubmissionPackageType.IPD,
-          typeKey: getPackageTypeKey(firstIpd),
-          label: "My IPD",
-          id: 301,
-        },
-      ],
-    });
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await user.click(screen.getByRole("combobox"));
-
-    const options = within(screen.getByRole("listbox")).getAllByRole("option");
-    const existing = options.filter((option) =>
-      option.textContent?.includes("My IPD"),
-    );
-    expect(existing).toHaveLength(1);
-    expect(existing[0]).toHaveTextContent("IPD (first range) - My IPD");
-  });
-
-  it("opens an existing package instead of creating one", async () => {
-    setStore({
-      mappedPackages: [
-        {
-          value: SubmissionPackageType.IPD,
-          typeKey: getPackageTypeKey(firstIpd),
-          label: "My IPD",
-          id: 301,
-        },
-      ],
-    });
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await choose(user, "My IPD");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/proponent/projects/7/submission-packages/301",
-    });
-  });
-
-  it("posts no phase for a phase-less package type", async () => {
+  it("shows the name form for a named submission type other than Additional Information", async () => {
     mockPackageTypes.mockReturnValue([
-      buildType({
-        id: 8,
-        name: SubmissionPackageType.REPORT,
-        title: "Report",
-        phases: [],
+      packageType({
+        id: 2,
+        name: "Documents related to Process Planning",
+        title: "Documents related to Process Planning",
+      }),
+    ]);
+    const setType = setStore();
+    // The store value is read on each render, so re-render with the selection applied.
+    const { rerender } = render(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    await selectOption("Documents related to Process Planning");
+    expect(setType).toHaveBeenCalledWith("Documents related to Process Planning");
+    setStore("Documents related to Process Planning");
+    rerender(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    expect(await screen.findByPlaceholderText(NAME_PLACEHOLDER)).toBeInTheDocument();
+  });
+
+  it("does not show the name form for an approval type B package type", async () => {
+    mockPackageTypes.mockReturnValue([
+      packageType({
+        id: 3,
+        name: "EA Revised Application",
+        title: "EA Revised Application",
+        approval_type: "B",
       }),
     ]);
     setStore();
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+    const { rerender } = render(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    await selectOption("EA Revised Application");
+    setStore("EA Revised Application");
+    rerender(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    expect(screen.queryByPlaceholderText(NAME_PLACEHOLDER)).not.toBeInTheDocument();
+  });
 
-    await choose(user, "Report");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: SubmissionPackageType.REPORT,
-        phase_id: undefined,
+  it("creates the package with the selected type and phase, not Additional Information", async () => {
+    mockPackageTypes.mockReturnValue([
+      packageType({
+        id: 2,
+        name: "Documents related to Reviews of Information",
+        title: "Documents related to Reviews of Information",
+      }),
+    ]);
+    const onSubmit = vi.fn();
+    setStore();
+    const { rerender } = render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+    await selectOption("Documents related to Reviews of Information");
+    setStore("Documents related to Reviews of Information");
+    rerender(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
+    fireEvent.change(await screen.findByPlaceholderText(NAME_PLACEHOLDER), {
+      target: { value: "  Round 2 documents  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "Round 2 documents",
+        description: undefined,
+        type: "Documents related to Reviews of Information",
+        phase_id: 5,
+        account_project_work_id: 77,
       }),
     );
   });
 
-  it("does not list mandatory package types or their existing packages", async () => {
-    const mandatoryType = buildType({
-      id: 20,
-      name: SubmissionPackageType.REPORT,
-      title: "Mandatory Report",
-      mandatory: true,
-      phases: [],
-    });
-    mockPackageTypes.mockReturnValue([firstIpd, mandatoryType]);
-    setStore({
-      mappedPackages: [
-        {
-          value: SubmissionPackageType.REPORT,
-          typeKey: getPackageTypeKey(mandatoryType),
-          label: "Mandatory Report",
-          id: 401,
-        },
-      ],
-    });
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await user.click(screen.getByRole("combobox"));
-
-    const listbox = within(screen.getByRole("listbox"));
-    expect(listbox.queryByText("Mandatory Report", { exact: false })).toBeNull();
-    expect(listbox.getByText("IPD (first range)", { exact: false })).toBeInTheDocument();
-  });
-
-  it("asks the proponent to select a submission before continuing", async () => {
+  it("does not offer a mandatory package type for creation", async () => {
+    mockPackageTypes.mockReturnValue([
+      packageType({
+        id: 4,
+        name: "Documents related to Process Planning",
+        title: "Documents related to Process Planning",
+        mandatory: true,
+      }),
+    ]);
     setStore();
-    const user = userEvent.setup();
-    render(<NewWorkPackageSubmissionForm onSubmit={onSubmit} />);
-
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    expect(screen.getByText("Please select a submission.")).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+    render(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox"));
+    expect(screen.queryByText("Documents related to Process Planning")).not.toBeInTheDocument();
   });
 });

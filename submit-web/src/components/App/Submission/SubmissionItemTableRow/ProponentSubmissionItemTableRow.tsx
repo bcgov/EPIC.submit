@@ -14,7 +14,7 @@ import EmptyRow from "@/components/App/Projects/ProjectTable/EmptyRow";
 import { SubmissionItemTableRowProps } from "@/components/App/Submission/SubmissionItemTableRow";
 import { useQueryClient } from "@tanstack/react-query";
 import { getSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
-import { SubmissionPackage, SubmissionPackageType } from "@/models/Package";
+import { SubmissionPackage, SubmissionPackageType, isNamedSubmissionType } from "@/models/Package";
 import {
   SubmitPrimaryRowTableCell,
   SubmitTablePrimaryRow,
@@ -172,7 +172,7 @@ export default function ProponentSubmissionItemTableRow({
       <When
         condition={
           error &&
-          packageType.name !== SubmissionPackageType.ADDITIONAL_INFORMATION
+          !isNamedSubmissionType(packageType)
         }
       >
         <TableRow key={`row-${name}-divider`}>
