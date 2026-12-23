@@ -7,10 +7,11 @@ const build = (
   typeName: string,
   conditionNumber?: number | string,
   title = "Additional Info",
+  approvalType?: string,
 ) =>
   ({
     name: "My Plan",
-    type: { name: typeName, title },
+    type: { name: typeName, title, approval_type: approvalType },
     meta: conditionNumber
       ? { main_condition: { condition_number: conditionNumber } }
       : undefined,
@@ -41,12 +42,23 @@ describe("useManagementPlanName", () => {
   });
 
   it("prefixes the type title for Additional Information packages", () => {
-    expect(run(build("Additional Information", undefined, "Add Info"))).toBe(
-      "Add Info - My Plan",
-    );
+    expect(
+      run(build("Additional Information", undefined, "Add Info", "A")),
+    ).toBe("Add Info - My Plan");
+  });
+
+  it("prefixes the type title for any other approval type A package type", () => {
+    expect(
+      run(build("Documents related to Process Planning", undefined, "Process Planning Docs", "A")),
+    ).toBe("Process Planning Docs - My Plan");
+  });
+
+  it("returns only the name for approval type B and C package types", () => {
+    expect(run(build("EA Revised Application", undefined, "Revised", "B"))).toBe("My Plan");
+    expect(run(build("Other", undefined, "Other", "C"))).toBe("My Plan");
   });
 
   it("returns only the name for other package types", () => {
-    expect(run(build("Report", 3))).toBe("My Plan");
+    expect(run(build("Report", 3, "Report", "A"))).toBe("My Plan");
   });
 });

@@ -26,7 +26,7 @@ import { useAcceptUpdateWithVerification } from "@/hooks/useAcceptUpdateWithVeri
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
-  SubmissionPackageType,
+  isNamedSubmissionType,
 } from "@/models/Package";
 import { Box, Grid, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
@@ -342,8 +342,7 @@ export default function SubmissionPage() {
                     disabled={!canAcknowledge || isLoading}
                     loading={isLoading}
                   >
-                    {submissionPackage?.type.name ===
-                    SubmissionPackageType.ADDITIONAL_INFORMATION ? (
+                    {isNamedSubmissionType(submissionPackage?.type) ? (
                       <>
                         Acknowledge Submission Receipt <i>(optional)</i>
                       </>

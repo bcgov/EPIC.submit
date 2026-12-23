@@ -274,3 +274,34 @@ def test_report_type_uses_verify_only_flow(session):
     assert report_type is not None
     assert report_type.approval_type == PackageApprovalType.A
     assert report_type.versioning_enabled is False
+
+
+@pytest.mark.parametrize('versioning_enabled', [True, False])
+@pytest.mark.parametrize('mandatory', [True, False])
+def test_approval_type_a_is_a_named_submission_whatever_the_versioning_and_mandatory_flags(
+        versioning_enabled, mandatory):
+    """Every approval type A package type works like Additional Information."""
+    package_type = factory_package_type(
+        name="Documents related to Process Planning", approval_type=PackageApprovalType.A,
+        versioning_enabled=versioning_enabled, mandatory=mandatory)
+    assert package_type.is_named_submission
+
+
+def test_additional_information_is_a_named_submission():
+    """Additional Information is approval type A, so it is a named submission."""
+    package_type = factory_package_type(
+        name=PackageTypeEnum.ADDITIONAL_INFORMATION.value, approval_type=PackageApprovalType.A)
+    assert package_type.is_named_submission
+
+
+def test_report_type_is_not_a_named_submission():
+    """Report is approval type A but has its own submission flow."""
+    package_type = factory_package_type(name=PackageTypeEnum.REPORT.value, approval_type=PackageApprovalType.A)
+    assert not package_type.is_named_submission
+
+
+@pytest.mark.parametrize('approval_type', [PackageApprovalType.B, PackageApprovalType.C, None])
+def test_other_approval_types_are_not_named_submissions(approval_type):
+    """Types B and C, and types without an approval type, are not named submissions."""
+    package_type = factory_package_type(name="Some Type", approval_type=approval_type)
+    assert not package_type.is_named_submission

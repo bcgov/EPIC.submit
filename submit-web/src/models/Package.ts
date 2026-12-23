@@ -66,6 +66,18 @@ export type PackageType = {
   phase_label?: string | null;
 };
 
+/**
+ * Whether a package type is a "named submission": the proponent names it, adds a description and uploads
+ * documents, and EAO staff verify them with an optional acknowledgement (Additional Information and the
+ * types that work like it). Every approval type A type qualifies, versioned or not and mandatory or not,
+ * except the report types, which have their own flow.
+ */
+export const isNamedSubmissionType = (
+  type?: Partial<Pick<PackageType, "name" | "approval_type">> | null,
+): boolean =>
+  type?.approval_type === SubmissionPackageApprovalType.A &&
+  !(type.name && REPORT_RELATED_TYPES.includes(type.name));
+
 // These statuses are just for UI purposes, the actual canonical business statuses are PackageStatus
 export type NonCanonicalPackageStatus =
   | "REVISION_REQUIRED"
