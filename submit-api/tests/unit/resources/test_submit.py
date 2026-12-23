@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy.orm import scoped_session, sessionmaker
 
+from submit_api.models.activity_log import ActivityLog
 from submit_api.models.package_version import PackageVersion
 from submit_api.models.submission import (
     MAIN_DOCUMENT_SORT_ORDER,
@@ -353,7 +354,9 @@ def test_submit_and_withdraw_package(client, rollback_safe_session, jwt):
 
     history_response = client.get(f"/api/activity-logs/PACKAGE/{package_id}", headers=headers)
     assert history_response.status_code == HTTPStatus.OK
-    assert [(entry["action"], entry["entity_version"]) for entry in history_response.json] == [
+    assert history_response.json == []
+    staff_history = ActivityLog.get_activity_logs("PACKAGE", package_id, for_staff=True)
+    assert [(entry.action, entry.entity_version) for entry in staff_history] == [
         ("Submitted to EAO", 1),
         ("Package Withdrawn", 1),
     ]
