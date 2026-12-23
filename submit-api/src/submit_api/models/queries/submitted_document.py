@@ -33,6 +33,13 @@ from submit_api.models.track_phase import TrackPhase
 # Prefixes of the Work/Phase filter option keys sent by the Documents page
 WORK_PHASE_KEY_WORK = "work"
 WORK_PHASE_KEY_NON_WORK = "non_work"
+WORK_PHASE_KEY_WORK_LABEL = "work_phase"
+
+# The phase a work-based document was submitted for: the package type's label, falling back to the
+# name of the work's current phase when the package type has no label.
+WORK_PACKAGE_PHASE = func.coalesce(
+    func.nullif(PackageType.phase_label, ""), TrackPhase.display_name, TrackPhase.name
+)
 
 
 class DocumentQueries:
@@ -121,19 +128,13 @@ class DocumentQueries:
 
         return query.all()
 
-    @classmethod
-    def get_documents_paginated(cls, search_options: ProjectDocumentSearchOptions):
-        """Get paginated documents (global or project-specific).
+    @staticmethod
+    def _latest_versions_subquery(session):
+        """Return a subquery with the highest visible version of each document lineage.
 
-        Deduplicates by root_submission_id so only the latest version of each
-        document lineage appears in the listing. Previous versions are accessible
-        via the /submissions/{id}/versions endpoint.
+        Versions are ranked as major_version * 1000 + minor_version, a single sortable integer.
         """
-        session = db.session
-
-        # Subquery: for each root_submission_id, find the max version
-        # (major_version * 1000 + minor_version gives a single sortable integer)
-        latest_version_subquery = (
+        return (
             session.query(
                 Submission.root_submission_id,
                 func.max(
@@ -150,6 +151,63 @@ class DocumentQueries:
             .subquery("latest_versions")
         )
 
+    @classmethod
+    def get_work_phases_by_project_id(cls, project_id: int):
+        """Get the distinct work and phase combinations that have documents in a project.
+
+        Uses the same visibility rules and phase value as the documents grid, and only covers
+        work-based packages. Package types of one work that share a label are merged.
+        """
+        session = db.session
+        latest_version_subquery = cls._latest_versions_subquery(session)
+
+        phase = WORK_PACKAGE_PHASE.label("phase")
+        query = (
+            session.query(
+                TrackWork.id.label("work_id"),
+                TrackWork.title.label("work_title"),
+                phase,
+            )
+            .select_from(Submission)
+            .join(Item, Item.id == Submission.item_id)
+            .join(Package, Package.id == Item.package_id)
+            .join(AccountProject, AccountProject.id == Package.account_project_id)
+            .join(PackageType, PackageType.id == Package.type_id)
+            .join(AccountProjectWork, AccountProjectWork.id == Package.account_project_work_id)
+            .join(TrackWork, TrackWork.id == AccountProjectWork.work_id)
+            .outerjoin(TrackPhase, TrackPhase.id == TrackWork.current_phase_id)
+            .join(
+                latest_version_subquery,
+                and_(
+                    Submission.root_submission_id == latest_version_subquery.c.root_submission_id,
+                    (Submission.major_version * 1000 + Submission.minor_version) ==
+                    latest_version_subquery.c.max_version_rank
+                )
+            )
+            .filter(
+                AccountProject.project_id == project_id,
+                Submission.type == SubmissionType.DOCUMENT,
+                Submission.active.is_(True),
+                Submission.deleted.is_(False),
+                or_(Submission.status != SubmissionStatus.PENDING, Submission.status.is_(None)),
+                WORK_PACKAGE_PHASE.isnot(None),
+            )
+            .distinct()
+            .order_by(TrackWork.title, phase)
+        )
+        return query.all()
+
+    @classmethod
+    def get_documents_paginated(cls, search_options: ProjectDocumentSearchOptions):
+        """Get paginated documents (global or project-specific).
+
+        Deduplicates by root_submission_id so only the latest version of each
+        document lineage appears in the listing. Previous versions are accessible
+        via the /submissions/{id}/versions endpoint.
+        """
+        session = db.session
+        latest_version_subquery = cls._latest_versions_subquery(session)
+
         # Work-based packages take their labels from the work; packages without a work take them
         # from the non-work package map their package type is linked to (e.g. Management Plan).
         is_work_package = Package.account_project_work_id.isnot(None)
@@ -158,7 +216,7 @@ class DocumentQueries:
             else_=NonWorkPackageMap.work_label,
         )
         phase_label = case(
-            (is_work_package, func.coalesce(TrackPhase.display_name, TrackPhase.name)),
+            (is_work_package, WORK_PACKAGE_PHASE),
             else_=NonWorkPackageMap.phase_label,
         )
 
@@ -235,14 +293,17 @@ class DocumentQueries:
     def _filter_by_work_phase_keys(query, work_phase_keys):
         """Filter by Work/Phase option keys.
 
-        Keys are "work:<track_work_id>" for work-based packages and "non_work:<CODE>" for
-        packages without a work (e.g. "non_work:MANAGEMENT_PLAN"). Unrecognised keys match nothing.
+        Keys are "work:<track_work_id>" for all documents of a work, "work_phase:<track_work_id>:<label>"
+        for the documents of a work submitted for one phase label, and "non_work:<CODE>" for packages
+        without a work (e.g. "non_work:MANAGEMENT_PLAN"). Unrecognised keys match nothing.
         """
-        work_ids, non_work_codes = parse_work_phase_keys(work_phase_keys)
+        work_ids, non_work_codes, work_phases = parse_work_phase_keys(work_phase_keys)
 
         conditions = []
         if work_ids:
             conditions.append(AccountProjectWork.work_id.in_(work_ids))
+        for work_id, phase in work_phases:
+            conditions.append(and_(AccountProjectWork.work_id == work_id, WORK_PACKAGE_PHASE == phase))
         if non_work_codes:
             conditions.append(
                 and_(
@@ -255,14 +316,22 @@ class DocumentQueries:
         return query.filter(or_(*conditions))
 
 
-def parse_work_phase_keys(work_phase_keys) -> tuple[list[int], list[str]]:
-    """Split Work/Phase option keys into track work ids and non-work package map codes."""
+def parse_work_phase_keys(work_phase_keys) -> tuple[list[int], list[str], list[tuple[int, str]]]:
+    """Split Work/Phase option keys into work ids, non-work package map codes and (work id, label) pairs.
+
+    A phase label may contain colons, so only the first two colons of a "work_phase" key separate its parts.
+    """
     work_ids = []
     non_work_codes = []
+    work_phases = []
     for key in work_phase_keys or []:
         prefix, _, value = (key or "").partition(":")
         if prefix == WORK_PHASE_KEY_WORK and value.isdigit():
             work_ids.append(int(value))
         elif prefix == WORK_PHASE_KEY_NON_WORK and value:
             non_work_codes.append(value)
-    return work_ids, non_work_codes
+        elif prefix == WORK_PHASE_KEY_WORK_LABEL:
+            work_id, _, label = value.partition(":")
+            if work_id.isdigit() and label:
+                work_phases.append((int(work_id), label))
+    return work_ids, non_work_codes, work_phases

@@ -34,7 +34,7 @@ export default function DocumentTableHead() {
             width: "15%",
           }}
         >
-          Phase
+          Submitted for
         </SubmitTableHeadCell>
         <SubmitTableHeadCell
           align="left"

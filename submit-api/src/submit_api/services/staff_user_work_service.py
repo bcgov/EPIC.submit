@@ -5,7 +5,7 @@ from submit_api.exceptions import BadRequestError, ResourceNotFoundError
 from submit_api.models import StaffUserWork, TrackWork, StaffUser
 from submit_api.services.auth_service import AuthService
 from submit_api.services.staff_user_service import StaffUserService, _parse_group_path
-from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS, TRACK_KEYCLOAK_GROUP_PREFIX
+from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS, TRACK_KEYCLOAK_GROUP
 
 
 class StaffUserWorkService:
@@ -54,7 +54,7 @@ class StaffUserWorkService:
             user_groups = AuthService.get_user_groups(username)
             if not cls._has_track_group(user_groups):
                 current_app.logger.info(
-                    f"Skipping user {username}: no {TRACK_KEYCLOAK_GROUP_PREFIX} group, "
+                    f"Skipping user {username}: no /{TRACK_KEYCLOAK_GROUP}/<name> group, "
                     "user is no longer part of EPIC.track"
                 )
                 return None
@@ -106,11 +106,16 @@ class StaffUserWorkService:
 
     @staticmethod
     def _has_track_group(user_groups: list) -> bool:
-        """Return True if any of the user's Keycloak groups is under the TRACK group."""
-        return any(
-            (group.get('path') or '').lstrip('/').startswith(TRACK_KEYCLOAK_GROUP_PREFIX)
-            for group in user_groups
-        )
+        """Return True if any group is a named sub-group of TRACK (e.g. /TRACK/EAO).
+
+        A bare /TRACK group can remain in Keycloak after a user is removed from
+        every Track team, so it does not count as a Track assignment.
+        """
+        for group in user_groups:
+            parts = (group.get('path') or '').strip('/').split('/')
+            if len(parts) > 1 and parts[0] == TRACK_KEYCLOAK_GROUP and parts[1]:
+                return True
+        return False
 
     @classmethod
     def remove_staff_user_work(cls, work_id: int, email: str):
