@@ -106,7 +106,7 @@ def _log(session, visibility, entity_id):
 
 def test_activity_logs_for_staff_include_all(session, client, auth_header):
     """Staff see staff and public log entries."""
-    entity_id = fake.random_int(100000, 999999)
+    entity_id = factory_package_model().id
     _log(session, VisibilityTypeEnum.STAFF.value, entity_id)
     _log(session, VisibilityTypeEnum.PUBLIC.value, entity_id)
     response = client.get(f"{API}/activity-logs/{ActivityTypeEnum.PACKAGE.value}/{entity_id}", headers=auth_header)
