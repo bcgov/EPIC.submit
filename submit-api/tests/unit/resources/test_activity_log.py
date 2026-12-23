@@ -42,18 +42,17 @@ def test_get_activity_logs_requires_authentication(client, session):
 @pytest.mark.parametrize("role", [
     RoleEnum.ACCOUNT_PRIMARY_ADMIN.value, RoleEnum.PROJECT_ADMIN.value, RoleEnum.SUBMISSION_ADMIN.value,
 ])
-def test_get_activity_logs_success_for_project_member(client, session, jwt, role):
-    """Authorized proponents retain shared history and proponent-facing wording."""
+def test_project_member_cannot_read_even_public_activity(client, session, jwt, role):
+    """Package access alone does not grant access to activity history."""
     headers, account_project = setup_authenticated_proponent(session, jwt, role=role)
     package = factory_package_model(account_project=account_project)
     _add_log(session, package.id)
     _add_log(session, package.id, action="MP Review Failed")
-    _add_log(session, package.id, visibility="STAFF")
+    _add_log(session, package.id, action="Package Withdrawn", visibility="STAFF")
 
     response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{package.id}", headers=headers)
 
-    assert response.status_code == HTTPStatus.OK
-    assert [log["action"] for log in response.json] == ["Submitted to EAO", "Revision Required"]
+    assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 def test_get_activity_logs_forbidden_for_other_project(client, session, jwt):
@@ -154,7 +153,7 @@ def test_get_activity_logs_revoked_proponent(client, session, jwt):
 
 
 def test_get_activity_logs_specific_contributor_versions(client, session, jwt):
-    """Contributors can read their assigned submission family, but no other package."""
+    """Contributors cannot read history even on assigned versions."""
     headers, account_project = setup_authenticated_proponent(
         session, jwt, role=RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value
     )
@@ -166,13 +165,9 @@ def test_get_activity_logs_specific_contributor_versions(client, session, jwt):
     session.flush()
     _add_log(session, original.id)
 
-    response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{original.id}", headers=headers)
-    assert response.status_code == HTTPStatus.OK
-    assert len(response.json) == 1
-    response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{revision.id}", headers=headers)
-    assert response.status_code == HTTPStatus.OK
-    response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{unrelated.id}", headers=headers)
-    assert response.status_code == HTTPStatus.FORBIDDEN
+    for package in (original, revision, unrelated):
+        response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{package.id}", headers=headers)
+        assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 @pytest.mark.parametrize("assignment", [True, False, None])
@@ -226,7 +221,7 @@ def test_invalid_token_is_rejected(client, session):
     EpicSubmitRole.W_VIEW.value,
 ])
 def test_opening_each_package_version_allows_ui_history(client, session, jwt, persona):
-    """Follow the actual UI flow from each package version to its shared history."""
+    """All authorized users can open versions, but only staff can read history."""
     from submit_api.models import AccountProject, AccountProjectWork, StaffUser, StaffUserWork
     from submit_api.services.package_version_service import PackageVersionService
     from tests.utilities.factory_utils import factory_track_work
@@ -279,5 +274,8 @@ def test_opening_each_package_version_allows_ui_history(client, session, jwt, pe
         history_id = details.json["version"]["original_package_id"]
         assert history_id == original.id
         history = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{history_id}", headers=headers)
+        if persona not in staff_roles:
+            assert history.status_code == HTTPStatus.FORBIDDEN
+            continue
         assert history.status_code == HTTPStatus.OK
         assert [log["entity_version"] for log in history.json] == [1, 2, 3]

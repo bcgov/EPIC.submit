@@ -353,8 +353,7 @@ def test_submit_and_withdraw_package(client, rollback_safe_session, jwt):
     assert withdraw_response.json["status"] == ["WITHDRAWN"]
 
     history_response = client.get(f"/api/activity-logs/PACKAGE/{package_id}", headers=headers)
-    assert history_response.status_code == HTTPStatus.OK
-    assert history_response.json == []
+    assert history_response.status_code == HTTPStatus.FORBIDDEN
     staff_history = ActivityLog.get_activity_logs("PACKAGE", package_id, for_staff=True)
     assert [(entry.action, entry.entity_version) for entry in staff_history] == [
         ("Submitted to EAO", 1),

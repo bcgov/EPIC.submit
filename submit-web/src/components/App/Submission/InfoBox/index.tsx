@@ -6,6 +6,8 @@ import { useMemo } from "react";
 import VersionGroup from "@/components/App/Submission/VersionGroup";
 import { SubmissionHistory } from "@/components/App/Submission/InfoBox/SubmissionHistory";
 import { Else, If, Then } from "react-if";
+import { USER_TYPE } from "@/models/User";
+import { useAccount } from "@/store/accountStore";
 import dateUtils from "@/utils/dateUtils";
 
 type InfoBoxProps = {
@@ -15,6 +17,7 @@ type InfoBoxProps = {
 export const InfoBox = ({
   submissionPackage
 }: InfoBoxProps) => {
+  const { userType } = useAccount();
   const { version } = submissionPackage;
   const condition = useMemo(() => {
     if (!submissionPackage.meta) return "";
@@ -166,15 +169,15 @@ export const InfoBox = ({
                   <VersionGroup currentPackageVersion={version} />
                 </Grid>
               )}
-              <Grid container size={12} sx={{
-                mt: "16px"
-              }}>
-                <SubmissionHistory
-                  submissionPackageId={String(
-                    version?.original_package_id ?? submissionPackage.id
-                  )}
-                />
-              </Grid>
+              {userType === USER_TYPE.STAFF && (
+                <Grid container size={12} sx={{ mt: "16px" }}>
+                  <SubmissionHistory
+                    submissionPackageId={String(
+                      version?.original_package_id ?? submissionPackage.id
+                    )}
+                  />
+                </Grid>
+              )}
             </>
       </Grid>
     </>
