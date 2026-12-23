@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import {
-  useCreateAccount,
   useGetUserByGuid,
   useGetUserByAccountId,
   getUserByGuid,
@@ -42,62 +41,6 @@ function createWrapper() {
       createElement(QueryClientProvider, { client: queryClient }, children),
   };
 }
-
-describe("useCreateAccount", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  const account = {
-    first_name: "A",
-    last_name: "B",
-    position: "P",
-    work_contact_number: "123",
-    work_email_address: "a@b.c",
-    proponent_id: 1,
-    auth_guid: "guid",
-  };
-
-  it("posts the account and calls onSuccess", async () => {
-    mockSubmitRequest.mockResolvedValue({ id: 1, proponent_id: 1 });
-    const onSuccess = vi.fn();
-    const { wrapper } = createWrapper();
-
-    const { result } = renderHook(() => useCreateAccount({ onSuccess }), {
-      wrapper,
-    });
-
-    await act(async () => {
-      await result.current.mutateAsync(account);
-    });
-
-    expect(mockSubmitRequest).toHaveBeenCalledWith({
-      url: "/accounts",
-      method: "post",
-      data: account,
-    });
-    expect(onSuccess).toHaveBeenCalled();
-    expect(onSuccess.mock.calls[0][0]).toEqual({ id: 1, proponent_id: 1 });
-  });
-
-  it("calls onError when the request fails", async () => {
-    const error = new Error("nope");
-    mockSubmitRequest.mockRejectedValue(error);
-    const onError = vi.fn();
-    const { wrapper } = createWrapper();
-
-    const { result } = renderHook(() => useCreateAccount({ onError }), {
-      wrapper,
-    });
-
-    await act(async () => {
-      await result.current.mutateAsync(account).catch(() => undefined);
-    });
-
-    expect(onError).toHaveBeenCalled();
-    expect(onError.mock.calls[0][0]).toBe(error);
-  });
-});
 
 describe("getUserByGuid / getOrCreateCurrentUser", () => {
   beforeEach(() => {

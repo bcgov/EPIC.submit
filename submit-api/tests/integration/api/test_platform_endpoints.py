@@ -33,12 +33,11 @@ def test_get_account_by_proponent_not_found(session, client, auth_header):
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
-def test_create_account_duplicate_proponent(session, client, auth_header):
-    """A second account for the same proponent is a conflict."""
-    proponent_id = fake.random_int(100000, 999999)
-    factory_account_model(proponent_id=proponent_id)
-    response = client.post(f"{API}/accounts", json={"proponent_id": proponent_id}, headers=auth_header)
-    assert response.status_code == HTTPStatus.CONFLICT
+def test_direct_account_creation_is_disabled(client, auth_header):
+    """Signed-in users must register through an invitation."""
+    payload = {"proponent_id": 123, "auth_guid": "another-user"}
+    response = client.post(f"{API}/accounts", json=payload, headers=auth_header)
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
 def test_account_service_update_and_delete(session):
