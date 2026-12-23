@@ -98,7 +98,7 @@ def test_terms_of_service_not_found_when_none_active(session, client, auth_heade
 def _log(session, visibility, entity_id):
     log = ActivityLog(
         entity_type=ActivityTypeEnum.PACKAGE.value, entity_id=entity_id, action="Did a thing",
-        actor_id="someone", actor_type="staff", visibility=visibility)
+        actor_id="someone", actor_type="staff", visibility=visibility, note="Internal note")
     session.add(log)
     session.flush()
     return log
@@ -127,6 +127,7 @@ def test_activity_log_requires_project_access(session, client, jwt):
     history = client.get(f"{API}/activity-logs/PACKAGE/{package.id}", headers=headers)
     assert history.status_code == HTTPStatus.OK
     assert [entry["action"] for entry in history.json] == ["Did a thing"]
+    assert set(history.json[0]) == {"action", "activity_at", "decision_date", "entity_version"}
     denied = client.get(f"{API}/activity-logs/PACKAGE/{other.id}", headers=headers)
     assert denied.status_code == HTTPStatus.FORBIDDEN
 
@@ -139,6 +140,8 @@ def test_activity_logs_for_staff_include_all(session, client, auth_header):
     response = client.get(f"{API}/activity-logs/{ActivityTypeEnum.PACKAGE.value}/{entity_id}", headers=auth_header)
     assert response.status_code == HTTPStatus.OK
     assert len(response.get_json()) == 2
+    assert response.json[0]["actor_id"] == "someone"
+    assert response.json[0]["note"] == "Internal note"
 
 
 def test_activity_log_service_filters_public(session):
