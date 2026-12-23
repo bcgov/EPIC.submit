@@ -34,6 +34,7 @@ import { useDocumentRow } from "./useDocumentRow";
 import {
   PackageType,
   SubmissionPackage,
+  SubmissionPackageApprovalType,
   SubmissionPackageType,
 } from "@/models/Package";
 import { Submission } from "@/models/Submission";
@@ -112,7 +113,23 @@ describe("useDocumentRow", () => {
           documentSubmission: buildSubmission(),
           packageType: {
             name: SubmissionPackageType.ADDITIONAL_INFORMATION,
+            approval_type: SubmissionPackageApprovalType.A,
           } as PackageType,
+        }),
+      );
+      expect(result.current.isAdditionalInfo).toBe(true);
+    });
+
+    it("treats any other approval type A package type like Additional Information", () => {
+      const { result } = renderHook(() =>
+        useDocumentRow({
+          documentSubmission: buildSubmission(),
+          packageType: {
+            name: "Documents related to Process Planning",
+            approval_type: SubmissionPackageApprovalType.A,
+            versioning_enabled: true,
+            mandatory: true,
+          } as unknown as PackageType,
         }),
       );
       expect(result.current.isAdditionalInfo).toBe(true);

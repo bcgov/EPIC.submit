@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from submit_api.exceptions import BadRequestError
+from submit_api.exceptions import BadRequestError, UnprocessableEntityError
 from submit_api.services.package_service import PackageService
 
 
@@ -125,12 +125,45 @@ class TestCreateFirstPackage:
     def test_creates_package_on_the_resolved_type(self, mock_resolve, mock_create, mock_scope):
         """The resolved type is passed on to package creation."""
         mock_scope.return_value.__enter__.return_value = session = MagicMock()
+        mock_resolve.return_value.is_named_submission = False
         data = {'type': 'IPD'}
 
         result = PackageService.create_first_package(7, data)
 
         assert result is mock_create.return_value
         mock_create.assert_called_once_with(session, 7, data, mock_resolve.return_value)
+
+    @patch(f'{MODULE_PATH}.session_scope')
+    @patch.object(PackageService, '_create_first_version')
+    @patch.object(PackageService, '_resolve_package_type')
+    def test_named_submission_with_a_name_is_created(self, mock_resolve, mock_create, mock_scope):
+        """A named submission type is created when the proponent entered a name."""
+        mock_scope.return_value.__enter__.return_value = session = MagicMock()
+        mock_resolve.return_value.is_named_submission = True
+        data = {'type': 'Documents related to Process Planning', 'name': 'Round 2 documents'}
+
+        result = PackageService.create_first_package(7, data)
+
+        assert result is mock_create.return_value
+        mock_create.assert_called_once_with(session, 7, data, mock_resolve.return_value)
+
+    @pytest.mark.parametrize('data', [
+        {'type': 'Documents related to Process Planning'},
+        {'type': 'Documents related to Process Planning', 'name': ''},
+        {'type': 'Documents related to Process Planning', 'name': '   '},
+    ])
+    @patch(f'{MODULE_PATH}.session_scope')
+    @patch.object(PackageService, '_create_first_version')
+    @patch.object(PackageService, '_resolve_package_type')
+    def test_named_submission_without_a_name_creates_nothing(self, mock_resolve, mock_create, mock_scope, data):
+        """A named submission type needs a name; nothing is written without one."""
+        mock_resolve.return_value.is_named_submission = True
+
+        with pytest.raises(UnprocessableEntityError, match='name of your submission'):
+            PackageService.create_first_package(7, data)
+
+        mock_scope.assert_not_called()
+        mock_create.assert_not_called()
 
     @patch(f'{MODULE_PATH}.session_scope')
     @patch.object(PackageService, '_create_first_version')

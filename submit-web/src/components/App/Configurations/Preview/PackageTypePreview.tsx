@@ -27,7 +27,7 @@ import {
   SubmitTableRow,
 } from "@/components/Shared/Table/common";
 import BarTitle from "@/components/Shared/Text/BarTitle";
-import { SubmissionPackageApprovalType, SubmissionPackageType } from "@/models/Package";
+import { SubmissionPackageApprovalType, SubmissionPackageType, isNamedSubmissionType } from "@/models/Package";
 import { AdminItemType } from "@/models/PackageTypeAdmin";
 import { getSubmissionItemLabel } from "@/utils";
 import {
@@ -65,7 +65,7 @@ const ReviewButtons = ({ approvalType, typeName }: { approvalType?: string | nul
   if (!approvalType) return null;
   const acknowledge = (
     <Button variant="outlined" color="primary" disabled>
-      {typeName === SubmissionPackageType.ADDITIONAL_INFORMATION ? (
+      {isNamedSubmissionType({ name: typeName as SubmissionPackageType, approval_type: approvalType as SubmissionPackageApprovalType }) ? (
         <>
           Acknowledge Submission Receipt <i>(optional)</i>
         </>

@@ -2,7 +2,11 @@ import { useEffect, useState, useMemo } from "react";
 import { Button, Divider, Grid, ListSubheader, MenuItem, TextField, Typography } from "@mui/material";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useNewSubmissionStore } from "@/store/newSubmissionStore";
-import { PackageType, SubmissionPackageType } from "@/models/Package";
+import {
+  PackageType,
+  SubmissionPackageType,
+  isNamedSubmissionType,
+} from "@/models/Package";
 import { AdditionalInformationForm } from "./AdditionalInformationForm";
 import { FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -151,11 +155,11 @@ export const NewWorkPackageSubmissionForm = ({
       (apw) => apw.work?.current_phase?.id === currentPhase?.id,
     )?.id;
 
-    // Create new package via API
+    // Create new package via API, of the package type the proponent selected
     onSubmit({
       name: data.name.trim(),
       description: data.description?.trim() || undefined,
-      type: SubmissionPackageType.ADDITIONAL_INFORMATION,
+      type: selectedPkgType?.name ?? SubmissionPackageType.ADDITIONAL_INFORMATION,
       phase_id: getPhaseId(selectedPkgType),
       account_project_work_id: accountProjectWorkId,
     });
@@ -186,10 +190,8 @@ export const NewWorkPackageSubmissionForm = ({
       return;
     }
 
-    // If it's Additional Information, show the form
-    if (
-      submissionPackageType === SubmissionPackageType.ADDITIONAL_INFORMATION
-    ) {
+    // A named submission (Additional Information and the other type A types) shows the name form
+    if (isNamedSubmissionType(selectedPackage?.pkgType)) {
       // Form will be shown by useEffect
       return;
     }
@@ -232,9 +234,9 @@ export const NewWorkPackageSubmissionForm = ({
     const selectedPackage = packages.find(
       (pkg) => pkg.value === selectedPackageValue,
     );
-    // Show Additional Information form immediately when selected for new packages
+    // Show the name and description form immediately when a named submission type is selected for a new package
     if (
-      submissionPackageType === SubmissionPackageType.ADDITIONAL_INFORMATION &&
+      isNamedSubmissionType(selectedPackage?.pkgType) &&
       selectedPackage &&
       !selectedPackage.isExisting
     ) {
