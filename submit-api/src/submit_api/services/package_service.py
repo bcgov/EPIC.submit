@@ -744,6 +744,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 cls._update_package_status(original_package.id, session, original_package)
 
             ActivityLogService.log_activity(
+                visibility=VisibilityTypeEnum.PUBLIC.value,
                 entity_id=(
                     original_package.version.original_package_id
                     if original_package.version else original_package.id
@@ -1334,6 +1335,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _log_activity_submission(package, action, session):
         """Log activity for package submission."""
         ActivityLogService.log_activity(
+            visibility=VisibilityTypeEnum.PUBLIC.value,
             entity_id=package.version.original_package_id if package.version else package.id,
             action=action,
             actor_type=ActorTypeEnum.ENTITY.value,
@@ -1394,6 +1396,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 package.status = [PackageStatus.ACKNOWLEDGED.value]
             session.add(package)
             ActivityLogService.log_activity(
+                visibility=VisibilityTypeEnum.PUBLIC.value,
                 entity_id=package.version.original_package_id if package.version else package.id,
                 action=ActivityActionType.ACKNOWLEDGED.value,
                 entity_version=package.version.version if package.version else 1,
@@ -1439,6 +1442,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 session.add(version.package)
             PackageVersionService.deactivate_update_requests(package.id, session, package)
             ActivityLogService.log_activity(
+                visibility=VisibilityTypeEnum.PUBLIC.value,
                 entity_id=package.version.original_package_id,
                 entity_version=package.version.version,
                 action=(ActivityActionType.IEM_PROVIDED.value if package.type.name == PackageTypeEnum.IEM.value
@@ -1926,6 +1930,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if not action:
             raise BadRequestError("Unsupported package type for review")
         ActivityLogService.log_activity(
+            visibility=VisibilityTypeEnum.PUBLIC.value,
             entity_id=package.version.original_package_id if package.version else package.id,
             action=action,
             entity_version=package.version.version if package.version else 1,
@@ -1957,6 +1962,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _log_activity_start_consultation_check(package, session):
         """Log activity for starting consultation check."""
         ActivityLogService.log_activity(
+            visibility=VisibilityTypeEnum.PUBLIC.value,
             entity_id=package.version.original_package_id if package.version else package.id,
             action=ActivityActionType.START_CONSULTATION_CHECK.value,
             entity_version=package.version.version if package.version else 1,
@@ -2039,6 +2045,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def _log_activity_update_request(package):
         """Log activity for update request creation."""
         ActivityLogService.log_activity(
+            visibility=VisibilityTypeEnum.PUBLIC.value,
             entity_id=package.version.original_package_id if package.version else package.id,
             action=ActivityActionType.UPDATE_REQUESTED.value,
             entity_version=package.version.version if package.version else 1,

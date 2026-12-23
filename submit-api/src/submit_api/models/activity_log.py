@@ -48,7 +48,7 @@ class ActivityLog(BaseModel):
         }
 
     @classmethod
-    def get_activity_logs(cls, entity_type: str, entity_id: int, for_staff: bool = True) -> list:
+    def get_activity_logs(cls, entity_type: str, entity_id: int, for_staff: bool = False) -> list:
         """
         Retrieve activity logs for a specific entity type and ID.
 

@@ -17,7 +17,7 @@ from tests.utilities.factory_utils import (
 ACTIVITY_LOGS_URL = "/api/activity-logs"
 
 
-def _add_log(session, package_id, action="Submitted to EAO"):
+def _add_log(session, package_id, action="Submitted to EAO", visibility="PUBLIC"):
     """Persist an activity log entry for a package."""
     session.add(
         ActivityLog(
@@ -26,7 +26,7 @@ def _add_log(session, package_id, action="Submitted to EAO"):
             action=action,
             actor_id="user-1",
             actor_type="ENTITY",
-            visibility="STAFF",
+            visibility=visibility,
         )
     )
     session.flush()
@@ -48,6 +48,7 @@ def test_get_activity_logs_success_for_project_member(client, session, jwt, role
     package = factory_package_model(account_project=account_project)
     _add_log(session, package.id)
     _add_log(session, package.id, action="MP Review Failed")
+    _add_log(session, package.id, visibility="STAFF")
 
     response = client.get(f"{ACTIVITY_LOGS_URL}/PACKAGE/{package.id}", headers=headers)
 
@@ -265,7 +266,7 @@ def test_opening_each_package_version_allows_ui_history(client, session, jwt, pe
     for version in (1, 2, 3):
         session.add(ActivityLog(
             entity_type="PACKAGE", entity_id=original.id, entity_version=version,
-            action="Submitted to EAO", actor_id="test-actor", actor_type="ENTITY", visibility="STAFF",
+            action="Submitted to EAO", actor_id="test-actor", actor_type="ENTITY", visibility="PUBLIC",
         ))
     session.flush()
 

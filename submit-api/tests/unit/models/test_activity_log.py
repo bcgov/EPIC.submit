@@ -39,12 +39,12 @@ def test_get_activity_logs_public_only(session):
             action='APPROVED',
             actor_id='user-1',
             actor_type='STAFF',
-            visibility='public',
+            visibility='PUBLIC',
         )
     )
     session.flush()
     results = ActivityLog.get_activity_logs('PACKAGE', 2, for_staff=False)
-    assert all(r.visibility == 'public' for r in results)
+    assert [r.action for r in results] == ['APPROVED']
 
 
 def test_to_dict(session):

@@ -58,8 +58,7 @@ class ActivityLog(Resource):
             abort(HTTPStatus.BAD_REQUEST, "Unsupported entity type")
         authorization.has_access_to_package(entity_id)
 
-        # Preserve the existing shared history and audience-specific wording.
         is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
-        logs = ActivityLogService.get_activity_logs(entity_type, entity_id)
+        logs = ActivityLogService.get_activity_logs(entity_type, entity_id, for_staff=is_staff)
         schema = ActivityLogSchema(many=True, context={"is_proponent": not is_staff})
         return schema.dump(logs), HTTPStatus.OK
