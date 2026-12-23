@@ -28,7 +28,7 @@ from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
 from submit_api.models.user import UserType
 from submit_api.utils.constants import MP_VIEW_PACKAGE_TYPES, MP_ROLE_OPERATIONS, W_ROLE_OPERATIONS
-from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.roles import EpicSubmitRole, work_role_allows
 from submit_api.utils.token_info import TokenInfo
 
 # Roles allowed to add report/notification documents received outside EPIC.submit.
@@ -266,10 +266,12 @@ class PackageAccessControl:
         if not staff_user_work:
             return False
 
-        # Check W_* role permissions
+        # Check W_* role permissions. The Keycloak roles are global, so the role on this work
+        # decides whether a Team Lead only role (w_extended_edit) applies here.
         operation_value = operation.value
         for role_name, allowed_operations in W_ROLE_OPERATIONS.items():
-            if jwt.contains_role([role_name]) and operation_value in allowed_operations:
+            if (jwt.contains_role([role_name]) and operation_value in allowed_operations
+                    and work_role_allows(role_name, staff_user_work.role)):
                 return True
 
         return False

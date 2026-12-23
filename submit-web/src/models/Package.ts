@@ -1,5 +1,6 @@
 import { AccountProjectWork } from "./AccountProjectWork";
 import { StatusEntry, buildRoleFilters } from "./Status";
+import { StaffWorkRole } from "./Role";
 import { InternalStaffDocument, SubmissionItem } from "./SubmissionItem";
 import { UpdateRequest } from "./UpdateRequest";
 
@@ -354,6 +355,8 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  // The current staff user's role on the package's work; null when not a work package or not synced yet.
+  staff_work_role?: StaffWorkRole | null;
   archived_on?: string | null;
   is_other_reports?: boolean;
   report_groups?: {

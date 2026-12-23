@@ -31,6 +31,15 @@ export const EPIC_SUBMIT_ROLE = Object.freeze<
   gis_extended_edit: "gis_extended_edit",
 });
 
+/** Role a staff user holds on a single work, synced from EPIC.track. */
+export const STAFF_WORK_ROLE = Object.freeze({
+  TEAM_LEAD: "TEAM_LEAD",
+  TEAM_MEMBER: "TEAM_MEMBER",
+} as const);
+
+export type StaffWorkRole =
+  (typeof STAFF_WORK_ROLE)[keyof typeof STAFF_WORK_ROLE];
+
 export enum USER_MANAGEMENT_ROLE {
   ACCOUNT_PRIMARY_ADMIN = "ACCOUNT_PRIMARY_ADMIN",
   PROJECT_ADMIN = "PROJECT_ADMIN",

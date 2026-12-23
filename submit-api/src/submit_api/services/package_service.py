@@ -1362,7 +1362,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
-            authorization.require_acknowledge_access(bool(package.account_project_work_id))
+            authorization.require_acknowledge_access(bool(package.account_project_work_id), package_id)
 
             # Acknowledgement only applies to package types that follow the staged
             # approval workflow (approval types A/B/C).
@@ -1558,7 +1558,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         Team Members can view, verify, acknowledge, and request updates.
         """
         # Require Team Lead or full_access role for approval
-        authorization.require_team_lead_access()
+        authorization.require_team_lead_access(package_id)
 
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
@@ -1641,7 +1641,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
         Only Team Leads and users with full_access role can accept packages.
         """
-        authorization.require_team_lead_access()
+        authorization.require_team_lead_access(package_id)
 
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)

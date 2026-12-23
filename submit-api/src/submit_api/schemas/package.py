@@ -314,8 +314,15 @@ class StaffPackageSchema(PackageSchema):
                                              data_key="internal_staff_documents",
                                              many=True)
     review_status = fields.Method('get_review_status')
+    staff_work_role = fields.Method('get_staff_work_role', data_key="staff_work_role")
     update_requests = fields.Nested(
         PackageUpdateRequestSchema, data_key="update_requests", many=True, attribute="all_update_requests")
+
+    def get_staff_work_role(self, package):
+        """Return the current user's role (TEAM_LEAD or TEAM_MEMBER) on the package's work, or None."""
+        # Lazy import to avoid circular dependency
+        from submit_api.services.authorization import get_staff_work_role  # pylint: disable=import-outside-toplevel
+        return get_staff_work_role(package.account_project_work_id)
 
     def get_review_status(self, package):
         """Add review status."""
