@@ -18,7 +18,10 @@ import {
 import { QUERY_KEY } from "./api/constants";
 import { useNavigate } from "@tanstack/react-router";
 import { useAccount } from "@/store/accountStore";
-import { hasPermission } from "@/components/Shared/PermissionGate/utils";
+import {
+  hasPermission,
+  hasWorkPermission,
+} from "@/components/Shared/PermissionGate/utils";
 import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 
 interface UseStaffSubmissionPageOptions {
@@ -134,11 +137,13 @@ export function useStaffSubmissionPage({
   );
 
   // Only users with w_extended_edit or full_access can approve packages
-  // (hasPermission always includes full_access). This mirrors
+  // (hasPermission always includes full_access). The Keycloak role is global, so on a
+  // work package the user's role on that work must also be Team Lead. This mirrors
   // authorization.require_team_lead_access in the API.
-  const hasAcknowledgeOrApproveRole = hasPermission({
+  const hasAcknowledgeOrApproveRole = hasWorkPermission({
     permissions: account.roles || [],
     scopes: [EPIC_SUBMIT_ROLE.w_extended_edit],
+    workRole: submissionPackage?.staff_work_role,
   });
 
   // Team Members (w_edit) may acknowledge, but only on work packages. This mirrors

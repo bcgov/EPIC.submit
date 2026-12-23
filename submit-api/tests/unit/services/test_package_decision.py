@@ -59,6 +59,18 @@ class TestApprovePackageDecisionDate:
         assert result.decision_date == decision_date
 
     @patch("submit_api.services.package_service.authorization.require_team_lead_access")
+    @patch.object(PackageService, "_has_open_update_requests", return_value=False)
+    @patch("submit_api.services.package_service.session_scope", _fake_session_scope)
+    @patch.object(PackageService, "get_package_by_id")
+    def test_approve_checks_team_lead_access_for_the_package(self, mock_get, _mock_open, mock_auth):
+        """The Team Lead check is given the package so the role on its work is used."""
+        mock_get.return_value = _type_c_package()
+
+        PackageService.approve_package(1, decision_date=datetime(2026, 1, 15))
+
+        mock_auth.assert_called_once_with(1)
+
+    @patch("submit_api.services.package_service.authorization.require_team_lead_access")
     @patch.object(PackageService, "_has_open_update_requests", return_value=True)
     @patch("submit_api.services.package_service.session_scope", _fake_session_scope)
     @patch.object(PackageService, "get_package_by_id")

@@ -94,12 +94,13 @@ class StaffUserWorkService:
         # Get or create StaffUserWork record and set is_active=True
         staff_user_work = StaffUserWork.get_or_create(
             staff_user_id=staff_user.id,
-            work_id=work_id
+            work_id=work_id,
+            role=role
         )
 
         current_app.logger.info(
             f"Created/updated work assignment: staff_user_id={staff_user.id}, "
-            f"work_id={work_id}, role={role} (group assignment only)"
+            f"work_id={work_id}, role={role}"
         )
 
         return staff_user_work

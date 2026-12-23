@@ -1,4 +1,10 @@
-import { ACCOUNT_USER_PERMISSIONS, EPIC_SUBMIT_ROLE, USER_MANAGEMENT_ROLE } from "@/models/Role";
+import {
+  ACCOUNT_USER_PERMISSIONS,
+  EPIC_SUBMIT_ROLE,
+  STAFF_WORK_ROLE,
+  StaffWorkRole,
+  USER_MANAGEMENT_ROLE,
+} from "@/models/Role";
 import { Role } from "@/models/AccountUser";
 
 export function canCreateProjectPackage(projectId: number, roles?: Role[]) {
@@ -122,3 +128,40 @@ export const hasPermission = ({
 
   return permissions.some((permission) => scopesMap[permission]);
 };
+
+// Work roles only a Team Lead may use on a work. The Keycloak roles are global, so a
+// user who leads one work and is a Team Member on another holds w_extended_edit on both;
+// the role on the work decides. Mirrors TEAM_LEAD_ONLY_WORK_ROLES in the API.
+const TEAM_LEAD_ONLY_WORK_ROLES: string[] = [EPIC_SUBMIT_ROLE.w_extended_edit];
+
+/**
+ * False only when the user is a Team Member on the work and the role is Team Lead only.
+ * A missing work role (not synced yet, or not a work package) leaves the Keycloak role
+ * check as the only gate.
+ */
+export const workRoleAllows = (
+  role: string,
+  workRole?: StaffWorkRole | null,
+) =>
+  !(
+    workRole === STAFF_WORK_ROLE.TEAM_MEMBER &&
+    TEAM_LEAD_ONLY_WORK_ROLES.includes(role)
+  );
+
+/**
+ * Like hasPermission, but a Team Lead only scope also needs the user's role on the work
+ * to allow it. full_access is never narrowed by the work role.
+ */
+export const hasWorkPermission = ({
+  permissions,
+  scopes,
+  workRole,
+}: {
+  permissions: string[];
+  scopes: string[];
+  workRole?: StaffWorkRole | null;
+}) =>
+  hasPermission({
+    permissions,
+    scopes: scopes.filter((scope) => workRoleAllows(scope, workRole)),
+  });
