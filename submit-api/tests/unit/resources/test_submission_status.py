@@ -305,3 +305,65 @@ def test_gis_role_alone_cannot_change_non_gis_document(client, session, jwt):
 
     assert response.status_code == HTTPStatus.FORBIDDEN
     _assert_unchanged(session, submission, SubmissionStatus.SUBMITTED)
+
+
+def test_gis_default_assigned_can_verify_gis_document(client, session, jwt):
+    """gis_default can verify a GIS document on a work the user is assigned to."""
+    package, work = _work_package(session)
+    headers = _assigned_work_staff(session, jwt, [EpicSubmitRole.GIS_DEFAULT.value], work)
+    submission = _document(package, SubmissionStatus.SUBMITTED, item_type_id=_gis_item_type_id())
+
+    response = _patch(client, submission, SubmissionStatus.VERIFIED.value, headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.get_json()["status"] == SubmissionStatus.VERIFIED.value
+
+
+def test_gis_default_unassigned_cannot_verify_gis_document(client, session, jwt):
+    """gis_default on a work the user is not assigned to cannot verify a GIS document."""
+    package, _ = _work_package(session)
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.GIS_DEFAULT.value], staff_profile=True)
+    submission = _document(package, SubmissionStatus.SUBMITTED, item_type_id=_gis_item_type_id())
+
+    response = _patch(client, submission, SubmissionStatus.VERIFIED.value, headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    _assert_unchanged(session, submission, SubmissionStatus.SUBMITTED)
+
+
+def test_gis_default_cannot_verify_gis_document_outside_work(client, session, jwt):
+    """gis_default grants nothing on a package that does not belong to a work."""
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.GIS_DEFAULT.value], staff_profile=True)
+    submission = _document(_package(session), SubmissionStatus.SUBMITTED, item_type_id=_gis_item_type_id())
+
+    response = _patch(client, submission, SubmissionStatus.VERIFIED.value, headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    _assert_unchanged(session, submission, SubmissionStatus.SUBMITTED)
+
+
+def test_gis_default_assigned_cannot_verify_non_gis_document(client, session, jwt):
+    """gis_default does not stand in for w_edit on a non-GIS document."""
+    package, work = _work_package(session)
+    headers = _assigned_work_staff(session, jwt, [EpicSubmitRole.GIS_DEFAULT.value], work)
+    submission = _document(package, SubmissionStatus.SUBMITTED)
+
+    response = _patch(client, submission, SubmissionStatus.VERIFIED.value, headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    _assert_unchanged(session, submission, SubmissionStatus.SUBMITTED)
+
+
+def test_acknowledge_with_inactive_assignment_forbidden(client, session, jwt):
+    """w_edit and w_extended_edit with an inactive assignment on the work cannot acknowledge."""
+    package, work = _work_package(session, PackageApprovalType.B)
+    roles = [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value, EpicSubmitRole.W_EXTENDED_EDIT.value]
+    headers, staff_user = _staff(session, jwt, roles, staff_profile=True)
+    StaffUserWork.get_or_create(staff_user.id, work.id, role="TEAM_LEAD").is_active = False
+    session.flush()
+    submission = _document(package, SubmissionStatus.VERIFIED)
+
+    response = _patch(client, submission, SubmissionStatus.ACKNOWLEDGED.value, headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    _assert_unchanged(session, submission, SubmissionStatus.VERIFIED)

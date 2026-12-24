@@ -357,6 +357,8 @@ export type SubmissionPackage = {
   account_project_work?: AccountProjectWork;
   // The current staff user's role on the package's work; null when not a work package or not synced yet.
   staff_work_role?: StaffWorkRole | null;
+  // True when the current staff user has an active assignment on the package's work.
+  has_work_assignment?: boolean;
   archived_on?: string | null;
   is_other_reports?: boolean;
   report_groups?: {

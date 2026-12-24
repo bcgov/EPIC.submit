@@ -23,6 +23,7 @@ import { useStaffSubmissionPage } from "@/hooks/useStaffSubmissionPage";
 import { useUpdateRequests } from "@/hooks/useUpdateRequests";
 import { useSendRequestsWithWarning } from "@/hooks/useSendRequestsWithWarning";
 import { useAcceptUpdateWithVerification } from "@/hooks/useAcceptUpdateWithVerification";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
@@ -119,6 +120,9 @@ export default function SubmissionPage() {
   });
 
   const managementPlanName = useManagementPlanName(submissionPackage);
+
+  // GIS update requests need gis_extended_edit, or gis_default on an assigned work
+  const { canGis } = usePackagePermissions(submissionPackage);
 
   // Withdrawing an open update request is not permitted for certain package
   // types (e.g. Management Plans, IEM).
@@ -310,6 +314,7 @@ export default function SubmissionPage() {
                   }
                   packageId={Number(submissionPackageId)}
                   isLoading={isSendingRequests}
+                  canGis={canGis}
                 />
               </Box>
               <Box

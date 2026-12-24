@@ -14,8 +14,7 @@ import { useAccount } from "@/store/accountStore";
 import { USER_TYPE } from "@/models/User";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
 import { UpdateRequestStatusChip } from "@/components/App/UpdateRequestStatusChip";
-import PermissionsGate from "@/components/Shared/PermissionGate";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { getSubmissionItemLabel } from "@/utils";
 
 type UpdateRequestProps = Readonly<{
@@ -41,8 +40,8 @@ export default function RequestSection({
   const { userType } = useAccount();
   const isProponent = userType === USER_TYPE.PROPONENT;
 
-  // Get the correct package-specific roles
-  const packageRoles = usePackageRoles(submissionPackage);
+  // Work roles need an active assignment on the package's work
+  const { canEdit } = usePackagePermissions(submissionPackage);
 
   const submissionItems = submissionPackage.items.filter((item) =>
     submission_item_types.includes(item.type_id),
@@ -101,7 +100,7 @@ export default function RequestSection({
         <Typography variant="body1" sx={{ mb: 1 }}>
           {reason}
         </Typography>
-        <PermissionsGate scopes={[packageRoles.edit]}>
+        <When condition={canEdit}>
           {status === UPDATE_REQUEST_STATUS.ACCEPTED.value ? (
             <UpdateRequestStatusChip
               status={UPDATE_REQUEST_STATUS.ACCEPTED.value}
@@ -122,7 +121,7 @@ export default function RequestSection({
               Accept Update
             </LoadingButton>
           )}
-        </PermissionsGate>
+        </When>
       </Box>
 
       <When condition={Boolean(note)}>

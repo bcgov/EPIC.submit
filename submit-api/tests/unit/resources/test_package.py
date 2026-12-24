@@ -161,3 +161,42 @@ def assert_package_response_valid(response_json, account_project_id, expected_pa
         assert expected_item_types.issubset(actual_item_types)
 
     assert all(isinstance(item["sort_order"], int) for item in response_json["items"])
+
+
+def test_staff_get_work_package_reports_active_assignment(client, session, jwt):
+    """Assigned w_view staff can read a work package, and the response flags the assignment."""
+    from submit_api.utils.roles import EpicSubmitRole
+    from tests.unit.resources.test_submission_status import _assigned_work_staff, _work_package
+    package, work = _work_package(session)
+    headers = _assigned_work_staff(session, jwt, [EpicSubmitRole.EAO_VIEW.value, EpicSubmitRole.W_VIEW.value], work)
+
+    response = client.get(f"/api/packages/{package.id}", headers=headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json["has_work_assignment"] is True
+
+
+def test_staff_get_work_package_without_assignment_is_forbidden(client, session, jwt):
+    """w_view staff who are not assigned to the package's work get 403."""
+    from submit_api.utils.roles import EpicSubmitRole
+    from tests.unit.resources.test_submission_status import _staff, _work_package
+    package, _ = _work_package(session)
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.EAO_VIEW.value, EpicSubmitRole.W_VIEW.value],
+                        staff_profile=True)
+
+    response = client.get(f"/api/packages/{package.id}", headers=headers)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_staff_get_non_work_package_has_no_assignment(client, session, jwt):
+    """A package outside a work reports has_work_assignment false."""
+    from submit_api.utils.roles import EpicSubmitRole
+    from tests.unit.resources.test_submission_status import _package, _staff
+    package = _package(session)
+    headers, _ = _staff(session, jwt, [EpicSubmitRole.EAO_VIEW.value], staff_profile=True)
+
+    response = client.get(f"/api/packages/{package.id}", headers=headers)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json["has_work_assignment"] is False

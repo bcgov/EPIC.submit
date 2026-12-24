@@ -61,6 +61,24 @@ describe("SentRequestCollapsible", () => {
     mockUseHasRole.mockReturnValue(true);
   });
 
+  describe("GIS permission from the package (canGis)", () => {
+    it("enables Withdraw Update when canGis is true, e.g. gis_default on an assigned work", () => {
+      mockUseHasRole.mockReturnValue(false);
+
+      render(<SentRequestCollapsible {...defaultProps} isGISRequest={true} canGis={true} />);
+
+      expect(findActionButton("Withdraw Update")).not.toBeDisabled();
+    });
+
+    it("disables Withdraw Update when canGis is false even with gis_extended_edit", () => {
+      mockUseHasRole.mockReturnValue(true);
+
+      render(<SentRequestCollapsible {...defaultProps} isGISRequest={true} canGis={false} />);
+
+      expect(findActionButton("Withdraw Update")).toBeDisabled();
+    });
+  });
+
   describe("GIS permission gating", () => {
     it("shows enabled Withdraw Update button when user has gis_extended_edit and request is GIS", () => {
       mockUseHasRole.mockReturnValue(true);

@@ -18,10 +18,7 @@ import {
 import { QUERY_KEY } from "./api/constants";
 import { useNavigate } from "@tanstack/react-router";
 import { useAccount } from "@/store/accountStore";
-import {
-  hasPermission,
-  hasWorkPermission,
-} from "@/components/Shared/PermissionGate/utils";
+import { hasWorkPermission } from "@/components/Shared/PermissionGate/utils";
 import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 
 interface UseStaffSubmissionPageOptions {
@@ -136,21 +133,25 @@ export function useStaffSubmissionPage({
     [submissionPackage],
   );
 
-  // Only users with w_extended_edit or full_access can approve packages
-  // (hasPermission always includes full_access). The Keycloak role is global, so on a
-  // work package the user's role on that work must also be Team Lead. This mirrors
-  // authorization.require_team_lead_access in the API.
-  const hasAcknowledgeOrApproveRole = hasWorkPermission({
+  // Only users with w_extended_edit or full_access can approve packages. The Keycloak
+  // role is global, so on a work package the user also needs an active TEAM_LEAD
+  // assignment on that work. This mirrors authorization.require_team_lead_access in the API.
+  const isWorkPackage = submissionPackage?.account_project_work != null;
+  const workAccess = {
     permissions: account.roles || [],
-    scopes: [EPIC_SUBMIT_ROLE.w_extended_edit],
     workRole: submissionPackage?.staff_work_role,
+    isWorkPackage,
+    hasAssignment: submissionPackage?.has_work_assignment ?? false,
+  };
+  const hasAcknowledgeOrApproveRole = hasWorkPermission({
+    ...workAccess,
+    scopes: [EPIC_SUBMIT_ROLE.w_extended_edit],
   });
 
-  // Team Members (w_edit) may acknowledge, but only on work packages. This mirrors
-  // authorization.require_acknowledge_access in the API.
-  const isWorkPackage = submissionPackage?.account_project_work != null;
-  const hasWorkEditRole = hasPermission({
-    permissions: account.roles || [],
+  // Team Members (w_edit) may acknowledge, but only on work packages they are assigned
+  // to. This mirrors authorization.require_acknowledge_access in the API.
+  const hasWorkEditRole = isWorkPackage && hasWorkPermission({
+    ...workAccess,
     scopes: [EPIC_SUBMIT_ROLE.w_edit],
   });
   const hasAcknowledgeRole =
