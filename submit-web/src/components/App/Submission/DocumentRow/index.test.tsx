@@ -13,20 +13,13 @@ vi.mock("@/hooks/useDocumentRow", () => ({
   useDocumentRow: (...args: unknown[]) => mockUseDocumentRow(...args),
 }));
 
-vi.mock("@/hooks/usePackageRoles", () => ({
-  usePackageRoles: () => ({ edit: "edit" }),
-}));
-
-vi.mock("@/hooks/common", () => ({
-  useHasRole: () => true,
+const mockUsePackagePermissions = vi.fn();
+vi.mock("@/hooks/usePackagePermissions", () => ({
+  usePackagePermissions: (...args: unknown[]) => mockUsePackagePermissions(...args),
 }));
 
 vi.mock("@/hooks/api/useGeo", () => ({
   useGetGeoUploads: () => ({ data: [] }),
-}));
-
-vi.mock("@/components/Shared/PermissionGate", () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
 vi.mock("@/components/App/Submission/SubmissionItemReviewConfirmation", () => ({
@@ -91,6 +84,11 @@ const submissionPackage = {
   account_project_work: { id: 7 },
 } as unknown as SubmissionPackage;
 
+const gisItem = {
+  id: 12,
+  type: { name: "Geospatial Information" },
+} as unknown as SubmissionItem;
+
 const checklistItem = {
   id: 11,
   type: { name: SUBMISSION_ITEM_TYPE.EARLY_ENGAGEMENT_CHECKLIST },
@@ -118,6 +116,7 @@ const renderRow = (
 describe("DocumentRow Verify button", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUsePackagePermissions.mockReturnValue({ canEdit: true, canGis: true });
     mockUseDocumentRow.mockReturnValue({
       pendingGetObject: false,
       expanded: false,
@@ -164,5 +163,35 @@ describe("DocumentRow Verify button", () => {
     renderRow(makeSubmission(true));
 
     expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+  });
+
+  it("hides Verify when the user may not edit the package (e.g. not assigned to the work)", () => {
+    mockUsePackagePermissions.mockReturnValue({ canEdit: false, canGis: false });
+
+    renderRow(makeSubmission(false));
+
+    expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+  });
+
+  it("disables Verify on a GIS document when the user has no GIS access to the package", () => {
+    mockUsePackagePermissions.mockReturnValue({ canEdit: false, canGis: false });
+
+    renderRow(makeSubmission(false), gisItem);
+
+    expect(screen.getByRole("button", { name: "Verify" })).toBeDisabled();
+  });
+
+  it("offers Verify on a GIS document when the user has GIS access to the package", () => {
+    mockUsePackagePermissions.mockReturnValue({ canEdit: true, canGis: true });
+
+    renderRow(makeSubmission(false), gisItem);
+
+    expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled();
+  });
+
+  it("checks permissions against the package and the document folder", () => {
+    renderRow(makeSubmission(false));
+
+    expect(mockUsePackagePermissions).toHaveBeenCalledWith(submissionPackage, undefined, "");
   });
 });

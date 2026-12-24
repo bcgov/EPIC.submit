@@ -39,7 +39,6 @@ from submit_api.models.submission_review import SubmissionReviewStatus
 from submit_api.models.update_request import UpdateRequestType, UpdateRequestStatus
 from submit_api.models.user import UserType
 from submit_api.services import authorization
-from submit_api.services.authorization import has_gis_extended_edit_role
 from submit_api.services.activity_log_service import ActivityLogService
 from submit_api.services.geo import GeoService
 from submit_api.services.email_queue_service import SubmitEmailQueueService
@@ -1270,7 +1269,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         New Document / New Version badge is cleared. Geospatial files are left for the GIS team
         unless the staff member holds the GIS role. Returns how many documents were verified.
         """
-        can_verify_geospatial = has_gis_extended_edit_role()
+        can_verify_geospatial = authorization.has_gis_access(package)
         verified_count = 0
         for item in package.items:
             if item.type.name == GIS_ITEM_TYPE_NAME and not can_verify_geospatial:
@@ -2097,9 +2096,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         is_gis_update_request = cls._is_gis_update_request(package, submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def _is_gis_update_request(cls, package, submission_item_types):
@@ -2122,9 +2121,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         is_gis_update_request = cls._is_gis_update_request(package, update_request.submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def create_update_request_note(cls, package_id, update_request_id, request_data):

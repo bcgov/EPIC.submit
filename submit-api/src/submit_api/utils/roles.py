@@ -38,6 +38,8 @@ class EpicSubmitRole(Enum):
 
     # GIS role
     GIS_EXTENDED_EDIT = "gis_extended_edit"
+    # GIS tasks on works the user is assigned to in staff_user_works
+    GIS_DEFAULT = "gis_default"
 
 
 class StaffWorkRole(Enum):
@@ -53,8 +55,12 @@ TEAM_LEAD_ONLY_WORK_ROLES = (EpicSubmitRole.W_EXTENDED_EDIT.value,)
 
 
 def work_role_allows(role_name: str, work_role: str | None) -> bool:
-    """Return False only when the user is a Team Member on the work and the role is Team Lead only.
+    """Return True if the user's role on a work allows the given Keycloak work role.
 
-    A missing work role (not yet synced, or not a work package) leaves the Keycloak role check as is.
+    Team Lead only roles (w_extended_edit) need the role on the work to be TEAM_LEAD; a Team Member
+    or a role that is not synced yet is refused. Other roles are not narrowed by the work role.
+    Callers must check separately that the user has an active assignment on the work.
     """
-    return not (work_role == StaffWorkRole.TEAM_MEMBER.value and role_name in TEAM_LEAD_ONLY_WORK_ROLES)
+    if role_name in TEAM_LEAD_ONLY_WORK_ROLES:
+        return work_role == StaffWorkRole.TEAM_LEAD.value
+    return True

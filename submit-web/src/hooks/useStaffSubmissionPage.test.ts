@@ -71,6 +71,7 @@ interface PackageOverrides {
   originalPackageId?: number;
   isWorkPackage?: boolean;
   staffWorkRole?: string | null;
+  hasWorkAssignment?: boolean;
 }
 
 const setPackage = ({
@@ -79,6 +80,8 @@ const setPackage = ({
   originalPackageId = 100,
   isWorkPackage = false,
   staffWorkRole = null,
+  // Work packages default to an active assignment for the current user
+  hasWorkAssignment = isWorkPackage,
 }: PackageOverrides = {}) => {
   mockGetPackage.mockReturnValue({
     data: {
@@ -88,6 +91,7 @@ const setPackage = ({
       version: { original_package_id: originalPackageId },
       account_project_work: isWorkPackage ? { id: 9 } : undefined,
       staff_work_role: staffWorkRole,
+      has_work_assignment: hasWorkAssignment,
     },
     isFetching: false,
   } as unknown as ReturnType<typeof useGetStaffSubmissionPackage>);
@@ -332,6 +336,39 @@ describe("useStaffSubmissionPage", () => {
       expect(result.current.canAcknowledge).toBe(false);
     });
 
+    it("hides approve buttons for w_extended_edit when the work role is not synced", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit", "w_extended_edit"] });
+      setPackage({
+        status: ["ACKNOWLEDGED"],
+        approvalType: "C",
+        isWorkPackage: true,
+        staffWorkRole: null,
+      });
+      const { result } = setup();
+      expect(result.current.showApproveButtons).toBe(false);
+    });
+    it("hides approve buttons for a Team Lead role without an active assignment", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit", "w_extended_edit"] });
+      setPackage({
+        status: ["ACKNOWLEDGED"],
+        approvalType: "C",
+        isWorkPackage: true,
+        staffWorkRole: "TEAM_LEAD",
+        hasWorkAssignment: false,
+      });
+      const { result } = setup();
+      expect(result.current.showApproveButtons).toBe(false);
+    });
+    it("blocks acknowledging a work package without an active assignment", () => {
+      useAccount.setState({ roles: ["w_view", "w_edit", "w_extended_edit"] });
+      setPackage({
+        status: ["VERIFIED"],
+        isWorkPackage: true,
+        hasWorkAssignment: false,
+      });
+      const { result } = setup();
+      expect(result.current.canAcknowledge).toBe(false);
+    });
     it("keeps approve buttons for full_access whatever the work role", () => {
       useAccount.setState({ roles: ["full_access"] });
       setPackage({

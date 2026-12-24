@@ -51,7 +51,7 @@ import { useSubmissionBannerState } from "@/hooks/useSubmissionBannerState";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
 import { useWithdrawAvailability } from "@/hooks/useWithdrawAvailability";
 import { useAccount } from "@/store/accountStore";
-import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES, isNamedSubmissionType } from "@/models/Package";
+import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, SubmissionPackageApprovalType, MANAGEMENT_PLAN_RELATED_TYPES, isNamedSubmissionType } from "@/models/Package";
 import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import { SUBMISSION_TYPE } from "@/models/Submission";
 import { hasNewDocuments } from "@/utils/hasNewDocuments";
@@ -481,6 +481,11 @@ export default function SubmissionPage() {
   // The backend decides whether the package can be deleted (can_delete); the user must also be able to
   // start submissions in this project, not just in some project of the account.
   const { userManagementRoles } = useAccount();
+  // Withdraw is not offered for approval type A and B packages.
+  const isApprovalTypeAOrB =
+    submissionPackage?.type?.approval_type ===
+      SubmissionPackageApprovalType.A ||
+    submissionPackage?.type?.approval_type === SubmissionPackageApprovalType.B;
   const canDelete =
     Boolean(submissionPackage?.can_delete) &&
     canCreateProjectPackage(accountProjectId, userManagementRoles);
@@ -704,7 +709,10 @@ export default function SubmissionPage() {
                   >
                     <Unless condition={submissionPackage.completed_on}>
                       <When
-                        condition={!!submissionPackage.account_project_work}
+                        condition={
+                          !!submissionPackage.account_project_work &&
+                          !isApprovalTypeAOrB
+                        }
                       >
                         <Button
                           color="error"

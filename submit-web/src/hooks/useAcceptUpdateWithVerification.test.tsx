@@ -8,9 +8,11 @@ vi.mock("@/components/App/Submission/Modals/AcceptUpdateModal", () => ({
   default: () => null,
 }));
 
+// canGis comes from usePackagePermissions (gis_extended_edit, or gis_default on an assigned work)
 const mockHasRole = vi.fn();
-vi.mock("@/hooks/common", () => ({
-  useHasRole: (role: string) => mockHasRole(role),
+const mockUsePackagePermissions = vi.fn();
+vi.mock("@/hooks/usePackagePermissions", () => ({
+  usePackagePermissions: (...args: unknown[]) => mockUsePackagePermissions(...args),
 }));
 
 const changedDocument = (id: number, name: string) => ({
@@ -57,6 +59,7 @@ describe("useAcceptUpdateWithVerification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockHasRole.mockReturnValue(true);
+    mockUsePackagePermissions.mockImplementation(() => ({ canGis: mockHasRole() }));
   });
 
   const setup = (submissionPackage: SubmissionPackage) =>
@@ -97,6 +100,14 @@ describe("useAcceptUpdateWithVerification", () => {
 
     expect(ids(modalProps().documents)).toEqual([5, 6]);
     expect(ids(modalProps().geospatialDocuments)).toEqual([7]);
+  });
+
+  it("checks GIS permission against the package being accepted", () => {
+    const submissionPackage = buildPackage();
+
+    setup(submissionPackage)(20);
+
+    expect(mockUsePackagePermissions).toHaveBeenCalledWith(submissionPackage);
   });
 
   it("opens the modal even when no document needs verifying", () => {
