@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PackageType } from "@/models/Package";
+import { getPackageTypeKey } from "@/utils/packageTypeKey";
 import { NewWorkPackageSubmissionForm } from "./NewWorkPackageSubmissionForm";
 
 const mockStore = vi.fn();
@@ -138,5 +140,37 @@ describe("NewWorkPackageSubmissionForm", () => {
     render(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
     fireEvent.mouseDown(screen.getByRole("combobox"));
     expect(screen.queryByText("Documents related to Process Planning")).not.toBeInTheDocument();
+  });
+
+  it("lists an existing mandatory package but offers no option to create one", async () => {
+    const mandatoryType = packageType({
+      id: 4,
+      name: "Documents related to Process Planning",
+      title: "Documents related to Process Planning",
+      mandatory: true,
+    });
+    mockPackageTypes.mockReturnValue([mandatoryType]);
+    setStore();
+    mockStore.mockReturnValue({
+      ...mockStore(),
+      mappedPackages: [
+        {
+          value: mandatoryType.name,
+          typeKey: getPackageTypeKey(mandatoryType as PackageType),
+          label: "Mandatory Docs",
+          id: 401,
+        },
+      ],
+    });
+    render(<NewWorkPackageSubmissionForm onSubmit={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox"));
+    const listbox = within(await screen.findByRole("listbox"));
+    expect(listbox.getByText(/Documents related to Process Planning - Mandatory Docs/)).toBeInTheDocument();
+    // Only the existing package is selectable; no "new-" creation option is rendered.
+    const values = listbox
+      .getAllByRole("option")
+      .map((option) => option.getAttribute("data-value"))
+      .filter(Boolean);
+    expect(values).toEqual(["existing-401"]);
   });
 });
