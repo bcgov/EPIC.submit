@@ -5,12 +5,10 @@ from unittest.mock import patch
 from faker import Faker
 
 from submit_api.enums.activity_type import ActivityTypeEnum, VisibilityTypeEnum
-from submit_api.models import ActivityLog
+from submit_api.models import AccountUser, ActivityLog
 from submit_api.models.account_terms_of_service import TermsOfService
 from submit_api.models.submission import SubmissionStatus
-from submit_api.utils.roles import EpicSubmitRole
 from tests.utilities.factory_utils import (
-    factory_auth_header,
     factory_account_model, factory_document_submission_model, factory_item_model, factory_package_model,
     setup_authenticated_proponent)
 
@@ -66,6 +64,7 @@ def test_get_account_packages_unknown_user(session, client, jwt):
     """A caller without a user record is told the user was not found."""
     import copy
     from tests.utilities.factory_scenarios import TestJwtClaims
+    from tests.utilities.factory_utils import factory_auth_header
 
     claims = copy.deepcopy(dict(TestJwtClaims.staff_admin_role))
     claims["preferred_username"] = f"ghost-{fake.uuid4()}"
@@ -74,37 +73,28 @@ def test_get_account_packages_unknown_user(session, client, jwt):
 
 
 # --------------------------------------------------------------------------- terms of service
-def test_terms_of_service_lifecycle(session, client, auth_header):
-    """Creating a terms of service deactivates the previous one."""
-    first = client.post(f"{API}/terms-of-service", json={"version": 9001, "content": "v1"}, headers=auth_header)
-    second = client.post(f"{API}/terms-of-service", json={"version": 9002, "content": "v2"}, headers=auth_header)
-    active = client.get(f"{API}/terms-of-service", headers=auth_header)
-
-    assert first.status_code == HTTPStatus.CREATED
-    assert second.status_code == HTTPStatus.CREATED
-    assert active.status_code == HTTPStatus.OK
-    assert active.get_json()["version"] == 9002
-    assert TermsOfService.get_active_terms_of_service_by_version(9001) is None
-
-
-def test_only_staff_admins_can_publish_terms(session, client, jwt, auth_header, staff_claims):
-    """Unauthorized updates leave the active terms available to proponents."""
+def test_terms_of_service_is_read_only(session, client, jwt, auth_header):
+    """Even admins cannot replace the terms that proponents read."""
     url = f"{API}/terms-of-service"
-    current = {"version": 9001, "content": "Current terms"}
-    assert client.post(url, json=current, headers=auth_header).status_code == HTTPStatus.CREATED
+    TermsOfService.create_terms_of_service({"version": 9001, "content": "Current terms"}, session)
+    proponent, project = setup_authenticated_proponent(session, jwt)
 
-    proponent, _ = setup_authenticated_proponent(session, jwt)
-    staff_claims["realm_access"]["roles"] = [EpicSubmitRole.EAO_EDIT.value]
-    staff_claims["resource_access"] = {}
-    editor = factory_auth_header(jwt, staff_claims)
-    for headers in ({}, proponent, editor):
+    for headers in (proponent, auth_header):
         response = client.post(url, json={"version": 9002, "content": "Replacement"}, headers=headers)
-        assert response.status_code == HTTPStatus.UNAUTHORIZED
+        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
     active = client.get(url, headers=proponent)
     assert active.status_code == HTTPStatus.OK
-    assert active.json["version"] == current["version"]
-    assert active.json["content"] == current["content"]
+    assert active.json["version"] == 9001
+    assert active.json["content"] == "Current terms"
+
+    user = session.query(AccountUser).filter_by(account_id=project.account_id).one()
+    accepted = client.patch(
+        f"{API}/accounts/user/{user.id}/terms-of-service", headers=proponent,
+        json={"terms_of_service_version_id": 9001, "has_agreed_to_terms": True},
+    )
+    assert accepted.status_code == HTTPStatus.OK
+    assert user.terms_of_service_version_id == 9001
 
 
 def test_terms_of_service_not_found_when_none_active(session, client, auth_header):
