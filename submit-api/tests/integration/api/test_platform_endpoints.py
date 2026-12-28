@@ -8,7 +8,9 @@ from submit_api.enums.activity_type import ActivityTypeEnum, VisibilityTypeEnum
 from submit_api.models import ActivityLog
 from submit_api.models.account_terms_of_service import TermsOfService
 from submit_api.models.submission import SubmissionStatus
+from submit_api.utils.roles import EpicSubmitRole
 from tests.utilities.factory_utils import (
+    factory_auth_header,
     factory_account_model, factory_document_submission_model, factory_item_model, factory_package_model,
     setup_authenticated_proponent)
 
@@ -64,7 +66,6 @@ def test_get_account_packages_unknown_user(session, client, jwt):
     """A caller without a user record is told the user was not found."""
     import copy
     from tests.utilities.factory_scenarios import TestJwtClaims
-    from tests.utilities.factory_utils import factory_auth_header
 
     claims = copy.deepcopy(dict(TestJwtClaims.staff_admin_role))
     claims["preferred_username"] = f"ghost-{fake.uuid4()}"
@@ -84,6 +85,26 @@ def test_terms_of_service_lifecycle(session, client, auth_header):
     assert active.status_code == HTTPStatus.OK
     assert active.get_json()["version"] == 9002
     assert TermsOfService.get_active_terms_of_service_by_version(9001) is None
+
+
+def test_only_staff_admins_can_publish_terms(session, client, jwt, auth_header, staff_claims):
+    """Unauthorized updates leave the active terms available to proponents."""
+    url = f"{API}/terms-of-service"
+    current = {"version": 9001, "content": "Current terms"}
+    assert client.post(url, json=current, headers=auth_header).status_code == HTTPStatus.CREATED
+
+    proponent, _ = setup_authenticated_proponent(session, jwt)
+    staff_claims["realm_access"]["roles"] = [EpicSubmitRole.EAO_EDIT.value]
+    staff_claims["resource_access"] = {}
+    editor = factory_auth_header(jwt, staff_claims)
+    for headers in ({}, proponent, editor):
+        response = client.post(url, json={"version": 9002, "content": "Replacement"}, headers=headers)
+        assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    active = client.get(url, headers=proponent)
+    assert active.status_code == HTTPStatus.OK
+    assert active.json["version"] == current["version"]
+    assert active.json["content"] == current["content"]
 
 
 def test_terms_of_service_not_found_when_none_active(session, client, auth_header):

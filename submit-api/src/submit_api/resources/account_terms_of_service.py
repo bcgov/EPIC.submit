@@ -23,6 +23,7 @@ from submit_api.exceptions import ResourceNotFoundError
 from submit_api.models.account_terms_of_service import TermsOfService as TermsOfServiceModel
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.account_terms_of_service import TermsOfServiceSchema
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.utils.util import allowedorigins, cors_preflight
 
 
@@ -59,6 +60,7 @@ class TermsOfService(Resource):
     @API.response(code=HTTPStatus.CREATED, model=terms_of_service_model, description="Term of service created")
     @API.response(HTTPStatus.BAD_REQUEST, "Bad Request")
     @auth.require
+    @auth.has_one_of_staff_roles([EpicSubmitRole.FULL_ACCESS.value])
     @cross_origin(origins=allowedorigins())
     def post():
         """Create a term of service."""
