@@ -56,7 +56,7 @@ def check_has_permissions_on_project(permissions=None, account_project_ids=None)
 
 
 def has_access_to_package(package_id):  # pylint: disable=too-many-branches
-    """Check package access and return the authorized user.
+    """Check if user is assigned to the package.
 
     This function now delegates to PackageAccessControl for staff users
     to provide centralized, operation-aware access control.
@@ -82,7 +82,7 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
     if user.type == UserType.STAFF:
         # Delegate to centralized access control for READ operation
         PackageAccessControl.check_package_access(package_id, PackageOperation.READ)
-        return user
+        return
 
     # For proponent users, keep existing logic
     if not user.account_user or not user.account_user.roles:
@@ -103,14 +103,14 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
             # check do they belong to the same project
             account_project_id_of_package = PackageModel.get_account_project_id_by_package_id(package_id)
             if account_project_id_of_package == user_role.account_project_id:
-                return user
+                return
 
         if user_role.role.role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value:
             original_package_id = package.version.original_package_id if package.version else package.id
             if original_package_id in user_role.original_package_ids:
-                return user
+                return
 
-    return abort(HTTPStatus.FORBIDDEN)
+    abort(HTTPStatus.FORBIDDEN)
 
 
 def require_team_lead_access():

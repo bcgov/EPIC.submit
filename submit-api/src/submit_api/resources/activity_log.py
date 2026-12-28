@@ -20,11 +20,12 @@ from flask_restx import Namespace, Resource, abort
 
 from submit_api.auth import auth, jwt
 from submit_api.enums.activity_type import ActivityTypeEnum
-from submit_api.models.user import UserType
+from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.activity_log import ActivityLogSchema
 from submit_api.services import authorization
 from submit_api.services.activity_log_service import ActivityLogService
+from submit_api.utils.token_info import TokenInfo
 from submit_api.utils.util import allowedorigins, cors_preflight
 from submit_api.utils.roles import EpicSubmitRole
 
@@ -57,10 +58,10 @@ class ActivityLog(Resource):
         """Retrieve activity logs for a specific entity type and ID."""
         if entity_type != ActivityTypeEnum.PACKAGE.value:
             abort(HTTPStatus.BAD_REQUEST, "Unsupported entity type")
-        user = authorization.has_access_to_package(entity_id)
+        authorization.has_access_to_package(entity_id)
 
-        # Preserve the existing shared history and audience-specific wording.
-        is_staff = user.type == UserType.STAFF
+        user = User.get_by_guid(TokenInfo.get_username())
+        is_staff = user is not None and user.type == UserType.STAFF
         staff_wording = is_staff and jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
         logs = ActivityLogService.get_activity_logs(entity_type, entity_id)
         schema = ActivityLogSchema(
