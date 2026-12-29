@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { Box, List, ListItem, Typography } from "@mui/material";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
 import { BCDesignTokens } from "epic.theme";
@@ -29,34 +28,24 @@ const OpenRequestsWarning = ({
         <Typography variant="body1" sx={{ fontWeight: 700 }}>
           Open Update Requests
         </Typography>
-        {closesUpdateRequests ? (
-          <Typography variant="body2">
-            The following sections have open update requests:{" "}
-            {sectionNames.map((sectionName, index) => (
-              <Fragment key={sectionName}>
-                {index > 0 && ", "}
-                <strong>{getSubmissionItemLabel(sectionName)}</strong>
-              </Fragment>
-            ))}
-            . Acknowledging the submission will withdraw these requests, and the
+        <Typography variant="body2">
+          The following sections have open update requests:
+        </Typography>
+        <List sx={{ listStyleType: "disc", pl: 4, py: 0 }}>
+          {sectionNames.map((sectionName) => (
+            <ListItem
+              key={sectionName}
+              sx={{ display: "list-item", p: 0, fontWeight: 700 }}
+            >
+              {getSubmissionItemLabel(sectionName)}
+            </ListItem>
+          ))}
+        </List>
+        {closesUpdateRequests && (
+          <Typography variant="body2" sx={{ mt: 2 }}>
+            Acknowledging the submission will close these requests, and the
             proponent will no longer be able to submit documents for them.
           </Typography>
-        ) : (
-          <>
-            <Typography variant="body2">
-              The following sections have open update requests:
-            </Typography>
-            <List sx={{ listStyleType: "disc", pl: 4, py: 0 }}>
-              {sectionNames.map((sectionName) => (
-                <ListItem
-                  key={sectionName}
-                  sx={{ display: "list-item", p: 0, fontWeight: 700 }}
-                >
-                  {getSubmissionItemLabel(sectionName)}
-                </ListItem>
-              ))}
-            </List>
-          </>
         )}
       </Box>
     </Box>
