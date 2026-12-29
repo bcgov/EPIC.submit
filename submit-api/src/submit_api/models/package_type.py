@@ -105,6 +105,15 @@ class PackageType(BaseModel):
         return self.approval_type == PackageApprovalType.A and self.name not in REPORT_RELATED_TYPES
 
     @property
+    def closes_update_requests_on_acknowledgement(self) -> bool:
+        """Return True when acknowledging a package of this type resolves its update requests.
+
+        Acknowledgement is the final review action for approval types A and B, so open requests are
+        withdrawn and answered ones accepted. Type C keeps them open until approval.
+        """
+        return self.approval_type in (PackageApprovalType.A, PackageApprovalType.B)
+
+    @property
     def has_phase(self) -> bool:
         """Return True if the package type is mapped to at least one phase."""
         return bool(self.phase_mappings)

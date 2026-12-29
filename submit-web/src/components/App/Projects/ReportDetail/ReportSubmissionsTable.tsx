@@ -22,11 +22,10 @@ import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { DocumentLink } from "@/components/Shared/DocumentLink";
 import { StatusChip } from "@/components/Shared/StatusChip";
 import { SubmissionStatusChip } from "@/components/App/SubmissionStatusChip";
-import PermissionsGate from "@/components/Shared/PermissionGate";
 import { useModal } from "@/components/Shared/Modals/modalStore";
 import { SubmissionPackage } from "@/models/Package";
 import { Submission } from "@/models/Submission";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { useReportDocumentVerify } from "@/hooks/useReportDocumentVerify";
 import { getSubmissionDate } from "@/utils/submissionDocuments";
 import {
@@ -121,7 +120,7 @@ export const StaffActionsCell = ({
 }: StaffActionsCellProps) => {
   const actionButtonRef = useRef<HTMLButtonElement>(null);
   const { setOpen } = useModal();
-  const packageRoles = usePackageRoles(
+  const { canEdit } = usePackagePermissions(
     reportPackage,
     reportPackage.type,
     submission.submitted_document?.folder,
@@ -144,19 +143,21 @@ export const StaffActionsCell = ({
     );
   };
 
+  if (!canEdit) {
+    return null;
+  }
+
   return (
-    <PermissionsGate scopes={[packageRoles.edit]}>
-      <Button
-        ref={actionButtonRef}
-        variant="outlined"
-        color="primary"
-        size="small"
-        startIcon={<CheckIcon fontSize="small" />}
-        onClick={openVerifyModal}
-      >
-        Verify
-      </Button>
-    </PermissionsGate>
+    <Button
+      ref={actionButtonRef}
+      variant="outlined"
+      color="primary"
+      size="small"
+      startIcon={<CheckIcon fontSize="small" />}
+      onClick={openVerifyModal}
+    >
+      Verify
+    </Button>
   );
 };
 

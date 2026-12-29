@@ -1,9 +1,8 @@
 import { ReactNode, useCallback } from "react";
 import AcceptUpdateModal from "@/components/App/Submission/Modals/AcceptUpdateModal";
-import { useHasRole } from "@/hooks/common";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { AcceptUpdateOptions } from "@/hooks/useUpdateRequests";
 import { SubmissionPackage } from "@/models/Package";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 import {
   getUnverifiedChanges,
   UnverifiedChange,
@@ -28,7 +27,8 @@ export function useAcceptUpdateWithVerification({
   openModal,
   closeModal,
 }: UseAcceptUpdateWithVerificationOptions) {
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
+  // gis_extended_edit, or gis_default on a work the user is assigned to
+  const { canGis: hasGISPermissions } = usePackagePermissions(submissionPackage);
 
   return useCallback(
     (updateRequestId: number) => {

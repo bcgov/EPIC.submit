@@ -20,8 +20,7 @@ import { useCreatePackageUpdateRequest } from "@/hooks/api/usePackages";
 import AddRequestSection from "./AddRequestSection";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { isAxiosError } from "axios";
-import PermissionsGate from "@/components/Shared/PermissionGate";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 
 type UpdateRequestWidgetProps = Readonly<{
   submissionPackage: SubmissionPackage;
@@ -35,8 +34,8 @@ export default function UpdateRequestWidget({
   const accordionId = useId();
   const [expanded, setExpanded] = useState(false);
   
-  // Get the correct package-specific roles
-  const packageRoles = usePackageRoles(submissionPackage);
+  // Work roles need an active assignment on the package's work
+  const { canEdit } = usePackagePermissions(submissionPackage);
 
   const updateRequests = useMemo(() => {
     if (!submissionPackage?.update_requests) return [];
@@ -110,7 +109,7 @@ export default function UpdateRequestWidget({
   return (
     <Accordion
       slots={{ heading: AccordionHeading }}
-      slotProps={{ heading: { actions: (!isApprovedOrRejected && (<PermissionsGate scopes={[packageRoles.edit]}><Button variant="text" onClick={handleIsCreateRequestOpen} sx={{ color: BCDesignTokens.typographyColorLink }} data-testid="request-update-button">+ Request an Update</Button></PermissionsGate>)) } }}
+      slotProps={{ heading: { actions: (!isApprovedOrRejected && canEdit && (<Button variant="text" onClick={handleIsCreateRequestOpen} sx={{ color: BCDesignTokens.typographyColorLink }} data-testid="request-update-button">+ Request an Update</Button>)) } }}
       onChange={() => setExpanded((value) => !value)}
       disableGutters
       elevation={0}
@@ -209,7 +208,7 @@ export default function UpdateRequestWidget({
           },
         ]}
       >
-        <PermissionsGate scopes={[packageRoles.edit]}>
+        <When condition={canEdit}>
           <Collapse in={isCreateRequestOpen} unmountOnExit>
             <AddRequestSection
               submissionPackage={submissionPackage}
@@ -218,7 +217,7 @@ export default function UpdateRequestWidget({
               handleCancelReason={handleCancelReason}
             />
           </Collapse>
-        </PermissionsGate>
+        </When>
         {updateRequests.length > 0 ? (
           updateRequests.map((updateRequest, index) => (
             <Fragment key={updateRequest.id}>

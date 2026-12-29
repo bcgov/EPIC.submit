@@ -124,6 +124,30 @@ describe("useSubmitAvailability", () => {
       const { result } = renderHook(() => useSubmitAvailability(pkg));
       expect(result.current.isSubmitDisabled).toBe(false);
     });
+
+    it("returns isSubmitDisabled=true when acknowledging withdrew the only request", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["ACKNOWLEDGED"],
+        update_requests: [],
+        all_update_requests: [
+          {
+            id: 1,
+            submission_item_types: [1],
+            reason: "Need update",
+            created_date: "2026-01-01",
+            created_by: "staff",
+            submission_package_id: 1,
+            active: false,
+            type: "UPDATE",
+            note: "",
+            status: "CLOSED",
+          },
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
   });
 
   describe("MP/IEM package (Rule 3)", () => {

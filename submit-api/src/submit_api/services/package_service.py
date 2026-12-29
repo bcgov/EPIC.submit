@@ -39,7 +39,6 @@ from submit_api.models.submission_review import SubmissionReviewStatus
 from submit_api.models.update_request import UpdateRequestType, UpdateRequestStatus
 from submit_api.models.user import UserType
 from submit_api.services import authorization
-from submit_api.services.authorization import has_gis_extended_edit_role
 from submit_api.services.activity_log_service import ActivityLogService
 from submit_api.services.geo import GeoService
 from submit_api.services.email_queue_service import SubmitEmailQueueService
@@ -1270,7 +1269,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         New Document / New Version badge is cleared. Geospatial files are left for the GIS team
         unless the staff member holds the GIS role. Returns how many documents were verified.
         """
-        can_verify_geospatial = has_gis_extended_edit_role()
+        can_verify_geospatial = authorization.has_gis_access(package)
         verified_count = 0
         for item in package.items:
             if item.type.name == GIS_ITEM_TYPE_NAME and not can_verify_geospatial:
@@ -1362,7 +1361,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
-            authorization.require_acknowledge_access(bool(package.account_project_work_id))
+            authorization.require_acknowledge_access(bool(package.account_project_work_id), package_id)
 
             # Acknowledgement only applies to package types that follow the staged
             # approval workflow (approval types A/B/C).
@@ -1387,6 +1386,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
                             session.add(submission)
 
             cls._clear_updated_on_acknowledge(package, session)
+            if package.type.closes_update_requests_on_acknowledgement:
+                cls._resolve_update_requests_on_acknowledge(package, session)
 
             if package.type.approval_type == PackageApprovalType.C:
                 package.status = [PackageStatus.ACKNOWLEDGED.value, PackageStatus.READY_FOR_APPROVAL.value]
@@ -1550,6 +1551,24 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 update_request.active = False
                 session.add(update_request)
 
+    @staticmethod
+    def _resolve_update_requests_on_acknowledge(package, session):
+        """Close every active update request when a Type A or B package is acknowledged.
+
+        Open requests are withdrawn (CLOSED), as if staff withdrew each one, and answered
+        (pending review) requests are accepted. Either way the request leaves the package, so
+        the "Update Requested" badge goes and the proponent can no longer submit documents.
+        """
+        for update_request in package.update_requests:
+            if update_request.status == UpdateRequestStatus.OPEN.value:
+                update_request.status = UpdateRequestStatus.CLOSED.value
+            elif update_request.status == UpdateRequestStatus.PENDING_REVIEW.value:
+                update_request.status = UpdateRequestStatus.ACCEPTED.value
+            else:
+                continue
+            update_request.active = False
+            session.add(update_request)
+
     @classmethod
     def approve_package(cls, package_id, decision_date=None):
         """Approve the package.
@@ -1558,7 +1577,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         Team Members can view, verify, acknowledge, and request updates.
         """
         # Require Team Lead or full_access role for approval
-        authorization.require_team_lead_access()
+        authorization.require_team_lead_access(package_id)
 
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
@@ -1641,7 +1660,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
 
         Only Team Leads and users with full_access role can accept packages.
         """
-        authorization.require_team_lead_access()
+        authorization.require_team_lead_access(package_id)
 
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
@@ -2097,9 +2116,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         is_gis_update_request = cls._is_gis_update_request(package, submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def _is_gis_update_request(cls, package, submission_item_types):
@@ -2122,9 +2141,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
         is_gis_update_request = cls._is_gis_update_request(package, update_request.submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def create_update_request_note(cls, package_id, update_request_id, request_data):

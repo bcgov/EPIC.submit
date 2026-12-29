@@ -7,6 +7,7 @@ import {
   hasUploadConfigErrors,
   newSection,
   parseFileTypes,
+  defaultTableHeader,
   resolveFolder,
   slugify,
   validateUploadConfig,
@@ -39,6 +40,22 @@ describe("slugify", () => {
 
   it("caps the slug at 64 characters", () => {
     expect(slugify("a".repeat(200))).toHaveLength(64);
+  });
+});
+
+describe("defaultTableHeader", () => {
+  it("drops a leading Upload from the label", () => {
+    expect(defaultTableHeader("Upload Engagement Plan")).toBe("Engagement Plan");
+    expect(defaultTableHeader("upload  Plan")).toBe("Plan");
+  });
+
+  it("keeps a label that has no leading Upload", () => {
+    expect(defaultTableHeader("Engagement Plan")).toBe("Engagement Plan");
+    expect(defaultTableHeader("Uploaded Plans")).toBe("Uploaded Plans");
+  });
+
+  it("keeps the label when Upload is all there is", () => {
+    expect(defaultTableHeader("Upload")).toBe("Upload");
   });
 });
 

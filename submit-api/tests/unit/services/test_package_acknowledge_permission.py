@@ -118,7 +118,7 @@ class TestAcknowledgePackagePermission:
 
         result = PackageService.acknowledge_package(1)
 
-        mock_auth.assert_called_once_with(True)
+        mock_auth.assert_called_once_with(True, 1)
         assert result.status == [PackageStatus.ACKNOWLEDGED.value]
 
     @patch("submit_api.services.package_service.session_scope", _fake_session_scope)

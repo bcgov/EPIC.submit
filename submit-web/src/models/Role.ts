@@ -11,7 +11,8 @@ export type EpicSubmitRole =
   | "w_edit"
   | "w_create"
   | "w_extended_edit"
-  | "gis_extended_edit";
+  | "gis_extended_edit"
+  | "gis_default";
 
 export const EPIC_SUBMIT_ROLE = Object.freeze<
   Record<EpicSubmitRole, EpicSubmitRole>
@@ -29,7 +30,18 @@ export const EPIC_SUBMIT_ROLE = Object.freeze<
   w_create: "w_create",
   w_extended_edit: "w_extended_edit",
   gis_extended_edit: "gis_extended_edit",
+  // GIS tasks on works the user is assigned to in EPIC.track
+  gis_default: "gis_default",
 });
+
+/** Role a staff user holds on a single work, synced from EPIC.track. */
+export const STAFF_WORK_ROLE = Object.freeze({
+  TEAM_LEAD: "TEAM_LEAD",
+  TEAM_MEMBER: "TEAM_MEMBER",
+} as const);
+
+export type StaffWorkRole =
+  (typeof STAFF_WORK_ROLE)[keyof typeof STAFF_WORK_ROLE];
 
 export enum USER_MANAGEMENT_ROLE {
   ACCOUNT_PRIMARY_ADMIN = "ACCOUNT_PRIMARY_ADMIN",

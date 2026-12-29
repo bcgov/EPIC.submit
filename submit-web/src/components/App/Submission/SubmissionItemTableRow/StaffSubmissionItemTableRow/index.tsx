@@ -26,10 +26,8 @@ import SubmissionItemReviewConfirmation from "@/components/App/Submission/Submis
 import DocumentRow from "@/components/App/Submission/DocumentRow";
 import { useMemo } from "react";
 import { getSubmissionItemLabel } from "@/utils";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { GIS_ITEM_TYPE_NAME } from "@/utils/constants";
-import { useHasRole } from "@/hooks/common";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 import { isProvidedPlan } from "@/utils/managementPlan";
 import { useContactInfoAlwaysEditable } from "@/hooks/useContactInfoAlwaysEditable";
 import {
@@ -101,15 +99,16 @@ export default function StaffSubmissionItemTableRow({
   // Check if this submission item is GIS (Geospatial Information)
   const isGISItem = item.type.name === GIS_ITEM_TYPE_NAME;
 
-  // Get the appropriate roles for this package type
-  const packageRoles = usePackageRoles(submissionPackage, packageType);
-  
-  // Check if user has the appropriate create role for this package type (includes full_access check)
-  const hasPackageCreateRole = useHasRole(packageRoles.create);
+  // What the user may do on this package. Work roles need an active assignment on the
+  // package's work; GIS items need gis_extended_edit, or gis_default on an assigned work.
+  const {
+    canCreate: hasPackageCreateRole,
+    canEdit: hasPackageEditRole,
+    canGis: hasGISPermissions,
+  } = usePackagePermissions(submissionPackage, packageType);
 
   // Staff can edit contact information on the latest version of a package, in
   // any status, provided they have edit permission for the package type.
-  const hasPackageEditRole = useHasRole(packageRoles.edit);
   const isContactInfoAlwaysEditable = useContactInfoAlwaysEditable({
     item,
     submissionPackage,
@@ -125,9 +124,6 @@ export default function StaffSubmissionItemTableRow({
   const shouldShowContactInfoViewLink =
     isContactInfoItem && !canStaffEditContactInfo && Boolean(submitted_on);
   
-  // Check if user has GIS permissions (includes full_access check)
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
-
   // Determine if Request Update should be shown
   // For GIS items: show if user has GIS permissions
   // For non-GIS items: show if user has the appropriate package create role (mp_create, w_create, etc.)

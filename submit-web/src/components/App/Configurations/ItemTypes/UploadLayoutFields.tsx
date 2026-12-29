@@ -20,6 +20,7 @@ import {
   MAX_SECTIONS,
   UploadConfigErrors,
   newSection,
+  defaultTableHeader,
   parseFileTypes,
   resolveFolder,
   slugify,
@@ -366,7 +367,7 @@ export const UploadLayoutFields = ({
                   label="Table header"
                   optional
                   error={fieldErrors.table_header}
-                  helperText="Column heading in the uploaded files table. Leave blank to use the label."
+                  helperText="Column heading in the uploaded files table. Leave blank to use the label, minus a leading word Upload."
                 >
                   {(field) => (
                     <TextField
@@ -446,7 +447,7 @@ export const UploadLayoutFields = ({
                 </Typography>
               )}
               <Typography variant="caption">
-                Table: {section.table_header?.trim() || section.label || "…"} ·{" "}
+                Table: {section.table_header?.trim() || defaultTableHeader(section.label) || "…"} ·{" "}
                 {section.role === "main" ? "main document" : "supporting"} · folder {resolveFolder(section)}
               </Typography>
               <Typography variant="body2">

@@ -37,6 +37,7 @@ export const SectionUpdateRequestPanel: React.FC<
   onWithdrawUpdate, // STAFF: Withdraw request | PROPONENT: Not used
   isLoading = false,
   packageId,
+  canGis,
 }) => {
   const [expandedPending, setExpandedPending] = useState<Set<number>>(
     new Set(pendingRequests.map((r) => r.itemTypeId)),
@@ -289,6 +290,7 @@ export const SectionUpdateRequestPanel: React.FC<
               packageId={packageId}
               isProponentView={isProponentView}
               isGISRequest={request.itemTypeName === GIS_ITEM_TYPE_NAME}
+              canGis={canGis}
             />
           ))}
         </Box>

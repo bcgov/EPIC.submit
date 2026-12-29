@@ -13,6 +13,7 @@ interface UploaderProps {
   maxFiles?: number;
   maxFilesErrorMessage?: string;
   currentFileCount?: number;
+  multiple?: boolean;
 }
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 
@@ -28,6 +29,7 @@ const Uploader = ({
   maxFiles,
   maxFilesErrorMessage,
   currentFileCount = 0,
+  multiple = true,
 }: UploaderProps) => {
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [fileCountError, setFileCountError] = useState<string | null>(null);
@@ -44,6 +46,7 @@ const Uploader = ({
   return (
     <Dropzone
       maxSize={maxSize}
+      multiple={multiple}
       onDrop={(acceptedFiles, rejectedFiles) => {
         // Check if there are any rejected files due to invalid type
         const invalidTypeFiles = rejectedFiles.filter((rejection) =>
@@ -54,6 +57,17 @@ const Uploader = ({
           setTypeError("Invalid file type.");
           setSizeError(null);
           setFileCountError(null);
+          return;
+        }
+
+        // Reject drops of more than one file when only a single file is allowed
+        const tooManyFiles = rejectedFiles.some((rejection) =>
+          rejection.errors.some((err) => err.code === "too-many-files"),
+        );
+        if (tooManyFiles) {
+          setFileCountError("Only one file can be uploaded at a time.");
+          setSizeError(null);
+          setTypeError(null);
           return;
         }
 

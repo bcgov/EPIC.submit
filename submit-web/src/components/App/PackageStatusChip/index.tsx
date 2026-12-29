@@ -102,7 +102,7 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
       theme: "purple",
       customColors: READY_FOR_ACKNOWLEDGEMENT_COLORS,
     },
-    READY_FOR_APPROVAL: { label: "Ready for Approval", theme: "purple" },
+    READY_FOR_APPROVAL: { label: "Ready for Decision", theme: "purple" },
 
     CREATED: { label: "Created", theme: "neutral" },
     UPLOADED_BY_EAO: { label: "Uploaded by EAO", theme: "neutral" },

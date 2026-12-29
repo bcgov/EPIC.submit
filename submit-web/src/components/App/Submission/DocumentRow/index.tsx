@@ -13,19 +13,16 @@ import CheckIcon from "@mui/icons-material/Check";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { ActionButton } from "./ActionButton";
-import PermissionsGate from "@/components/Shared/PermissionGate";
 import { SubmissionPackage, PackageType } from "@/models/Package";
 import { DocumentLink } from "@/components/Shared/DocumentLink";
 import { GeoApprovedBadge } from "@/components/Shared/GeoApprovedBadge";
 import { BCDesignTokens } from "epic.theme";
 import { useDocumentRow } from "@/hooks/useDocumentRow";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { useState } from "react";
 import { lazy, Suspense } from "react";
 import { GIS_ITEM_TYPE_NAME } from "@/utils/constants";
 import { useGetGeoUploads } from "@/hooks/api/useGeo";
-import { useHasRole } from "@/hooks/common";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 
 const MapPreviewModal = lazy(() =>
   import("@/components/App/Map/MapPreviewModal").then((m) => ({
@@ -57,11 +54,13 @@ export default function DocumentRow({
   // Check if this is a GIS document (item type name "Geospatial Information")
   const isGISDocument = submissionItem.type.name === GIS_ITEM_TYPE_NAME;
 
-  // Get the correct package-specific roles (include document folder for GIS handling)
-  const packageRoles = usePackageRoles(submissionPackage, packageType, submitted_document?.folder);
-
-  // Check if user has GIS permissions (includes full_access check)
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
+  // What the user may do on this package (work roles need an active assignment on the work;
+  // GIS documents need gis_extended_edit, or gis_default on an assigned work)
+  const { canEdit, canGis } = usePackagePermissions(
+    submissionPackage,
+    packageType,
+    submitted_document?.folder,
+  );
 
   // State for GIS preview modal
   const [showPreviewModal, setShowPreviewModal] = useState(false);
@@ -229,7 +228,7 @@ export default function DocumentRow({
               </Tooltip>
             )}
             {staff && showUndoVerificationButton && (
-              isGISDocument && !hasGISPermissions ? (
+              isGISDocument && !canGis ? (
                 <Tooltip title="Your current role does not allow you to perform this action">
                   <Typography
                     variant="body2"
@@ -243,7 +242,7 @@ export default function DocumentRow({
                   </Typography>
                 </Tooltip>
               ) : (
-                <PermissionsGate scopes={[packageRoles.edit]}>
+                canEdit && (
                   <Typography
                     variant="body2"
                     onClick={handleUndoVerification}
@@ -255,11 +254,11 @@ export default function DocumentRow({
                   >
                     Undo Verification
                   </Typography>
-                </PermissionsGate>
+                )
               )
             )}
             {showVerifyButton ? (
-              isGISDocument && !hasGISPermissions ? (
+              isGISDocument && !canGis ? (
                 <Tooltip title="Your current role does not allow you to perform this action">
                   <Box>
                     <Button
@@ -274,7 +273,7 @@ export default function DocumentRow({
                   </Box>
                 </Tooltip>
               ) : (
-                <PermissionsGate scopes={[packageRoles.edit]}>
+                canEdit && (
                   <Button
                     variant="outlined"
                     color="primary"
@@ -284,12 +283,10 @@ export default function DocumentRow({
                   >
                     Verify
                   </Button>
-                </PermissionsGate>
+                )
               )
             ) : showDefaultActionButton ? (
-              <PermissionsGate scopes={[packageRoles.edit]}>
-                <ActionButton submission={documentSubmission} />
-              </PermissionsGate>
+              canEdit && <ActionButton submission={documentSubmission} />
             ) : null}
           </Box>
         </SubmitTableCell>

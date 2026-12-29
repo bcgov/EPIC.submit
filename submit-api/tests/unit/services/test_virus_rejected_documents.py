@@ -54,6 +54,7 @@ def _package(approval_type, submissions):
     package.status = []
     package.archived_on = None
     package.is_archived = False
+    package.update_requests = []
     item = Mock()
     item.submissions = submissions
     package.items = [item]

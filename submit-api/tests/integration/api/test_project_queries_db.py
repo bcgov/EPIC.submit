@@ -418,3 +418,24 @@ def test_staff_serializes_only_current_page_and_rechecks_continuation(session, w
         options.search_text = "Work Package"
         cards, total = ProjectQueries.get_filtered_account_projects_paginated(options, 1, 1, False, user, info)
         assert (cards, total) == ([], 0)
+
+
+def test_gis_default_staff_sees_assigned_work_packages(session, world):
+    """gis_default staff see the work packages of works they are assigned to."""
+    user, staff_user = _staff(session)
+    StaffUserWork.get_or_create(staff_user.id, world["work"].id)
+    with _roles(EpicSubmitRole.GIS_DEFAULT):
+        result, _ = ProjectQueries.get_filtered_account_projects_paginated(
+            None, page=1, page_size=100, is_proponent=False, user=user)
+        accessible = ProjectQueries._get_accessible_work_ids_for_staff_user(user)
+    assert _package_names(result, world["account_project"].id) == {"Work Package"}
+    assert accessible == [world["work"].id]
+
+
+def test_gis_default_staff_without_assignment_sees_no_work_packages(session, world):
+    """Unassigned gis_default staff do not see work packages."""
+    user, _ = _staff(session)
+    with _roles(EpicSubmitRole.GIS_DEFAULT):
+        result, _ = ProjectQueries.get_filtered_account_projects_paginated(
+            None, page=1, page_size=100, is_proponent=False, user=user)
+    assert world["account_project"].id not in [p["id"] for p in result if p["packages"]]

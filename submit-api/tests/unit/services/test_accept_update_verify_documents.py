@@ -84,7 +84,7 @@ def accept_fixture():
                 patch.object(PackageService, 'get_package_by_id', return_value=package), \
                 patch(f'{MODULE}.UpdateRequestModel') as update_request_model, \
                 patch.object(PackageService, '_validate_gis_role_for_existing_update_request'), \
-                patch(f'{MODULE}.has_gis_extended_edit_role', return_value=has_gis_role), \
+                patch(f'{MODULE}.authorization.has_gis_access', return_value=has_gis_role), \
                 patch(f'{MODULE}.PackageSubmissionQueries') as queries:
             update_request_model.find_by_id.return_value = request
             patches['queries'] = queries

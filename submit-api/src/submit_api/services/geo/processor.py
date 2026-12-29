@@ -25,13 +25,17 @@ import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from http import HTTPStatus
 from time import perf_counter
 from typing import Any, Dict
 
 from flask import current_app
+from flask_restx import abort
 
-from submit_api.models import GeoDataUpload, Item as ItemModel, Submission as SubmissionModel, db
+from submit_api.enums.package_operation import PackageOperation
+from submit_api.models import GeoDataUpload, Item as ItemModel, Submission as SubmissionModel, SubmittedDocument, db
 from submit_api.models.submission import SubmissionType
+from submit_api.services import authorization
 from submit_api.services.document_service_client import DocumentServiceClient
 from submit_api.services.geo.ogr_converter import process_geo_file_with_timeout
 from submit_api.services.geo.validator import validate_geo_file
@@ -246,25 +250,41 @@ class GeoService:
 
     # -- CRUD ----------------------------------------------------------------
 
-    @classmethod
-    # pylint: disable=too-many-arguments,R0917
-    def create_upload(cls, app, filename: str, file_type: str, file_size_kb: float, s3_key: str) -> GeoDataUpload:
-        """Create a GeoDataUpload record and kick off background processing."""
-        if file_type not in ("shp", "zip"):
-            raise ValueError("file_type must be 'shp' or 'zip'")
+    @staticmethod
+    def authorize_item(item_id, operation=PackageOperation.READ):
+        """Check access to the package that owns the GIS item."""
+        item = ItemModel.find_by_id(item_id)
+        if not item:
+            abort(HTTPStatus.NOT_FOUND)
+        authorization.has_access_to_package(item.package_id, staff_operation=operation)
+        if operation == PackageOperation.EDIT:
+            item.package.ensure_not_archived()
 
-        upload = GeoDataUpload(
-            filename=filename,
-            file_type=file_type,
-            file_size_kb=file_size_kb,
-            raw_s3_key=s3_key,
-            status="processing",
+    @staticmethod
+    def _geo_documents():
+        """Use the same document association for listing and individual upload access."""
+        return (
+            db.session.query(SubmissionModel)
+            .join(SubmissionModel.submitted_document)
+            .filter(
+                SubmissionModel.type == SubmissionType.DOCUMENT,
+                SubmissionModel.deleted.is_(False),
+                SubmittedDocument.folder == "geospatial",
+            )
         )
-        db.session.add(upload)
-        db.session.commit()
 
-        cls.submit_processing_job(app, upload.id)
-        return upload
+    @classmethod
+    def authorize_upload(cls, upload_id, operation=PackageOperation.READ):
+        """Resolve the upload through its submitted document before accessing it."""
+        query = cls._geo_documents().join(GeoDataUpload, GeoDataUpload.raw_s3_key == SubmittedDocument.url)
+        query = query.filter(GeoDataUpload.id == upload_id).with_entities(SubmissionModel.item_id)
+        if operation == PackageOperation.EDIT:
+            query = query.filter(SubmissionModel.active.is_(True))
+        # A document may be carried forward to a new package version.
+        item_id = query.order_by(SubmissionModel.id.desc()).limit(1).scalar()
+        if not item_id:
+            abort(HTTPStatus.NOT_FOUND, "Upload not found")
+        cls.authorize_item(item_id, operation)
 
     @classmethod
     def fail_stale_uploads(cls, timeout_minutes: int = 15) -> None:
@@ -289,35 +309,19 @@ class GeoService:
 
     @classmethod
     def list_uploads(cls, item_id: int | None = None, package_id: int | None = None) -> list[GeoDataUpload]:
-        """Return the most-recent uploads, optionally filtered by item_id or package_id."""
+        """Return the most recent GIS uploads for one item or package."""
+        documents = cls._geo_documents()
+        if item_id:
+            documents = documents.filter(SubmissionModel.item_id == item_id)
+        elif package_id:
+            documents = documents.join(SubmissionModel.item).filter(ItemModel.package_id == package_id)
+        else:
+            return []
+
         cls.fail_stale_uploads(timeout_minutes=15)
-
-        query = db.session.query(GeoDataUpload)
-
-        if item_id or package_id:
-            sub_query = db.session.query(SubmissionModel).filter(
-                SubmissionModel.type == SubmissionType.DOCUMENT
-            )
-
-            if item_id:
-                sub_query = sub_query.filter_by(item_id=item_id)
-            elif package_id:
-                sub_query = sub_query.join(ItemModel).filter(ItemModel.package_id == package_id)
-
-            submissions = sub_query.all()
-
-            urls = [
-                sub.submitted_document.url
-                for sub in submissions
-                if sub.submitted_document and sub.submitted_document.url
-            ]
-            if not urls:
-                return []
-
-            query = query.filter(GeoDataUpload.raw_s3_key.in_(urls))
-
         return (
-            query
+            db.session.query(GeoDataUpload)
+            .filter(GeoDataUpload.raw_s3_key.in_(documents.with_entities(SubmittedDocument.url)))
             .order_by(GeoDataUpload.created_at.desc())
             .limit(100)
             .all()

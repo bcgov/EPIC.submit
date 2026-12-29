@@ -1,4 +1,4 @@
-"""Database-backed tests for PackageAccessControl decision logic."""
+﻿"""Database-backed tests for PackageAccessControl decision logic."""
 from unittest.mock import patch
 
 from faker import Faker
@@ -180,6 +180,81 @@ def test_work_package_requires_assignment_and_role(session, staff):
             "Whatever", PackageOperation.READ, account_project_work_id=apw.id, abort_on_failure=False) is True
 
 
+def test_work_package_approve_depends_on_role_on_that_work(session, staff):
+    """A Team Lead on one work who is a Team Member on another can only approve on the first."""
+    lead_package, _, lead_work = _work_package(session)
+    member_package, _, member_work = _work_package(session)
+    unsynced_package, _, unsynced_work = _work_package(session)
+    StaffUserWork.get_or_create(staff.id, lead_work.id, role="TEAM_LEAD")
+    StaffUserWork.get_or_create(staff.id, member_work.id, role="TEAM_MEMBER")
+    StaffUserWork.get_or_create(staff.id, unsynced_work.id)
+    roles = [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value, EpicSubmitRole.W_EXTENDED_EDIT.value]
+
+    with _Ctx(staff.user.auth_guid, roles):
+        assert PackageAccessControl.check_package_access(lead_package.id, PackageOperation.APPROVE, False) is True
+        assert PackageAccessControl.check_package_access(member_package.id, PackageOperation.APPROVE, False) is False
+        # Team Member keeps read and edit on the work
+        assert PackageAccessControl.check_package_access(member_package.id, PackageOperation.READ, False) is True
+        assert PackageAccessControl.check_package_access(member_package.id, PackageOperation.EDIT, False) is True
+        # A role that is not synced yet cannot approve, but keeps read and edit
+        assert PackageAccessControl.check_package_access(unsynced_package.id, PackageOperation.APPROVE, False) is False
+        assert PackageAccessControl.check_package_access(unsynced_package.id, PackageOperation.READ, False) is True
+
+
+def test_team_lead_and_acknowledge_checks_use_role_on_the_package_work(session, staff):
+    """Approve and acknowledge checks refuse a Team Member on the package's work."""
+    from submit_api.services import authorization
+
+    lead_package, lead_apw, lead_work = _work_package(session)
+    member_package, member_apw, member_work = _work_package(session)
+    StaffUserWork.get_or_create(staff.id, lead_work.id, role="TEAM_LEAD")
+    StaffUserWork.get_or_create(staff.id, member_work.id, role="TEAM_MEMBER")
+    roles = [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value, EpicSubmitRole.W_EXTENDED_EDIT.value]
+
+    with _Ctx(staff.user.auth_guid, roles):
+        assert authorization.get_staff_work_role(lead_apw.id) == "TEAM_LEAD"
+        assert authorization.get_staff_work_role(member_apw.id) == "TEAM_MEMBER"
+        assert authorization.get_staff_work_role(None) is None
+
+        authorization.require_team_lead_access(lead_package.id)
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_team_lead_access(member_package.id)
+        assert exc.value.code == 403
+        # Without a package only the Keycloak roles are checked
+        authorization.require_team_lead_access()
+
+        # A Team Member may still acknowledge a work package through w_edit
+        authorization.require_acknowledge_access(True, lead_package.id)
+        authorization.require_acknowledge_access(True, member_package.id)
+        # Outside a work the Keycloak roles apply as before
+        authorization.require_acknowledge_access(False, member_package.id)
+
+    # w_edit with an assignment on the work may acknowledge; without one, may not
+    unassigned_package, _, _ = _work_package(session)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value]):
+        authorization.require_acknowledge_access(True, member_package.id)
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_acknowledge_access(True, unassigned_package.id)
+        assert exc.value.code == 403
+
+    # an inactive assignment does not count
+    StaffUserWork.find_by_staff_user_and_work(staff.id, member_work.id).is_active = False
+    session.flush()
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.W_VIEW.value, EpicSubmitRole.W_EDIT.value]):
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_acknowledge_access(True, member_package.id)
+        assert exc.value.code == 403
+
+    # re-activate for the remaining checks
+    StaffUserWork.find_by_staff_user_and_work(staff.id, member_work.id).is_active = True
+    session.flush()
+
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.W_EXTENDED_EDIT.value]):
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_acknowledge_access(True, member_package.id)
+        assert exc.value.code == 403
+
+
 def test_work_package_gis_extended_edit_bypasses_assignment(session, staff):
     """GIS extended edit skips the assignment check."""
     package, _, _ = _work_package(session)
@@ -223,3 +298,59 @@ def test_proponent_create_permission(session):
     stranger = factory_user_model(auth_guid=fake.uuid4(), user_type=UserType.PROPONENT, session=session)
     with _Ctx(stranger.auth_guid, []):
         assert PackageAccessControl._has_proponent_create_permission(own_package) is False
+
+
+def test_work_package_gis_extended_edit_cannot_approve(session, staff):
+    """GIS extended edit does not grant approval on a work package."""
+    package, _, _ = _work_package(session)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.APPROVE, False) is False
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.EDIT, False) is True
+
+
+def test_work_package_gis_default_reads_assigned_work_only(session, staff):
+    """gis_default reads packages of assigned works only, and grants no edit, create or approve."""
+    package, _, work = _work_package(session)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_DEFAULT.value]):
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.READ, False) is False
+    StaffUserWork.get_or_create(staff.id, work.id, role="TEAM_MEMBER")
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_DEFAULT.value]):
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.READ, False) is True
+        for operation in (PackageOperation.EDIT, PackageOperation.CREATE, PackageOperation.APPROVE):
+            assert PackageAccessControl.check_package_access(package.id, operation, False) is False
+
+
+def test_work_package_approve_needs_active_team_lead_assignment(session, staff):
+    """w_extended_edit approves only with an active TEAM_LEAD assignment on the work."""
+    from submit_api.services import authorization
+    package, _, work = _work_package(session)
+    roles = [EpicSubmitRole.W_EXTENDED_EDIT.value]
+    with _Ctx(staff.user.auth_guid, roles):
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_team_lead_access(package.id)
+        assert exc.value.code == 403
+    assignment = StaffUserWork.get_or_create(staff.id, work.id, role="TEAM_LEAD")
+    with _Ctx(staff.user.auth_guid, roles):
+        authorization.require_team_lead_access(package.id)
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.APPROVE, False) is True
+    assignment.is_active = False
+    session.flush()
+    with _Ctx(staff.user.auth_guid, roles):
+        with pytest.raises(HTTPException) as exc:
+            authorization.require_team_lead_access(package.id)
+        assert exc.value.code == 403
+        assert PackageAccessControl.check_package_access(package.id, PackageOperation.APPROVE, False) is False
+
+
+def test_gis_access_follows_assignment(session, staff):
+    """has_gis_access honours gis_default only on an assigned work; gis_extended_edit everywhere."""
+    from submit_api.services import authorization
+    package, _, work = _work_package(session)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_DEFAULT.value]):
+        assert authorization.has_gis_access(package) is False
+    StaffUserWork.get_or_create(staff.id, work.id)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_DEFAULT.value]):
+        assert authorization.has_gis_access(package) is True
+    other_package, _, _ = _work_package(session)
+    with _Ctx(staff.user.auth_guid, [EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
+        assert authorization.has_gis_access(other_package) is True

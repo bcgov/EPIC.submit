@@ -35,6 +35,9 @@ interface SentRequestCollapsibleProps {
   packageId: number; // Required for API calls
   isProponentView?: boolean; // PROPONENT: Show notes even when status is OPEN
   isGISRequest?: boolean; // Whether this update request is for GIS documents
+  // Whether the user may act on GIS requests for this package (gis_extended_edit, or
+  // gis_default on an assigned work). Falls back to the gis_extended_edit role check.
+  canGis?: boolean;
 }
 
 export const SentRequestCollapsible: React.FC<SentRequestCollapsibleProps> = ({
@@ -48,13 +51,15 @@ export const SentRequestCollapsible: React.FC<SentRequestCollapsibleProps> = ({
   packageId,
   isProponentView = false,
   isGISRequest = false,
+  canGis,
 }) => {
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteText, setNoteText] = useState(request.note || "");
   const maxNoteLength = 500;
   
   // Check if user has GIS permissions (includes full_access check)
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
+  const hasGISExtendedEditRole = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
+  const hasGISPermissions = canGis ?? hasGISExtendedEditRole;
   
   // Determine if actions should be disabled for GIS requests
   const isActionDisabled = isGISRequest && !hasGISPermissions;

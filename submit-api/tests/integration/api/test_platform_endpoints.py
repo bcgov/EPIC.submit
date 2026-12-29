@@ -5,7 +5,7 @@ from unittest.mock import patch
 from faker import Faker
 
 from submit_api.enums.activity_type import ActivityTypeEnum, VisibilityTypeEnum
-from submit_api.models import ActivityLog
+from submit_api.models import AccountUser, ActivityLog
 from submit_api.models.account_terms_of_service import TermsOfService
 from submit_api.models.submission import SubmissionStatus
 from tests.utilities.factory_utils import (
@@ -33,12 +33,11 @@ def test_get_account_by_proponent_not_found(session, client, auth_header):
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
-def test_create_account_duplicate_proponent(session, client, auth_header):
-    """A second account for the same proponent is a conflict."""
-    proponent_id = fake.random_int(100000, 999999)
-    factory_account_model(proponent_id=proponent_id)
-    response = client.post(f"{API}/accounts", json={"proponent_id": proponent_id}, headers=auth_header)
-    assert response.status_code == HTTPStatus.CONFLICT
+def test_direct_account_creation_is_disabled(client, auth_header):
+    """Signed-in users must register through an invitation."""
+    payload = {"proponent_id": 123, "auth_guid": "another-user"}
+    response = client.post(f"{API}/accounts", json=payload, headers=auth_header)
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
 def test_account_service_update_and_delete(session):
@@ -74,17 +73,28 @@ def test_get_account_packages_unknown_user(session, client, jwt):
 
 
 # --------------------------------------------------------------------------- terms of service
-def test_terms_of_service_lifecycle(session, client, auth_header):
-    """Creating a terms of service deactivates the previous one."""
-    first = client.post(f"{API}/terms-of-service", json={"version": 9001, "content": "v1"}, headers=auth_header)
-    second = client.post(f"{API}/terms-of-service", json={"version": 9002, "content": "v2"}, headers=auth_header)
-    active = client.get(f"{API}/terms-of-service", headers=auth_header)
+def test_terms_of_service_is_read_only(session, client, jwt, auth_header):
+    """Even admins cannot replace the terms that proponents read."""
+    url = f"{API}/terms-of-service"
+    TermsOfService.create_terms_of_service({"version": 9001, "content": "Current terms"}, session)
+    proponent, project = setup_authenticated_proponent(session, jwt)
 
-    assert first.status_code == HTTPStatus.CREATED
-    assert second.status_code == HTTPStatus.CREATED
+    for headers in (proponent, auth_header):
+        response = client.post(url, json={"version": 9002, "content": "Replacement"}, headers=headers)
+        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+    active = client.get(url, headers=proponent)
     assert active.status_code == HTTPStatus.OK
-    assert active.get_json()["version"] == 9002
-    assert TermsOfService.get_active_terms_of_service_by_version(9001) is None
+    assert active.json["version"] == 9001
+    assert active.json["content"] == "Current terms"
+
+    user = session.query(AccountUser).filter_by(account_id=project.account_id).one()
+    accepted = client.patch(
+        f"{API}/accounts/user/{user.id}/terms-of-service", headers=proponent,
+        json={"terms_of_service_version_id": 9001, "has_agreed_to_terms": True},
+    )
+    assert accepted.status_code == HTTPStatus.OK
+    assert user.terms_of_service_version_id == 9001
 
 
 def test_terms_of_service_not_found_when_none_active(session, client, auth_header):

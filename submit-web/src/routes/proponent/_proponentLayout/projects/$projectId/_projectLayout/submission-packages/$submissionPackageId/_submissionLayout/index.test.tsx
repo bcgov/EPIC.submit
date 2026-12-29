@@ -459,3 +459,23 @@ describe("proponent submission page: withdrawal banner", () => {
     expect(screen.queryByText(/select Package \d+ above/)).not.toBeInTheDocument();
   });
 });
+
+describe("proponent submission page: withdraw button visibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isItemReady.mockReturnValue(true);
+    mocks.unaddressedSections.mockReturnValue([]);
+  });
+  const withdrawButtons = () =>
+    screen.queryAllByRole("button", { name: "Withdraw Submission" });
+  it("shows Withdraw for an approval type C package", () => {
+    mocks.submissionPackage = makePackage({ type: { approval_type: "C" } });
+    render(<SubmissionPage />);
+    expect(withdrawButtons()).toHaveLength(1);
+  });
+  it.each(["A", "B"])("hides Withdraw for an approval type %s package", (approvalType) => {
+    mocks.submissionPackage = makePackage({ type: { approval_type: approvalType } });
+    render(<SubmissionPage />);
+    expect(withdrawButtons()).toHaveLength(0);
+  });
+});

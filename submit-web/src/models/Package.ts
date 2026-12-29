@@ -1,5 +1,6 @@
 import { AccountProjectWork } from "./AccountProjectWork";
 import { StatusEntry, buildRoleFilters } from "./Status";
+import { StaffWorkRole } from "./Role";
 import { InternalStaffDocument, SubmissionItem } from "./SubmissionItem";
 import { UpdateRequest } from "./UpdateRequest";
 
@@ -77,6 +78,17 @@ export const isNamedSubmissionType = (
 ): boolean =>
   type?.approval_type === SubmissionPackageApprovalType.A &&
   !(type.name && REPORT_RELATED_TYPES.includes(type.name));
+
+/**
+ * Whether acknowledging a package of this type withdraws its open update requests and accepts
+ * answered ones. Acknowledgement is the final review action for approval types A and B; type C
+ * keeps its requests open until approval. Mirrors PackageType.closes_update_requests_on_acknowledgement.
+ */
+export const closesUpdateRequestsOnAcknowledgement = (
+  type?: Partial<Pick<PackageType, "approval_type">> | null,
+): boolean =>
+  type?.approval_type === SubmissionPackageApprovalType.A ||
+  type?.approval_type === SubmissionPackageApprovalType.B;
 
 // These statuses are just for UI purposes, the actual canonical business statuses are PackageStatus
 export type NonCanonicalPackageStatus =
@@ -294,7 +306,7 @@ export const PACKAGE_STATUS: Record<
   },
   READY_FOR_APPROVAL: {
     value: "READY_FOR_APPROVAL",
-    label: "Ready for Approval",
+    label: "Ready for Decision",
   },
   NOT_APPROVED: {
     value: "NOT_APPROVED",
@@ -354,6 +366,10 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  // The current staff user's role on the package's work; null when not a work package or not synced yet.
+  staff_work_role?: StaffWorkRole | null;
+  // True when the current staff user has an active assignment on the package's work.
+  has_work_assignment?: boolean;
   archived_on?: string | null;
   is_other_reports?: boolean;
   report_groups?: {

@@ -62,7 +62,7 @@ export const NewWorkPackageSubmissionForm = ({
   const { handleSubmit, reset } = methods;
 
   // Map package types from API to dropdown options
-  // Show existing packages and creation options for non-mandatory package types only
+  // Show existing packages (including mandatory ones) and creation options for non-mandatory package types only
   const packages = useMemo(() => {
     // Create a map of package type identities (name + phases) to existing packages (can have multiple per type)
     const existingPackagesByType = new Map<string, typeof mappedPackages>();
@@ -83,11 +83,6 @@ export const NewWorkPackageSubmissionForm = ({
 
     // Build list from package types
     package_types.forEach((pkgType) => {
-      // Mandatory packages are created automatically, so they are never offered here
-      if (pkgType.mandatory) {
-        return;
-      }
-
       const existingPackages =
         existingPackagesByType.get(getPackageTypeKey(pkgType)) || [];
 
@@ -115,6 +110,11 @@ export const NewWorkPackageSubmissionForm = ({
           sortOrder: 0, // Existing packages come first
         });
       });
+
+      // Mandatory packages are created automatically, so they can't be created here
+      if (pkgType.mandatory) {
+        return;
+      }
 
       // Add option to create new (after existing packages)
       packageOptions.push({

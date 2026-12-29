@@ -366,7 +366,8 @@ class ProjectQueries:
         staff_user = user.staff_user
         if not staff_user:
             return []
-        if not jwt.contains_role([EpicSubmitRole.W_VIEW.value]):
+        # w_view and gis_default are only honoured on works the user is assigned to
+        if not jwt.contains_role([EpicSubmitRole.W_VIEW.value, EpicSubmitRole.GIS_DEFAULT.value]):
             return []
 
         # Get all active work IDs for this staff user
@@ -395,8 +396,8 @@ class ProjectQueries:
             if not staff_user:
                 return []
             accessible_work_ids = cls._get_accessible_work_ids_for_staff_user(user)
-            # Check if user has w_view permission for works
-            has_w_view = jwt.contains_role([EpicSubmitRole.W_VIEW.value])
+            # w_view and gis_default users see the packages of works they are assigned to
+            has_w_view = jwt.contains_role([EpicSubmitRole.W_VIEW.value, EpicSubmitRole.GIS_DEFAULT.value])
 
             # Check if user has gis_extended_edit permission
             has_gis_extended_edit = jwt.contains_role([EpicSubmitRole.GIS_EXTENDED_EDIT.value])
@@ -424,7 +425,7 @@ class ProjectQueries:
                 # GIS_EXTENDED_EDIT users can access all work related packages
                 if has_gis_extended_edit:
                     allowed_packages.extend(work_related_packages)
-                # W_VIEW users can access work related packages for works they are assigned to
+                # W_VIEW / GIS_DEFAULT users can access work related packages for works they are assigned to
                 if has_w_view and not has_gis_extended_edit:
                     allowed_packages.extend([
                         package for package in work_related_packages

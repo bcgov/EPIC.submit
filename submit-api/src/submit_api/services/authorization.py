@@ -9,14 +9,16 @@ from http import HTTPStatus
 from flask_restx import abort
 
 from submit_api.auth import jwt
+from submit_api.enums.package_operation import PackageOperation
 from submit_api.enums.role import RoleEnum
+from submit_api.models import AccountProjectWork, StaffUserWork
 from submit_api.models import AccountUser as AccountUserModel
 from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
 from submit_api.models import UserRole as UserRoleModel
 from submit_api.models.user import UserType
 from submit_api.utils.token_info import TokenInfo
-from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.roles import EpicSubmitRole, work_role_allows
 
 
 def check_has_permissions_on_project(permissions=None, account_project_ids=None):
@@ -55,14 +57,12 @@ def check_has_permissions_on_project(permissions=None, account_project_ids=None)
     return
 
 
-def has_access_to_package(package_id):  # pylint: disable=too-many-branches
+def has_access_to_package(package_id, staff_operation=PackageOperation.READ):  # pylint: disable=too-many-branches
     """Check if user is assigned to the package.
 
     This function now delegates to PackageAccessControl for staff users
     to provide centralized, operation-aware access control.
     """
-    # pylint: disable=import-outside-toplevel
-    from submit_api.enums.package_operation import PackageOperation
     # pylint: disable=import-outside-toplevel
     from submit_api.services.package_access_control import PackageAccessControl
 
@@ -78,10 +78,8 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
     if not user:
         abort(HTTPStatus.UNAUTHORIZED)
 
-    # For staff users, use the new centralized access control
     if user.type == UserType.STAFF:
-        # Delegate to centralized access control for READ operation
-        PackageAccessControl.check_package_access(package_id, PackageOperation.READ)
+        PackageAccessControl.check_package_access(package_id, staff_operation)
         return
 
     # For proponent users, keep existing logic
@@ -107,22 +105,98 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
 
         if user_role.role.role_name == RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value:
             original_package_id = package.version.original_package_id if package.version else package.id
-            if original_package_id in user_role.original_package_ids:
+            if original_package_id in (user_role.original_package_ids or []):
                 return
 
     abort(HTTPStatus.FORBIDDEN)
 
 
-def require_team_lead_access():
-    """Check if current user has w_extended_edit permission (Team Lead equivalent).
+def _find_staff_work_assignment(account_project_work_id):
+    """Return the current staff user's active assignment on the work behind an account project work, or None."""
+    if not account_project_work_id:
+        return None
+    user: UserModel = UserModel.get_by_guid(TokenInfo.get_username())
+    if not user or user.type != UserType.STAFF or not user.staff_user:
+        return None
+    return (
+        StaffUserWork.query
+        .join(AccountProjectWork, AccountProjectWork.work_id == StaffUserWork.work_id)
+        .filter(
+            AccountProjectWork.id == account_project_work_id,
+            StaffUserWork.staff_user_id == user.staff_user.id,
+            StaffUserWork.is_active.is_(True),
+        )
+        .first()
+    )
+
+
+def get_staff_work_role(account_project_work_id):
+    """Return the current staff user's role on the work behind an account project work, or None.
+
+    None means the user is not staff, has no active assignment, or the role is not synced yet.
+    """
+    assignment = _find_staff_work_assignment(account_project_work_id)
+    return assignment.role if assignment else None
+
+
+def _get_staff_work_role_for_package(package_id):
+    """Return the current staff user's work role for a package, or None."""
+    package = PackageModel.find_by_id(package_id) if package_id else None
+    return get_staff_work_role(package.account_project_work_id) if package else None
+
+
+def _has_work_assignment_for_package(package_id):
+    """Return True if the current staff user has an active assignment on the package's work."""
+    package = PackageModel.find_by_id(package_id) if package_id else None
+    return bool(package and _find_staff_work_assignment(package.account_project_work_id))
+
+
+def _get_package_work_id(package_id):
+    """Return the account project work id of a package, or None when it has no work or does not exist."""
+    package = PackageModel.find_by_id(package_id) if package_id else None
+    return package.account_project_work_id if package else None
+
+
+def has_work_assignment(account_project_work_id) -> bool:
+    """Return True if the current staff user has an active assignment on the work."""
+    return _find_staff_work_assignment(account_project_work_id) is not None
+
+
+def has_assigned_work_role(role_name: str, account_project_work_id) -> bool:
+    """Return True if the user holds a work Keycloak role and may use it on this work.
+
+    The Keycloak roles are global, so a role is only honoured on a work the user is actively
+    assigned to in staff_user_works. Team Lead only roles (w_extended_edit) also need the
+    assignment's role to be TEAM_LEAD.
+    """
+    if not account_project_work_id or not jwt.contains_role([role_name]):
+        return False
+    assignment = _find_staff_work_assignment(account_project_work_id)
+    return assignment is not None and work_role_allows(role_name, assignment.role)
+
+
+def require_team_lead_access(package_id=None):
+    """Check if current user may approve or accept a package (Team Lead).
+
+    Allowed for full_access. On a work package, w_extended_edit is honoured only with an active
+    TEAM_LEAD assignment on that work. Outside a work, or without a package, only the Keycloak
+    role is checked.
+
+    Args:
+        package_id: Package being acted on. Without it only the Keycloak roles are checked.
 
     Raises:
-        HTTPStatus.FORBIDDEN: If user doesn't have w_extended_edit permission
+        HTTPStatus.FORBIDDEN: If the user may not approve
     """
-    # Check for full_access or w_extended_edit role
-    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.W_EXTENDED_EDIT.value]):
+    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]):
         return
-    abort(HTTPStatus.FORBIDDEN)
+    work_id = _get_package_work_id(package_id)
+    if work_id:
+        allowed = has_assigned_work_role(EpicSubmitRole.W_EXTENDED_EDIT.value, work_id)
+    else:
+        allowed = jwt.contains_role([EpicSubmitRole.W_EXTENDED_EDIT.value])
+    if not allowed:
+        abort(HTTPStatus.FORBIDDEN)
 
 
 def has_work_edit_role() -> bool:
@@ -130,24 +204,55 @@ def has_work_edit_role() -> bool:
     return jwt.contains_role([EpicSubmitRole.W_EDIT.value])
 
 
-def require_acknowledge_access(is_work_package: bool):
+def has_work_acknowledge_role(package_id) -> bool:
+    """Return True if w_edit plus an active assignment on the package's work lets the user acknowledge."""
+    return has_assigned_work_role(EpicSubmitRole.W_EDIT.value, _get_package_work_id(package_id))
+
+
+def require_acknowledge_access(is_work_package: bool, package_id=None):
     """Check if current user may acknowledge a package.
 
-    Allowed for full_access and w_extended_edit (Team Lead). On a work package, w_edit
-    (Team Member) is enough too. Approving and accepting stay Team Lead only; see
-    require_team_lead_access.
+    Allowed for full_access. On a work package the user needs w_extended_edit with an active
+    TEAM_LEAD assignment, or w_edit with any active assignment on that work. Outside a work only
+    w_extended_edit is accepted. Without a package only the Keycloak roles are checked.
 
     Args:
         is_work_package: True if the package belongs to an account project work.
+        package_id: Package being acted on, used to read the user's assignment on its work.
 
     Raises:
-        HTTPStatus.FORBIDDEN: If the user has none of the roles that allow acknowledging
+        HTTPStatus.FORBIDDEN: If the user may not acknowledge
     """
-    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.W_EXTENDED_EDIT.value]):
+    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value]):
         return
-    if is_work_package and has_work_edit_role():
-        return
-    abort(HTTPStatus.FORBIDDEN)
+    work_id = _get_package_work_id(package_id) if is_work_package else None
+    if work_id:
+        allowed = (has_assigned_work_role(EpicSubmitRole.W_EXTENDED_EDIT.value, work_id)
+                   or has_assigned_work_role(EpicSubmitRole.W_EDIT.value, work_id))
+    elif is_work_package:
+        allowed = jwt.contains_role([EpicSubmitRole.W_EXTENDED_EDIT.value, EpicSubmitRole.W_EDIT.value])
+    else:
+        allowed = jwt.contains_role([EpicSubmitRole.W_EXTENDED_EDIT.value])
+    if not allowed:
+        abort(HTTPStatus.FORBIDDEN)
+
+
+def has_gis_access(package=None) -> bool:
+    """Return True if the user may perform GIS tasks on this package.
+
+    full_access and gis_extended_edit (GIS admin) may act on any package. gis_default is honoured
+    only on a work package whose work the user is actively assigned to.
+    """
+    if jwt.contains_role([EpicSubmitRole.FULL_ACCESS.value, EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
+        return True
+    work_id = package.account_project_work_id if package else None
+    return has_assigned_work_role(EpicSubmitRole.GIS_DEFAULT.value, work_id)
+
+
+def has_gis_access_to_package(package_id) -> bool:
+    """Return True if the user may perform GIS tasks on the package with this id."""
+    package = PackageModel.find_by_id(package_id) if package_id else None
+    return has_gis_access(package)
 
 
 def has_gis_extended_edit_role(user_roles=None):

@@ -339,3 +339,64 @@ def test_staff_user_service_create_if_missing(session):
     created = StaffUserService.create_staff_user_if_missing(data)
     assert StaffUserService.create_staff_user_if_missing(data).id == created.id
     assert StaffUserService.get_staff_by_id(user.auth_guid).id == created.id
+
+
+def test_create_assignment_stores_role_per_work(session, client, auth_header):
+    """A user who leads one work and is a member of another gets a different role on each."""
+    work_a = _work(session)
+    work_b = _work(session)
+    staff_user = _staff_user(session)
+
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP]), \
+            patch.object(AuthService, "update_user_group"):
+        for work, role in ((work_a, "TEAM_LEAD"), (work_b, "TEAM_MEMBER")):
+            payload = {"email": staff_user.work_email_address, "work_id": work.id, "role": role}
+            response = client.post(URL, json=payload, headers=auth_header)
+            assert response.status_code == HTTPStatus.CREATED
+            assert response.get_json()["role"] == role
+
+    assert StaffUserWork.find_by_staff_user_and_work(staff_user.id, work_a.id).role == "TEAM_LEAD"
+    assert StaffUserWork.find_by_staff_user_and_work(staff_user.id, work_b.id).role == "TEAM_MEMBER"
+
+
+def test_create_assignment_updates_role_on_existing_assignment(session):
+    """Syncing the same work with a new role replaces the stored role."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+    StaffUserWork.get_or_create(staff_user.id, work.id, role="TEAM_LEAD")
+
+    with patch.object(AuthService, "get_user_groups", return_value=[TRACK_GROUP]), \
+            patch.object(AuthService, "update_user_group"):
+        result = StaffUserWorkService.create_or_update_staff_user_work(
+            staff_user.work_email_address, work.id, "TEAM_MEMBER")
+
+    assert result.role == "TEAM_MEMBER"
+
+
+def test_get_or_create_without_role_keeps_existing_role(session):
+    """Calling get_or_create without a role leaves the stored role alone."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+    StaffUserWork.get_or_create(staff_user.id, work.id, role="TEAM_LEAD")
+
+    assert StaffUserWork.get_or_create(staff_user.id, work.id).role == "TEAM_LEAD"
+
+
+def test_get_or_create_leaves_role_empty_when_not_given(session):
+    """Assignments created without a role stay null until the next sync."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+
+    assert StaffUserWork.get_or_create(staff_user.id, work.id).role is None
+
+
+def test_get_all_staff_work_roles_includes_role(session, client, auth_header):
+    """The listing endpoint returns the role of each assignment."""
+    work = _work(session)
+    staff_user = _staff_user(session)
+    StaffUserWork.get_or_create(staff_user.id, work.id, role="TEAM_MEMBER")
+
+    response = client.get(URL, headers=auth_header)
+
+    row = next(r for r in response.get_json() if r["work_id"] == work.id)
+    assert row["role"] == "TEAM_MEMBER"

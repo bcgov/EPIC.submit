@@ -28,14 +28,17 @@ vi.mock(
       name,
       maxSize,
       accept,
+      multiple,
     }: {
       name: string;
       maxSize?: number;
+      multiple?: boolean;
       accept?: Record<string, string[]>;
     }) => (
       <div
         data-testid={`upload-${name}`}
         data-max-size={maxSize ?? ""}
+        data-multiple={String(multiple)}
         data-accept={Object.values(accept ?? {}).flat().sort().join(",")}
       />
     ),
@@ -110,6 +113,17 @@ describe("GenericDocumentUploadSection", () => {
       screen.getByText("Upload Engagement Plan", { selector: "p" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Upload Upload Engagement Plan")).toBeNull();
+  });
+
+  it("leaves Upload out of the table header derived from the label", () => {
+    renderSection({
+      name: "engagement_plans",
+      label: "Upload Engagement Plan",
+      heading: "Upload Engagement Plan",
+      destination: S3_FOLDER.ENGAGEMENT_PLANS,
+    });
+
+    expect(screen.getByTestId("table-header")).toHaveTextContent(/^Engagement Plan$/);
   });
 
   it("keeps the built-in helper text for legacy sections", () => {
@@ -193,6 +207,30 @@ describe("GenericDocumentUploadSection", () => {
       String(20 * 1024 * 1024),
     );
     expect(screen.getByTestId("table-header")).toHaveAttribute("data-geo", "true");
+  });
+
+  it("allows only a single file for a geospatial section", () => {
+    renderSection({
+      name: "geospatial",
+      label: "Geospatial Files",
+      destination: S3_FOLDER.GEOSPATIAL,
+    });
+    expect(screen.getByTestId("upload-geospatial")).toHaveAttribute(
+      "data-multiple",
+      "false",
+    );
+  });
+
+  it("allows multiple files for a non-geospatial section", () => {
+    renderSection({
+      name: "plain",
+      label: "Plain",
+      destination: S3_FOLDER.UPLOAD_DOCUMENTS,
+    });
+    expect(screen.getByTestId("upload-plain")).toHaveAttribute(
+      "data-multiple",
+      "true",
+    );
   });
 
   it("uses the accepted file types of each section, not a merged list", () => {
