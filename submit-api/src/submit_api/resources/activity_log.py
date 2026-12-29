@@ -20,12 +20,10 @@ from flask_restx import Namespace, Resource, abort
 
 from submit_api.auth import auth, jwt
 from submit_api.enums.activity_type import ActivityTypeEnum
-from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.activity_log import ActivityLogSchema
 from submit_api.services import authorization
 from submit_api.services.activity_log_service import ActivityLogService
-from submit_api.utils.token_info import TokenInfo
 from submit_api.utils.util import allowedorigins, cors_preflight
 from submit_api.utils.roles import EpicSubmitRole
 
@@ -60,13 +58,11 @@ class ActivityLog(Resource):
             abort(HTTPStatus.BAD_REQUEST, "Unsupported entity type")
         authorization.has_access_to_package(entity_id)
 
-        user = User.get_by_guid(TokenInfo.get_username())
-        is_staff = user is not None and user.type == UserType.STAFF
-        staff_wording = is_staff and jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
+        is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
         logs = ActivityLogService.get_activity_logs(entity_type, entity_id)
         schema = ActivityLogSchema(
             many=True,
             only=None if is_staff else ("action", "activity_at", "decision_date", "entity_version"),
-            context={"is_proponent": not staff_wording},
+            context={"is_proponent": not is_staff},
         )
         return schema.dump(logs), HTTPStatus.OK
