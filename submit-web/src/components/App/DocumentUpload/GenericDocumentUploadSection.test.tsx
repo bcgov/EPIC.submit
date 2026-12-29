@@ -115,6 +115,17 @@ describe("GenericDocumentUploadSection", () => {
     expect(screen.queryByText("Upload Upload Engagement Plan")).toBeNull();
   });
 
+  it("leaves Upload out of the table header derived from the label", () => {
+    renderSection({
+      name: "engagement_plans",
+      label: "Upload Engagement Plan",
+      heading: "Upload Engagement Plan",
+      destination: S3_FOLDER.ENGAGEMENT_PLANS,
+    });
+
+    expect(screen.getByTestId("table-header")).toHaveTextContent(/^Engagement Plan$/);
+  });
+
   it("keeps the built-in helper text for legacy sections", () => {
     renderSection({
       name: "legacy",

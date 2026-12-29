@@ -27,6 +27,7 @@ import {
   GEO_MAX_FILE_SIZE_MB,
 } from "@/utils/constants";
 import { buildAccept } from "@/components/App/DocumentUpload/uploadAccept";
+import { defaultTableHeader } from "@/components/App/Configurations/PackageTypes/uploadConfigUtils";
 import { UploadSectionView } from "@/components/App/DocumentUpload/UploadSectionView";
 
 export interface UploadSectionConfig {
@@ -217,7 +218,7 @@ export const GenericDocumentUploadSection: React.FC<
               my: BCDesignTokens.layoutMarginLarge
             }}>
               <DocumentTable
-                header={section.tableHeader ?? section.label}
+                header={section.tableHeader ?? defaultTableHeader(section.label)}
                 documents={sectionDocuments}
                 pendingDocuments={pendingSectionDocuments}
                 folder={getSubmissionFolderName({

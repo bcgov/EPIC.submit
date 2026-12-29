@@ -34,6 +34,12 @@ export const slugify = (value: string): string => {
 };
 
 /** The folder a section stores documents in: the explicit one or a slug of its label. */
+/**
+ * Table header used when none is set: the label without a leading "Upload", since labels
+ * double as the section heading ("Upload Engagement Plan") but the table names the document.
+ */
+export const defaultTableHeader = (label: string): string => label.replace(/^\s*upload\s+/i, "").trim() || label;
+
 export const resolveFolder = (section: UploadSection): string =>
   section.folder?.trim() || slugify(section.label);
 
