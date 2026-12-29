@@ -9,6 +9,7 @@ from http import HTTPStatus
 from flask_restx import abort
 
 from submit_api.auth import jwt
+from submit_api.enums.package_operation import PackageOperation
 from submit_api.enums.role import RoleEnum
 from submit_api.models import AccountProjectWork, StaffUserWork
 from submit_api.models import AccountUser as AccountUserModel
@@ -56,14 +57,12 @@ def check_has_permissions_on_project(permissions=None, account_project_ids=None)
     return
 
 
-def has_access_to_package(package_id):  # pylint: disable=too-many-branches
+def has_access_to_package(package_id, staff_operation=PackageOperation.READ):  # pylint: disable=too-many-branches
     """Check if user is assigned to the package.
 
     This function now delegates to PackageAccessControl for staff users
     to provide centralized, operation-aware access control.
     """
-    # pylint: disable=import-outside-toplevel
-    from submit_api.enums.package_operation import PackageOperation
     # pylint: disable=import-outside-toplevel
     from submit_api.services.package_access_control import PackageAccessControl
 
@@ -76,14 +75,15 @@ def has_access_to_package(package_id):  # pylint: disable=too-many-branches
 
     user: UserModel = UserModel.get_by_guid(TokenInfo.get_username())
 
-    # For staff users, use the new centralized access control
+    if not user:
+        abort(HTTPStatus.UNAUTHORIZED)
+
     if user.type == UserType.STAFF:
-        # Delegate to centralized access control for READ operation
-        PackageAccessControl.check_package_access(package_id, PackageOperation.READ)
+        PackageAccessControl.check_package_access(package_id, staff_operation)
         return
 
     # For proponent users, keep existing logic
-    if not user or not user.account_user or not user.account_user.roles:
+    if not user.account_user or not user.account_user.roles:
         abort(HTTPStatus.UNAUTHORIZED)
 
     account_user: AccountUserModel = user.account_user

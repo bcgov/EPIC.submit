@@ -27,6 +27,7 @@ from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.submission import CreateSubmissionRequestSchema, SubmissionSchema, UpdateSubmissionStatusSchema
 from submit_api.services.authorization import has_gis_access_to_package, has_work_acknowledge_role
 from submit_api.utils.constants import GIS_ITEM_TYPE_NAME
+from submit_api.services.geo import GeoService
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.submission import SubmissionService
 from submit_api.utils.util import allowedorigins, cors_preflight
@@ -207,6 +208,7 @@ class SubmissionItemGeoProcess(Resource):
     @auth.require
     def post(submission_item_id):
         """Trigger geospatial processing for newly uploaded files."""
+        GeoService.authorize_item(submission_item_id, PackageOperation.EDIT)
         try:
             triggered_uploads = SubmissionService.trigger_geo_process(submission_item_id)
             return jsonify({
