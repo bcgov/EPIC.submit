@@ -15,7 +15,7 @@ const APPROVAL_TYPE_FLOWS: Record<
 > = {
   [SubmissionPackageApprovalType.A]: { src: TypeASvg, width: 1320, height: 660 },
   [SubmissionPackageApprovalType.B]: { src: TypeBSvg, width: 1440, height: 705 },
-  [SubmissionPackageApprovalType.C]: { src: TypeCSvg, width: 1660, height: 490 },
+  [SubmissionPackageApprovalType.C]: { src: TypeCSvg, width: 1440, height: 641 },
 };
 
 type ItemsTableHeadProps = Readonly<{
