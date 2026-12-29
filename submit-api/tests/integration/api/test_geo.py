@@ -2,9 +2,13 @@
 from http import HTTPStatus
 from unittest.mock import patch
 
-from submit_api.models import GeoDataUpload
+import pytest
+
+from submit_api.models import AccountProjectWork, GeoDataUpload
 from tests.utilities.factory_utils import (
-    factory_document_submission_model, factory_item_model, factory_package_model)
+    factory_account_project_model, factory_auth_header, factory_document_submission_model, factory_item_model,
+    factory_package_model, factory_project_model, factory_track_phase, factory_track_work, factory_user_model,
+    setup_authenticated_proponent)
 
 
 BASE_URL = "/api/geo/uploads"
@@ -22,42 +26,76 @@ def _upload(session, **kwargs):
     return upload
 
 
-def test_create_upload(session, client, auth_header):
-    """Creating an upload stores the record and queues processing."""
-    payload = {"filename": "f.zip", "file_type": "zip", "file_size_kb": 12.5, "s3_key": "raw/f.zip"}
+def _linked_upload(session, item=None, **kwargs):
+    """Create the document association used by the normal submission workflow."""
+    item = item or factory_item_model(package=factory_package_model())
+    creator = factory_user_model(session=session).auth_guid
+    submission = factory_document_submission_model(item, created_by=creator, folder="geospatial", name="a.zip")
+    return _upload(session, raw_s3_key=submission.submitted_document.url, **kwargs)
+
+
+def test_upload_scope_required(client, auth_header):
+    """Only signed-in, scoped requests are allowed."""
+    assert client.get(BASE_URL).status_code == HTTPStatus.UNAUTHORIZED
+    assert client.post(BASE_URL, json={}, headers=auth_header).status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    for query in ("", "?item_id=0", "?package_id=invalid", "?item_id=1&package_id=2"):
+        assert client.get(BASE_URL + query, headers=auth_header).status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_proponent_upload_access(session, client, jwt):
+    """Only the assigned project can access and confirm the map."""
+    other, assigned = setup_authenticated_proponent(session, jwt)
+    project = factory_account_project_model(assigned.account_id, factory_project_model(name="Other project").id)
+    package = factory_package_model(account_project=project)
+    item = factory_item_model(package=package)
+    upload = _linked_upload(session, item)
+    trigger = f"/api/submissions/items/{item.id}/geo-process"
+    for path in (f"?item_id={item.id}", f"?package_id={package.id}", f"/{upload.id}/status", f"/{upload.id}/url"):
+        assert client.get(BASE_URL + path, headers=other).status_code == HTTPStatus.FORBIDDEN
+    for path in (trigger, f"{BASE_URL}/{upload.id}/approve", f"{BASE_URL}/{upload.id}/retry"):
+        assert client.post(path, headers=other).status_code == HTTPStatus.FORBIDDEN
+    assert not upload.is_approved
+
+
+@pytest.mark.parametrize("with_work", [True, False])
+def test_proponent_confirms_own_map(session, client, jwt, with_work):
+    """A proponent can process and confirm a map for their assigned project."""
+    owner, project = setup_authenticated_proponent(session, jwt)
+    package = factory_package_model(account_project=project)
+    if with_work:
+        work = factory_track_work(session, project.project_id, phase_id=factory_track_phase(session).id)
+        package.account_project_work_id = AccountProjectWork.get_or_create(project.id, work.id).id
+    item = factory_item_model(package=package)
+    creator = factory_user_model(session=session).auth_guid
+    factory_document_submission_model(item, created_by=creator, folder="geospatial", name="map.zip")
+    trigger = f"/api/submissions/items/{item.id}/geo-process"
     with patch(JOB) as job:
-        response = client.post(BASE_URL, json=payload, headers=auth_header)
-
-    assert response.status_code == HTTPStatus.CREATED
-    assert response.get_json()["status"] == "processing"
-    job.assert_called_once()
-
-
-def test_create_upload_invalid_file_type(session, client, auth_header):
-    """Unsupported file types are rejected with 400."""
-    payload = {"filename": "f.txt", "file_type": "txt", "file_size_kb": 1, "s3_key": "raw/f.txt"}
-    response = client.post(BASE_URL, json=payload, headers=auth_header)
-    assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert client.post(trigger, headers=owner).status_code == HTTPStatus.ACCEPTED
+        job.assert_called_once()
+    upload = session.query(GeoDataUpload).one()
+    upload.status = "ready"
+    session.flush()
+    response = client.get(f"{BASE_URL}?item_id={item.id}", headers=owner)
+    assert [row["id"] for row in response.get_json()] == [upload.id]
+    assert client.post(f"{BASE_URL}/{upload.id}/approve", headers=owner).status_code == HTTPStatus.OK
 
 
-def test_create_upload_unauthorized(client):
-    """A missing token is rejected."""
-    assert client.post(BASE_URL, json={}).status_code == HTTPStatus.UNAUTHORIZED
-
-
-def test_list_uploads_all(session, client, auth_header):
-    """Uploads are listed without filters."""
-    upload = _upload(session)
-    response = client.get(BASE_URL, headers=auth_header)
-    assert response.status_code == HTTPStatus.OK
-    assert upload.id in [u["id"] for u in response.get_json()]
+def test_staff_view_only(session, client, jwt, staff_claims, auth_header):
+    """Staff with read access can preview but cannot approve a map."""
+    staff_claims["realm_access"]["roles"] = ["eao_view", "mp_view"]
+    headers = factory_auth_header(jwt, staff_claims)
+    upload = _linked_upload(session, preview_s3_key="preview")
+    with patch(CLIENT) as storage:
+        storage.get_presigned_read_url.return_value = "https://signed"
+        assert client.get(f"{BASE_URL}/{upload.id}/url", headers=headers).status_code == HTTPStatus.OK
+    assert client.post(f"{BASE_URL}/{upload.id}/approve", headers=headers).status_code == HTTPStatus.FORBIDDEN
 
 
 def test_list_uploads_by_item_and_package(session, client, auth_header, creator):
     """Uploads can be filtered by the item or package they belong to."""
     package = factory_package_model()
     item = factory_item_model(package=package)
-    submission = factory_document_submission_model(item, created_by=creator)
+    submission = factory_document_submission_model(item, created_by=creator, folder="geospatial")
     upload = _upload(session, raw_s3_key=submission.submitted_document.url)
 
     by_item = client.get(f"{BASE_URL}?item_id={item.id}", headers=auth_header)
@@ -78,11 +116,12 @@ def test_stale_processing_uploads_are_failed(session, client, auth_header):
     """Uploads stuck in processing are marked as failed on listing."""
     from datetime import datetime, timedelta, timezone
 
-    upload = _upload(session, status="processing")
+    item = factory_item_model(package=factory_package_model())
+    upload = _linked_upload(session, item, status="processing")
     upload.updated_at = datetime.now(timezone.utc) - timedelta(hours=2)
     session.flush()
 
-    response = client.get(BASE_URL, headers=auth_header)
+    response = client.get(f"{BASE_URL}?item_id={item.id}", headers=auth_header)
 
     assert response.status_code == HTTPStatus.OK
     row = next(u for u in response.get_json() if u["id"] == upload.id)
@@ -91,7 +130,7 @@ def test_stale_processing_uploads_are_failed(session, client, auth_header):
 
 def test_status_stream_ready(session, client, auth_header):
     """A ready upload streams its metadata and ends."""
-    upload = _upload(session, feature_count=3, geometry_type="Polygon")
+    upload = _linked_upload(session, feature_count=3, geometry_type="Polygon")
     response = client.get(f"{BASE_URL}/{upload.id}/status", headers=auth_header)
     body = response.get_data(as_text=True)
     assert response.status_code == HTTPStatus.OK
@@ -100,28 +139,28 @@ def test_status_stream_ready(session, client, auth_header):
 
 
 def test_status_stream_not_found(session, client, auth_header):
-    """An unknown upload streams an error."""
+    """An unknown upload is rejected before streaming."""
     response = client.get(f"{BASE_URL}/99999999/status", headers=auth_header)
     assert "Upload not found" in response.get_data(as_text=True)
 
 
 def test_status_stream_failed(session, client, auth_header):
     """Failed uploads stream their error."""
-    failed = _upload(session, status="failed", error_message="boom")
+    failed = _linked_upload(session, status="failed", error_message="boom")
     body = client.get(f"{BASE_URL}/{failed.id}/status", headers=auth_header).get_data(as_text=True)
     assert "boom" in body
 
 
 def test_status_stream_validation_failed(session, client, auth_header):
     """Validation failures stream their detailed errors."""
-    invalid = _upload(session, status="validation_failed", error_message="bad", validation_errors=[{"x": 1}])
+    invalid = _linked_upload(session, status="validation_failed", error_message="bad", validation_errors=[{"x": 1}])
     body = client.get(f"{BASE_URL}/{invalid.id}/status", headers=auth_header).get_data(as_text=True)
     assert "validation_errors" in body
 
 
 def test_status_stream_processing_polls_until_ready(session, client, auth_header):
     """A processing upload emits a status event and keeps polling."""
-    upload = _upload(session, status="processing")
+    upload = _linked_upload(session, status="processing")
 
     def finish(_seconds):
         upload.status = "ready"
@@ -136,7 +175,7 @@ def test_status_stream_processing_polls_until_ready(session, client, auth_header
 
 def test_get_presigned_url(session, client, auth_header):
     """A ready upload returns a presigned URL for the requested tier."""
-    upload = _upload(session, preview_s3_key="p", standard_s3_key="s", bbox=[1, 2, 3, 4])
+    upload = _linked_upload(session, preview_s3_key="p", standard_s3_key="s", bbox=[1, 2, 3, 4])
     with patch(CLIENT) as doc_client:
         doc_client.get_presigned_read_url.return_value = "https://signed"
         preview = client.get(f"{BASE_URL}/{upload.id}/url", headers=auth_header)
@@ -151,8 +190,9 @@ def test_get_presigned_url(session, client, auth_header):
 
 def test_get_presigned_url_errors(session, client, auth_header):
     """Missing, not-ready, and failing uploads map to the right status codes."""
-    pending = _upload(session, status="processing")
-    ready = _upload(session)
+    item = factory_item_model()
+    pending = _linked_upload(session, item, status="processing")
+    ready = _linked_upload(session, item)
 
     assert client.get(f"{BASE_URL}/99999999/url", headers=auth_header).status_code == HTTPStatus.NOT_FOUND
     assert client.get(f"{BASE_URL}/{pending.id}/url", headers=auth_header).status_code == HTTPStatus.BAD_REQUEST
@@ -162,9 +202,9 @@ def test_get_presigned_url_errors(session, client, auth_header):
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-def test_approve_upload(session, client, auth_header):
+def test_approve_linked_upload(session, client, auth_header):
     """A ready upload can be approved."""
-    upload = _upload(session)
+    upload = _linked_upload(session)
     response = client.post(f"{BASE_URL}/{upload.id}/approve", headers=auth_header)
     assert response.status_code == HTTPStatus.OK
     assert response.get_json()["is_approved"] is True
@@ -172,14 +212,14 @@ def test_approve_upload(session, client, auth_header):
 
 def test_approve_upload_errors(session, client, auth_header):
     """Unknown and not-ready uploads cannot be approved."""
-    pending = _upload(session, status="processing")
+    pending = _linked_upload(session, status="processing")
     assert client.post(f"{BASE_URL}/99999999/approve", headers=auth_header).status_code == HTTPStatus.NOT_FOUND
     assert client.post(f"{BASE_URL}/{pending.id}/approve", headers=auth_header).status_code == HTTPStatus.BAD_REQUEST
 
 
-def test_retry_upload(session, client, auth_header):
+def test_retry_linked_upload(session, client, auth_header):
     """A failed upload is reset and requeued."""
-    upload = _upload(session, status="failed", error_message="x", is_approved=True)
+    upload = _linked_upload(session, status="failed", error_message="x", is_approved=True)
     with patch(JOB) as job:
         response = client.post(f"{BASE_URL}/{upload.id}/retry", headers=auth_header)
 
@@ -190,7 +230,7 @@ def test_retry_upload(session, client, auth_header):
 
 def test_retry_upload_errors(session, client, auth_header):
     """Unknown and non-failed uploads cannot be retried."""
-    ready = _upload(session)
+    ready = _linked_upload(session)
     assert client.post(f"{BASE_URL}/99999999/retry", headers=auth_header).status_code == HTTPStatus.NOT_FOUND
     assert client.post(f"{BASE_URL}/{ready.id}/retry", headers=auth_header).status_code == HTTPStatus.BAD_REQUEST
 
@@ -201,7 +241,7 @@ def test_has_unapproved_uploads_helpers(session, creator):
 
     package = factory_package_model()
     item = factory_item_model(package=package)
-    submission = factory_document_submission_model(item, created_by=creator)
+    submission = factory_document_submission_model(item, created_by=creator, folder="geospatial")
     upload = _upload(session, raw_s3_key=submission.submitted_document.url)
 
     assert GeoService.has_unapproved_uploads(item.id) is True
