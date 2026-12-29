@@ -27,6 +27,7 @@ import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
+  closesUpdateRequestsOnAcknowledgement,
   isNamedSubmissionType,
 } from "@/models/Package";
 import { Box, Grid, Typography } from "@mui/material";
@@ -152,7 +153,9 @@ export default function SubmissionPage() {
         onCancel={() => setCloseModal()}
         hasOpenUpdateRequests={sentUpdateRequests.length > 0}
         openRequestSectionNames={openRequestSectionNames}
-        approvalType={submissionPackage?.type.approval_type}
+        closesUpdateRequests={closesUpdateRequestsOnAcknowledgement(
+          submissionPackage?.type,
+        )}
       />,
     );
   };

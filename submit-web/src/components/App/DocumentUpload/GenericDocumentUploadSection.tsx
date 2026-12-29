@@ -208,6 +208,7 @@ export const GenericDocumentUploadSection: React.FC<
                 maxFiles={section.maxFiles}
                 maxFilesErrorMessage={section.maxFilesErrorMessage}
                 maxSize={sectionMaxSize}
+                multiple={!isGeoSpatialSection}
                 accept={buildAccept(sectionFileTypes)}
               />
             </UploadSectionView>

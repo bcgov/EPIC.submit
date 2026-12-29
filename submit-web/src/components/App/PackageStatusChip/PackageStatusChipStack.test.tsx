@@ -33,7 +33,7 @@ describe("PackageStatusChipStack", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("shows Acknowledged with Ready for Approval after the package is acknowledged", () => {
+  it("shows Acknowledged with Ready for Decision after the package is acknowledged", () => {
     render(
       <PackageStatusChipStack
         submissionPackage={makePackage(["ACKNOWLEDGED", "READY_FOR_APPROVAL"])}
@@ -41,7 +41,7 @@ describe("PackageStatusChipStack", () => {
     );
 
     expect(screen.getByText("Acknowledged")).toBeInTheDocument();
-    expect(screen.getByText("Ready for Approval")).toBeInTheDocument();
+    expect(screen.getByText("Ready for Decision")).toBeInTheDocument();
     expect(
       screen.queryByText("Ready for Acknowledgement"),
     ).not.toBeInTheDocument();

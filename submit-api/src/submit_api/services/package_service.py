@@ -1386,6 +1386,8 @@ class PackageService:  # pylint: disable=too-many-public-methods
                             session.add(submission)
 
             cls._clear_updated_on_acknowledge(package, session)
+            if package.type.closes_update_requests_on_acknowledgement:
+                cls._resolve_update_requests_on_acknowledge(package, session)
 
             if package.type.approval_type == PackageApprovalType.C:
                 package.status = [PackageStatus.ACKNOWLEDGED.value, PackageStatus.READY_FOR_APPROVAL.value]
@@ -1548,6 +1550,24 @@ class PackageService:  # pylint: disable=too-many-public-methods
                 update_request.status = UpdateRequestStatus.ACCEPTED.value
                 update_request.active = False
                 session.add(update_request)
+
+    @staticmethod
+    def _resolve_update_requests_on_acknowledge(package, session):
+        """Close every active update request when a Type A or B package is acknowledged.
+
+        Open requests are withdrawn (CLOSED), as if staff withdrew each one, and answered
+        (pending review) requests are accepted. Either way the request leaves the package, so
+        the "Update Requested" badge goes and the proponent can no longer submit documents.
+        """
+        for update_request in package.update_requests:
+            if update_request.status == UpdateRequestStatus.OPEN.value:
+                update_request.status = UpdateRequestStatus.CLOSED.value
+            elif update_request.status == UpdateRequestStatus.PENDING_REVIEW.value:
+                update_request.status = UpdateRequestStatus.ACCEPTED.value
+            else:
+                continue
+            update_request.active = False
+            session.add(update_request)
 
     @classmethod
     def approve_package(cls, package_id, decision_date=None):

@@ -11,6 +11,9 @@ STAFF_ONLY_NOTE_ACTIONS = frozenset({
     ActivityActionType.NOT_ACCEPTED.value,
 })
 
+# Shown for an acknowledgement. The stored action stays "Acknowledged", so older entries read the same.
+ACKNOWLEDGED_SUBMISSION_RECEIPT = "Acknowledged Submission Receipt"
+
 
 def get_activity_action(action: str, user_type: str) -> str:
     """Map activity log actions based on user type (Proponent/Staff)."""
@@ -74,6 +77,10 @@ def get_activity_action(action: str, user_type: str) -> str:
         ActivityActionType.NOT_ACCEPTED.value: {
             UserType.PROPONENT: ActivityActionType.NOT_ACCEPTED.value,
             UserType.STAFF: ActivityActionType.NOT_ACCEPTED.value,
+        },
+        ActivityActionType.ACKNOWLEDGED.value: {
+            UserType.PROPONENT: ACKNOWLEDGED_SUBMISSION_RECEIPT,
+            UserType.STAFF: ACKNOWLEDGED_SUBMISSION_RECEIPT,
         },
         ActivityActionType.RESUBMISSION_INVITATION.value: {
             UserType.PROPONENT: ActivityActionType.RESUBMISSION_INVITATION.value,
