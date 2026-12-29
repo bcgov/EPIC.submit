@@ -9,14 +9,12 @@ import TypeCSvg from "@/assets/approval_type_svgs/submission-flow-type-c.svg";
 import { useAccount } from "@/store/accountStore";
 import { USER_TYPE } from "@/models/User";
 
-// width and height match each SVG's viewBox: diagrams are never scaled up, and the tooltip
-// knows its height before the image loads, so it can be placed fully on screen.
 const APPROVAL_TYPE_FLOWS: Record<
   SubmissionPackageApprovalType,
   { src: string; width: number; height: number }
 > = {
-  [SubmissionPackageApprovalType.A]: { src: TypeASvg, width: 880, height: 440 },
-  [SubmissionPackageApprovalType.B]: { src: TypeBSvg, width: 960, height: 470 },
+  [SubmissionPackageApprovalType.A]: { src: TypeASvg, width: 1320, height: 660 },
+  [SubmissionPackageApprovalType.B]: { src: TypeBSvg, width: 1440, height: 705 },
   [SubmissionPackageApprovalType.C]: { src: TypeCSvg, width: 1660, height: 490 },
 };
 
@@ -85,7 +83,7 @@ export default function ItemsTableHead({ approvalType }: ItemsTableHeadProps) {
                     sx: {
                       bgcolor: "white",
                       boxSizing: "content-box",
-                      maxWidth: "90vw",
+                      maxWidth: `min(90vw, calc((100vh - 48px) * ${flow.width / flow.height}))`,
                       width: flow.width,
                       p: 1.5,
                       boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.15)",
@@ -102,7 +100,6 @@ export default function ItemsTableHead({ approvalType }: ItemsTableHeadProps) {
                         name: "preventOverflow",
                         options: {
                           boundary: "viewport",
-                          // Also shift vertically, over the icon if needed, to keep the diagram on screen.
                           altAxis: true,
                           tether: false,
                         },
@@ -124,7 +121,6 @@ export default function ItemsTableHead({ approvalType }: ItemsTableHeadProps) {
                     cursor: "pointer",
                   }}
                 >
-                  {/* The circle fills 20/24 of the icon, so 38.4px gives a 32px circle. */}
                   <HelpIcon sx={{ fontSize: "38.4px", color: "#255A90" }} />
                 </Box>
               </Tooltip>
