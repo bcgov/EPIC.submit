@@ -1,4 +1,5 @@
 """Tests for AccountUserService.reactivate_deactivate_user."""
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -188,7 +189,7 @@ class TestReactivateDeactivateUserRevoke:
 class TestReactivateDeactivateUserReactivate:
     """Tests for reactivating a user."""
 
-    def test_reactivate_sets_roles_active(
+    def test_reactivate_recreates_only_last_revoked_roles(
         self,
         mock_account_user,
         mock_validate_permission,
@@ -198,19 +199,27 @@ class TestReactivateDeactivateUserReactivate:
         mock_fetch_status_active,
         mock_fetch_packages,
     ):
-        """Reactivating a user should set all roles to active."""
-        # Set roles to inactive first
-        for role in mock_account_user.all_roles:
+        """Reactivation adds new rows for access closed by the last revoke; closed rows stay closed."""
+        revoked_at = datetime(2026, 12, 1)
+        removed_earlier_at = datetime(2026, 11, 1)
+        role1, role2 = mock_account_user.all_roles
+        for role, ended in ((role1, revoked_at), (role2, removed_earlier_at)):
             role.active = False
+            role.access_end = ended
+        mock_account_user.roles = []
 
         from submit_api.services.account_user_service import AccountUserService
 
-        AccountUserService.reactivate_deactivate_user("user-guid", 99, active=True)
+        with patch("submit_api.services.account_user_service.UserRoleModel") as mock_user_role_model:
+            AccountUserService.reactivate_deactivate_user("user-guid", 99, active=True)
 
-        for role in mock_account_user.all_roles:
-            assert role.active is True
+        mock_user_role_model.create_user_role.assert_called_once()
+        created = mock_user_role_model.create_user_role.call_args.args[0]
+        assert created["original_package_ids"] == role1.original_package_ids
+        assert role1.active is False and role1.access_end == revoked_at
+        assert role2.active is False and role2.access_end == removed_earlier_at
 
-    def test_reactivate_clears_access_end(
+    def test_reactivate_with_active_roles_creates_nothing(
         self,
         mock_account_user,
         mock_validate_permission,
@@ -220,13 +229,13 @@ class TestReactivateDeactivateUserReactivate:
         mock_fetch_status_active,
         mock_fetch_packages,
     ):
-        """Reactivating a user should clear access_end on all roles."""
+        """A user who still has active access gets no extra rows on reactivation."""
         from submit_api.services.account_user_service import AccountUserService
 
-        AccountUserService.reactivate_deactivate_user("user-guid", 99, active=True)
+        with patch("submit_api.services.account_user_service.UserRoleModel") as mock_user_role_model:
+            AccountUserService.reactivate_deactivate_user("user-guid", 99, active=True)
 
-        for role in mock_account_user.all_roles:
-            assert role.access_end is None
+        mock_user_role_model.create_user_role.assert_not_called()
 
     def test_reactivate_sets_user_status_to_active(
         self,
