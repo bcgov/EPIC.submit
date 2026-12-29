@@ -12,8 +12,8 @@ const EMAIL_BODY =
   "The proponent will receive an automated email confirming the EAO has acknowledged receipt of the submission. Once acknowledged, the proponent will no longer be able to submit additional documents.";
 const SEND_BEFORE_BODY =
   "If you need to allow the proponent to resubmit some documents, send an Update Request before acknowledging the submission.";
-const WARNING_SENTENCE =
-  "The following sections have open update requests: Section One, Section Two. Acknowledging the submission will withdraw these requests, and the proponent will no longer be able to submit documents for them.";
+const CLOSE_SENTENCE =
+  "Acknowledging the submission will close these requests, and the proponent will no longer be able to submit documents for them.";
 const TYPE_C_OPEN_REQUESTS_BODY =
   "The proponent will receive an email acknowledging receipt of the submission, but the package will remain open until all open update requests are either withdrawn or until documents are resubmitted and acknowledged.";
 
@@ -24,10 +24,6 @@ const defaultProps = {
   openRequestSectionNames: [],
   closesUpdateRequests: true,
 };
-
-/** Match an element by its full text, even when part of it is wrapped in <strong>. */
-const byFullText = (text: string) => (_: string, element: Element | null) =>
-  element?.tagName === "P" && element.textContent === text;
 
 describe("AcknowledgeSubmissionModal", () => {
   beforeEach(() => {
@@ -53,7 +49,7 @@ describe("AcknowledgeSubmissionModal", () => {
       expect(screen.queryByText("Open Update Requests")).not.toBeInTheDocument();
     });
 
-    it("test_warning_says_requests_will_be_withdrawn", () => {
+    it("test_warning_lists_sections_and_says_requests_will_close", () => {
       render(
         <AcknowledgeSubmissionModal
           {...defaultProps}
@@ -63,9 +59,14 @@ describe("AcknowledgeSubmissionModal", () => {
       );
 
       expect(screen.getByText("Open Update Requests")).toBeInTheDocument();
-      expect(screen.getByText(byFullText(WARNING_SENTENCE))).toBeInTheDocument();
-      expect(screen.getByText("Section One").tagName).toBe("STRONG");
-      expect(screen.getByText("Section Two").tagName).toBe("STRONG");
+      expect(
+        screen.getByText("The following sections have open update requests:"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(["Section One", "Section Two"]);
+      expect(screen.getByText(CLOSE_SENTENCE)).toBeInTheDocument();
+      expect(screen.queryByText(/withdraw these requests/i)).not.toBeInTheDocument();
       expect(screen.getByText(EMAIL_BODY)).toBeInTheDocument();
       expect(screen.getByText(SEND_BEFORE_BODY)).toBeInTheDocument();
       expect(screen.queryByText(TYPE_C_OPEN_REQUESTS_BODY)).not.toBeInTheDocument();
@@ -120,7 +121,7 @@ describe("AcknowledgeSubmissionModal", () => {
       expect(screen.getByText("Open Update Requests")).toBeInTheDocument();
       expect(screen.getByText("Section One")).toBeInTheDocument();
       expect(screen.getByText(TYPE_C_OPEN_REQUESTS_BODY)).toBeInTheDocument();
-      expect(screen.queryByText(/will withdraw these requests/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(CLOSE_SENTENCE)).not.toBeInTheDocument();
     });
   });
 });
