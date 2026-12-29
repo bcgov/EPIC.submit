@@ -528,8 +528,8 @@ describe("EditItemTypeForm: preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview item" }));
 
     const preview = within(screen.getByTestId("preview-content"));
-    expect(preview.getByText("Upload Unsaved label")).toBeInTheDocument();
-    expect(preview.getByText("Upload Supporting Documents")).toBeInTheDocument();
+    expect(preview.getAllByText("Unsaved label").length).toBeGreaterThan(0);
+    expect(preview.getAllByText("Supporting Documents").length).toBeGreaterThan(0);
     expect(mutate).not.toHaveBeenCalled();
   });
 

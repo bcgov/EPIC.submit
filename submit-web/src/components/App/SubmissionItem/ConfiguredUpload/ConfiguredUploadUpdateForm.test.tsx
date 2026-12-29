@@ -83,7 +83,7 @@ describe("ConfiguredUploadUpdateForm", () => {
     expect(screen.getByText("Upload Supporting Documents")).toBeInTheDocument();
     expect(screen.getByTestId("table-engagement_plans")).toHaveAttribute(
       "data-header",
-      "Upload Engagement Plan",
+      "Engagement Plan",
     );
     expect(
       screen.getByTestId("table-engagement_plan_supporting_documents"),

@@ -12,6 +12,7 @@ import {
 import { SubmissionItem } from "@/models/SubmissionItem";
 import { UploadConfig } from "@/models/PackageTypeAdmin";
 import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
+import { defaultTableHeader } from "@/components/App/Configurations/PackageTypes/uploadConfigUtils";
 import { UploadNotConfigured } from "./UploadNotConfigured";
 
 type ConfiguredUploadUpdateFormProps = Readonly<{
@@ -69,7 +70,7 @@ const ConfiguredUploadUpdateBody = ({ config }: { config: UploadConfig }) => {
             <DocumentsTable
               destination={section.destination}
               setIsPendingUpload={setIsPendingUpload}
-              header={section.tableHeader ?? section.label}
+              header={section.tableHeader ?? defaultTableHeader(section.label)}
               acceptedFileTypes={section.acceptedFileTypes}
               maxFileSizeMb={section.maxFileSizeMb}
             />

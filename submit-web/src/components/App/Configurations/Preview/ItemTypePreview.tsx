@@ -19,7 +19,7 @@ import BarTitle, { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
 import { UploadConfig, UploadSection } from "@/models/PackageTypeAdmin";
 import { DEFAULT_ACCEPTED_FILE_TYPES, DEFAULT_MAX_FILE_SIZE_MB } from "@/utils/constants";
 import { getSubmissionItemLabel } from "@/utils";
-import { resolveFolder } from "../PackageTypes/uploadConfigUtils";
+import { defaultTableHeader, resolveFolder } from "../PackageTypes/uploadConfigUtils";
 import {
   SAMPLE_PHASE_NAME,
   SAMPLE_PROJECT_NAME,
@@ -85,7 +85,7 @@ const SectionPreview = ({ section, index }: { section: UploadSection; index: num
   return (
     <Grid size={12}>
       <UploadSectionView
-        heading={`Upload ${label}`}
+        heading={label}
         description={section.description?.trim() || undefined}
         fallbackHelperText={
           <>
@@ -112,8 +112,8 @@ const SectionPreview = ({ section, index }: { section: UploadSection; index: num
       </UploadSectionView>
       <Box sx={{ my: BCDesignTokens.layoutMarginLarge }}>
         <SampleDocumentTable
-          header={section.table_header?.trim() || label}
-          fileName={`${label}.pdf`}
+          header={section.table_header?.trim() || defaultTableHeader(label)}
+          fileName={`${defaultTableHeader(label)}.pdf`}
         />
       </Box>
     </Grid>
