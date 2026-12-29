@@ -139,16 +139,16 @@ function ExpandableRow({ entry, isExpanded, onToggle }: ExpandableRowProps) {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {entry.package_names.map((pkgName, idx) => (
+                    {entry.packages.map((pkg, idx) => (
                       <TableRow key={`${entry.id}-pkg-${idx}`}>
                         <TableCell sx={{ ...bodyCellSx, ...nameCellSx }}>
-                          {pkgName}
+                          {pkg.name}
                         </TableCell>
                         <TableCell sx={bodyCellSx}>
-                          {formatDate(entry.access_start)}
+                          {formatDate(pkg.access_start)}
                         </TableCell>
                         <TableCell sx={bodyCellSx}>
-                          {formatDate(entry.access_end)}
+                          {formatDate(pkg.access_end)}
                         </TableCell>
                       </TableRow>
                     ))}
