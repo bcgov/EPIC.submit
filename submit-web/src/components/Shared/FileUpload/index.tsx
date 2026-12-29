@@ -13,6 +13,7 @@ export type FileUploadProps = {
   maxFiles?: number;
   maxFilesErrorMessage?: string;
   currentFileCount?: number;
+  multiple?: boolean;
 };
 export const FileUpload = ({
   height = "10em",
@@ -29,7 +30,8 @@ export const FileUpload = ({
   maxSize,
   maxFiles,
   maxFilesErrorMessage,
-  currentFileCount
+  currentFileCount,
+  multiple,
 }: FileUploadProps) => {
   return (
     <Uploader
@@ -41,6 +43,7 @@ export const FileUpload = ({
       maxFiles={maxFiles}
       maxFilesErrorMessage={maxFilesErrorMessage}
       currentFileCount={currentFileCount}
+      multiple={multiple}
     >
       <Box sx={{ p: BCDesignTokens.layoutPaddingSmall }}>
         <UploaderIcon />

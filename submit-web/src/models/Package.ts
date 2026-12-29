@@ -79,6 +79,17 @@ export const isNamedSubmissionType = (
   type?.approval_type === SubmissionPackageApprovalType.A &&
   !(type.name && REPORT_RELATED_TYPES.includes(type.name));
 
+/**
+ * Whether acknowledging a package of this type withdraws its open update requests and accepts
+ * answered ones. Acknowledgement is the final review action for approval types A and B; type C
+ * keeps its requests open until approval. Mirrors PackageType.closes_update_requests_on_acknowledgement.
+ */
+export const closesUpdateRequestsOnAcknowledgement = (
+  type?: Partial<Pick<PackageType, "approval_type">> | null,
+): boolean =>
+  type?.approval_type === SubmissionPackageApprovalType.A ||
+  type?.approval_type === SubmissionPackageApprovalType.B;
+
 // These statuses are just for UI purposes, the actual canonical business statuses are PackageStatus
 export type NonCanonicalPackageStatus =
   | "REVISION_REQUIRED"
@@ -295,7 +306,7 @@ export const PACKAGE_STATUS: Record<
   },
   READY_FOR_APPROVAL: {
     value: "READY_FOR_APPROVAL",
-    label: "Ready for Approval",
+    label: "Ready for Decision",
   },
   NOT_APPROVED: {
     value: "NOT_APPROVED",
