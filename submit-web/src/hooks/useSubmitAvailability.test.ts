@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSubmitAvailability } from "./useSubmitAvailability";
-import { SubmissionPackage } from "@/models/Package";
+import { PackageStatus, SubmissionPackage } from "@/models/Package";
 
 const baseWorkPackage: SubmissionPackage = {
   id: 1,
@@ -224,6 +224,44 @@ describe("useSubmitAvailability", () => {
       };
       const { result } = renderHook(() => useSubmitAvailability(pkg));
       expect(result.current.isSubmitDisabled).toBe(false);
+    });
+  });
+
+  describe("Decided packages", () => {
+    it.each<PackageStatus>([
+      "APPROVED",
+      "ACCEPTED",
+      "REJECTED",
+      "NOT_APPROVED",
+      "NOT_ACCEPTED",
+    ])(
+      "returns isSubmitDisabled=true for a %s work package",
+      (status) => {
+        const pkg: SubmissionPackage = { ...baseWorkPackage, status: [status] };
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+    it("returns isSubmitDisabled=true for an approved package with a new pending document", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["APPROVED"],
+        items: [
+          {
+            submissions: [{ is_updated: true, status: "PENDING" }],
+          } as any,
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+    it("returns isSubmitDisabled=true for a completed package", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        completed_on: "2026-02-01T00:00:00Z",
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
     });
   });
 

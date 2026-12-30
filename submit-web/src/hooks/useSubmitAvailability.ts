@@ -1,7 +1,20 @@
 import { useMemo } from "react";
-import { PACKAGE_STATUS, SubmissionPackage } from "@/models/Package";
+import {
+  PACKAGE_STATUS,
+  PackageStatus,
+  SubmissionPackage,
+} from "@/models/Package";
 import { UPDATE_REQUEST_STATUS } from "@/models/UpdateRequest";
 import { SUBMISSION_STATUS } from "@/models/Submission";
+
+// Terminal statuses: the package is closed to further uploads and submissions.
+const CLOSED_STATUSES: PackageStatus[] = [
+  PACKAGE_STATUS.APPROVED.value,
+  PACKAGE_STATUS.ACCEPTED.value,
+  PACKAGE_STATUS.REJECTED.value,
+  PACKAGE_STATUS.NOT_APPROVED.value,
+  PACKAGE_STATUS.NOT_ACCEPTED.value,
+];
 
 interface SubmitAvailability {
   isSubmitDisabled: boolean;
@@ -56,11 +69,16 @@ export function useSubmitAvailability(
   );
 
   const isWorkPackage = Boolean(submissionPackage?.account_project_work);
+  const isPackageClosed =
+    Boolean(submissionPackage?.completed_on) ||
+    CLOSED_STATUSES.some((s) => submissionPackage?.status.includes(s));
 
   const isSubmitDisabled = useMemo(() => {
     // Once acknowledged (or withdrawn), only an open update request allows a
     // resubmission, even when new documents were added. Mirrors the backend.
     if (isPackageWithdrawn) return true;
+    // Decided or completed packages accept no further uploads or submissions.
+    if (isPackageClosed) return true;
     if (isPackageAcknowledged && openRequests.length === 0) return true;
 
     if (hasUpdatedItems) return false;
@@ -82,6 +100,7 @@ export function useSubmitAvailability(
     openRequests.length,
     isPackageAcknowledged,
     isPackageWithdrawn,
+    isPackageClosed,
     hasUpdatedItems,
     isWorkPackage,
   ]);
