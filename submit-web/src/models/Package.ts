@@ -411,9 +411,8 @@ export const isPackageWithdrawn = (
 
 /**
  * Whether staff may still send an update request on the package. A withdrawn package is closed, and an
- * acknowledged package of approval
- * type A or B is locked, so Request Update is not offered. Mirrors the API check in
- * PackageService._get_and_validate_package_for_update_request.
+ * acknowledged package of approval type A or B is locked, so Request Update is not offered. Mirrors the
+ * API check in PackageService._get_and_validate_package_for_update_request.
  */
 export const canRequestUpdate = (
   submissionPackage?: Pick<SubmissionPackage, "status" | "type"> | null,
