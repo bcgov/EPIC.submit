@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditAccessLevelModal } from "./EditAccessLevelModal";
 import { AccountUserWithRole } from "@/models/AccountUser";
@@ -126,7 +126,7 @@ describe("EditAccessLevelModal", () => {
 
     // When the role is PROJECT_ADMIN (all), the dropdown should not be visible
     // and projects should not be rendered as chips
-    expect(screen.queryByText("Which Project(s) would you like to assign this user to?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Which project(s) would you like to assign this user to?")).not.toBeInTheDocument();
   });
 
   it("does not disable other role options when Revoke Access is selected", async () => {
@@ -250,6 +250,129 @@ describe("EditAccessLevelModal", () => {
 
       await waitFor(() => {
         expect(mockUpdateStatus).toHaveBeenCalledWith({ active: false });
+      });
+    });
+  });
+
+  describe("Collaborator - All Submissions in Project(s) (SUBMISSION_ADMIN)", () => {
+    it("reveals the project selector when SUBMISSION_ADMIN is the effective role", () => {
+      // SUBMISSION_ADMIN scoped to projects 1 and 3
+      const userData = buildUserData(USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN, [1, 3]);
+
+      render(<EditAccessLevelModal userData={userData} />);
+
+      expect(
+        screen.getByText(
+          "Which project(s) would you like to assign this user to?",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("prepopulates project_ids from the collaborator's current projects", async () => {
+      const userData = buildUserData(USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN, [1, 3]);
+
+      render(<EditAccessLevelModal userData={userData} />);
+
+      // Selected projects render as chips
+      await waitFor(() => {
+        expect(screen.getByText("Project Alpha")).toBeInTheDocument();
+      });
+      expect(screen.getByText("Project Gamma")).toBeInTheDocument();
+      // Unselected project must not be preselected
+      expect(screen.queryByText("Project Beta")).not.toBeInTheDocument();
+    });
+
+    it("sends only the selected account_project_ids on save (not all projects)", async () => {
+      const userData = buildUserData(USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN, [1, 3]);
+
+      render(<EditAccessLevelModal userData={userData} />);
+
+      // Wait for prefill so the form holds projects 1 and 3
+      await waitFor(() => {
+        expect(screen.getByText("Project Alpha")).toBeInTheDocument();
+      });
+
+      const saveButton = screen.getByRole("button", { name: /save/i });
+      await userEvent.click(saveButton);
+
+      await waitFor(() => {
+        expect(mockUpdateRole).toHaveBeenCalledWith(
+          expect.objectContaining({
+            role_name: USER_MANAGEMENT_ROLE.SUBMISSION_ADMIN,
+            account_project_ids: [1, 3],
+          }),
+        );
+      });
+    });
+  });
+
+  describe("specific submissions picker", () => {
+    const accountPackagesData = [
+      {
+        project_id: "102",
+        packages: [{ id: 3, name: "Shared Plan", original_package_id: 33 }],
+      },
+      {
+        project_id: "101",
+        packages: [{ id: 1, name: "Shared Plan", original_package_id: 11 }],
+      },
+    ];
+
+    const buildContributorUser = (
+      originalPackageIds: number[],
+    ): AccountUserWithRole => ({
+      id: 10,
+      account_id: 1,
+      full_name: "Test User",
+      work_email_address: "test@example.com",
+      status: "ACTIVE",
+      roles: [
+        {
+          account_project_id: 1,
+          account_user_id: 10,
+          package_ids: [],
+          original_package_ids: originalPackageIds,
+          package_names: [],
+          role_id: 1,
+          role_name: USER_MANAGEMENT_ROLE.SPECIFIC_SUBMISSION_CONTRIBUTOR,
+          permissions: [],
+        },
+      ],
+      invitation_id: 1,
+      user_id: 100,
+    });
+
+    beforeEach(() => {
+      mockAccountPackages.mockReturnValue(accountPackagesData);
+      mockAccountProjects.mockReturnValue(accountProjectsData);
+    });
+
+    it("renders submission options as 'Project: Submission Name' sorted by project", async () => {
+      render(<EditAccessLevelModal userData={buildContributorUser([])} />);
+
+      const combobox = screen.getByRole("combobox");
+      combobox.focus();
+      await userEvent.keyboard("{ArrowDown}");
+
+      const listbox = await screen.findByRole("listbox");
+      const optionLabels = within(listbox)
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+
+      expect(optionLabels).toEqual([
+        "Project Alpha: Shared Plan",
+        "Project Beta: Shared Plan",
+      ]);
+    });
+
+    it("renders a pre-selected submission chip in 'Project: Submission Name' format", async () => {
+      // original_package_id 11 belongs to project 101 (Project Alpha).
+      render(<EditAccessLevelModal userData={buildContributorUser([11])} />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText("Project Alpha: Shared Plan"),
+        ).toBeInTheDocument();
       });
     });
   });

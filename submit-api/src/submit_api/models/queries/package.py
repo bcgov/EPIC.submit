@@ -21,7 +21,7 @@ from submit_api.models.package import Package as PackageModel
 from submit_api.models.package import PackageStatus
 from submit_api.models.package_version import PackageVersion
 from submit_api.models.package_item_type import PackageItemType
-from submit_api.models.submission import SubmissionStatus, SubmissionType
+from submit_api.models.submission import SubmissionStatus, SubmissionType, is_virus_rejected
 
 
 # pylint: disable=too-few-public-methods
@@ -42,6 +42,9 @@ class PackageQueries:
                 func.max(PackageVersion.id).label(
                     "latest_version_id")  # Get the latest version_id
             )
+            # Deleted packages never count as the latest version
+            .join(PackageModel, PackageModel.version_id == PackageVersion.id)
+            .filter(PackageModel.is_deleted.is_(False))
             # Group by original_package_id
             .group_by(PackageVersion.original_package_id)
             .subquery()
@@ -66,6 +69,7 @@ class PackageQueries:
                   # Only fetch packages with the latest version_id
                   PackageModel.version_id == latest_versions_subquery.c.latest_version_id, isouter=True)
             .filter(AccountProject.account_id == account_id,
+                    PackageModel.is_deleted.is_(False),
                     db.or_(
                         PackageModel.version_id == latest_versions_subquery.c.latest_version_id,
                         PackageModel.version_id is None
@@ -222,6 +226,9 @@ class PackageItemQueries:
                         else item.status
                         for item in items]
 
+        if ItemStatus.PROVIDED.value in all_statuses:
+            return [PackageStatus.PROVIDED.value]
+
         # Get required item statuses for completion/submission checks
         required_statuses = cls._get_required_item_statuses(items)
 
@@ -297,30 +304,28 @@ class PackageSubmissionQueries:
         statuses: set[SubmissionStatus],
         approval_type: PackageApprovalType | None = None
     ):
-        """Add VERIFIED when all docs are VERIFIED, or are some combination of VERIFIED and ACKNOWLEDGED."""
+        """Add the all-documents-verified status.
+
+        When all docs are VERIFIED, or are some combination of VERIFIED and ACKNOWLEDGED:
+        - Types B and C: READY_FOR_ACKNOWLEDGEMENT on its own (no VERIFIED chip), since
+          the package can now be acknowledged.
+        - Type A (and packages without an approval type): VERIFIED, its terminal status.
+        """
         if (
             statuses == {SubmissionStatus.VERIFIED.value} or
             statuses == {SubmissionStatus.VERIFIED.value, SubmissionStatus.ACKNOWLEDGED.value}
         ):
-            aggregated_statuses.append(PackageStatus.VERIFIED.value)
-            # For Type A packages, we don't need to move to pending acknowledgement
-            if approval_type != PackageApprovalType.A:
-                aggregated_statuses.append(PackageStatus.PENDING_ACKNOWLEDGEMENT.value)
-
-    @classmethod
-    def _add_ready_for_acknowledgement_status(
-        cls, aggregated_statuses, statuses: set[SubmissionStatus]
-    ):
-        """Add READY_FOR_ACKNOWLEDGEMENT when all docs are acknowledged."""
-        if statuses == {SubmissionStatus.ACKNOWLEDGED.value}:
-            aggregated_statuses.append(PackageStatus.READY_FOR_ACKNOWLEDGEMENT.value)
+            if approval_type in (PackageApprovalType.B, PackageApprovalType.C):
+                aggregated_statuses.append(PackageStatus.READY_FOR_ACKNOWLEDGEMENT.value)
+            else:
+                aggregated_statuses.append(PackageStatus.VERIFIED.value)
 
     @classmethod
     def aggregate_submission_statuses(cls, package) -> list[str]:
         """Derive package display status(es) from the aggregate state of its submissions and update requests.
 
         This handles the logic for Type A/B/C staged workflows up to
-        READY_FOR_ACKNOWLEDGEMENT status, as further package status changes are done at
+        VERIFIED status, as further package status changes are done at
         the package level and do not require aggregated submission statuses.
 
         For packages without an approval_type (e.g. Additional Information, which has
@@ -337,14 +342,22 @@ class PackageSubmissionQueries:
             s for item in package.items
             for s in item.submissions
             if s.active and not s.deleted and s.type == SubmissionType.DOCUMENT
+            # Documents EAO staff uploaded on behalf of the holder never take part in the
+            # verification workflow, so they must not hold the package in a partly verified state.
+            and not getattr(s, 'is_eao_uploaded', False)
         ]
         # If no submissions, return NEW status
         if not submissions:
             return [PackageStatus.NEW.value]
 
+        # A document the virus scan rejected is treated as if it did not exist, so it
+        # must not hold the package back from being verified or acknowledged.
         statuses = {s.status.value if isinstance(s.status, SubmissionStatus)
                     else s.status
-                    for s in submissions}
+                    for s in submissions
+                    if not is_virus_rejected(s)}
+        # Unsubmitted (PENDING) documents are invisible to staff and must not block verification.
+        statuses.discard(SubmissionStatus.PENDING.value)
 
         aggregated_statuses = []
 
@@ -357,7 +370,6 @@ class PackageSubmissionQueries:
         elif approval_type in [PackageApprovalType.B, PackageApprovalType.C]:
             cls._add_internal_verification_status(aggregated_statuses, statuses)
             cls._add_verified_status(aggregated_statuses, statuses, approval_type=approval_type)
-            cls._add_ready_for_acknowledgement_status(aggregated_statuses, statuses)
 
         else:
             # Still apply verification progression so status doesn't fall through

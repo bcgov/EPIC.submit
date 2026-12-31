@@ -18,6 +18,7 @@ class StaffUserWorkSchema(Schema):
     staff_user_id = fields.Int(data_key="staff_user_id")
     work_id = fields.Int(data_key="work_id")
     is_active = fields.Bool(data_key="is_active")
+    role = fields.Str(data_key="role", allow_none=True)
     work = fields.Nested('TrackWorkSchema', data_key="work")
 
 
@@ -60,6 +61,7 @@ class StaffWorkRoleResponseSchema(Schema):
     full_name = fields.Method('get_full_name', data_key="full_name")
     staff_user_id = fields.Int(data_key="staff_user_id")
     is_active = fields.Bool(data_key="is_active")
+    role = fields.Str(data_key="role", allow_none=True)
 
     @staticmethod
     def get_email(obj):

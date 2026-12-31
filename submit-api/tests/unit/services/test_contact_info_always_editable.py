@@ -76,7 +76,7 @@ class TestValidatePackageNotAcknowledged:
     @patch("submit_api.services.submission.ItemModel")
     def test_contact_info_editable_when_package_acknowledged(self, mock_item_model):
         """Contact info on the latest version is editable even when acknowledged with no requests."""
-        package = _package(status=[PackageStatus.ACKNOWLEDGED.value], is_latest=True)
+        package = _package(status=[PackageStatus.ACKNOWLEDGED], is_latest=True)
         mock_item_model.find_by_id.return_value = _item(CONTACT, package)
 
         # Should not raise

@@ -9,6 +9,7 @@ import { useAccount } from "@/store/accountStore";
 import { Box, Stack } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import { StatusChip, StatusChipTheme } from "@/components/Shared/StatusChip";
 import { BCDesignTokens } from "epic.theme";
 import { ReactNode, useMemo } from "react";
@@ -28,6 +29,7 @@ const statusMap: Record<string, StyleProps> = {
   },
   APPROVED: { label: "Approved", theme: "success" },
   REVIEWED: { label: "Reviewed", theme: "success" },
+    PROVIDED: { label: "Provided", theme: "success" },
   ACCEPTED: { label: "Accepted", theme: "success" },
   SATISFIED: { label: "Satisfied", theme: "success" },
   NO_REVISION_REQUIRED: {
@@ -74,6 +76,15 @@ const statusMap: Record<string, StyleProps> = {
       />
     ),
   },
+  NEW_DOCUMENT: {
+    label: "New Document",
+    theme: "info",
+    icon: (
+      <NoteAddOutlinedIcon
+        sx={{ fontSize: "16px", color: BCDesignTokens.themeBlue100 }}
+      />
+    ),
+  },
   REQUESTED_BY_EAO: {
     label: "Requested by EAO",
     theme: "info",
@@ -103,7 +114,7 @@ const statusMap: Record<string, StyleProps> = {
     theme: "warning",
   },
 
-  NEW_SUBMISSION: { label: "New Submission", theme: "decision" },
+  NEW_SUBMISSION: { label: "New Submission", theme: "purple" },
   NEW: { label: "New", theme: "decision" },
 
   AWAITING_MANAGER_APPROVAL: {
@@ -126,6 +137,11 @@ const statusMap: Record<string, StyleProps> = {
   UPDATED: { label: "Updated", theme: "purple" },
   NOT_APPLICABLE: { label: "Not Applicable", theme: "neutral" },
   NOT_APPROVED: { label: "Not Approved", theme: "danger" },
+
+  // A document EAO staff uploaded on behalf of the Regulated Party. Rendered as
+  // a grey badge on both the report document row and the Reports card; it never
+  // carries a verify/acknowledge state.
+  UPLOADED_BY_EAO: { label: "Uploaded by EAO", theme: "neutral" },
 };
 
 type SubmissionStatusChipProps = Readonly<{
@@ -182,12 +198,11 @@ export const SubmissionStatusChipStack = ({
       <Stack
         direction="column"
         spacing={1}
-        width={"fit-content"}
-        alignItems={"flex-start"}
         sx={{
-          margin: 0,
-        }}
-      >
+          width: "fit-content",
+          alignItems: "flex-start",
+          margin: 0
+        }}>
         {!hideStatus && status && <SubmissionStatusChip status={status} />}
         {isFlaggedForUpdate && (
           <SubmissionStatusChip

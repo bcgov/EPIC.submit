@@ -28,6 +28,22 @@ class CreatedItemTypeSchema(Schema):
     )
 
 
+class PackageTypePhaseResponseSchema(Schema):
+    """Schema for a phase of a package type in the creation/update response."""
+
+    class Meta:  # pylint: disable=too-few-public-methods
+        """Exclude unknown fields in the deserialized output."""
+
+        unknown = EXCLUDE
+
+    id = fields.Int(required=True, metadata={"description": "Track phase ID"})
+    name = fields.Str(required=True, metadata={"description": "Phase display name"})
+    sort_order = fields.Int(required=False, allow_none=True, metadata={"description": "Order in the workflow"})
+    enable_submit = fields.Boolean(required=True, metadata={"description": "Whether the phase accepts submissions"})
+    is_start = fields.Boolean(required=True, metadata={"description": "Whether this is the start phase"})
+    is_end = fields.Boolean(required=True, metadata={"description": "Whether this is the end phase"})
+
+
 class PackageTypeResponseSchema(Schema):
     """Schema for package type creation/update response."""
 
@@ -48,15 +64,15 @@ class PackageTypeResponseSchema(Schema):
         required=False,
         metadata={"description": "Display title for the package type"}
     )
-    phase_id = fields.Int(
+    phases = fields.List(
+        fields.Nested(PackageTypePhaseResponseSchema),
         required=False,
-        allow_none=True,
-        metadata={"description": "Associated phase ID from track_phases table (null for package types without phase)"}
+        metadata={"description": "Phases the package type can be submitted in, in workflow order"}
     )
-    phase_name = fields.Str(
+    phase_label = fields.Str(
         required=False,
         allow_none=True,
-        metadata={"description": "Display name of the phase (null for package types without phase)"}
+        metadata={"description": "Text shown to the proponent for the phase range"}
     )
     ea_act_name = fields.Str(
         required=False,

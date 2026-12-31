@@ -1,8 +1,14 @@
 """Service for submission management."""
+from datetime import datetime
+
 from flask import current_app
 
+from submit_api.auth import jwt
+from submit_api.models.account_project import AccountProject
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.enums.item_status import ItemStatus
-from submit_api.exceptions import BadRequestError
+from submit_api.exceptions import BadRequestError, PermissionDeniedError, UnprocessableEntityError
+from submit_api.models.user import UserType
 from submit_api.models import Item as ItemModel, Package as PackageModel, User as UserModel
 from submit_api.models.item_type import SubmissionItemType
 from submit_api.models.package import PackageStatus
@@ -11,17 +17,33 @@ from submit_api.models.db import db, session_scope
 from submit_api.models.geo_data_upload import GeoDataUpload
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.models.package_item_type import PackageItemType
-from submit_api.enums.package_type import PackageApprovalType
+from submit_api.enums.package_type import PackageApprovalType, PackageTypeEnum, REPORT_RELATED_TYPES
 from submit_api.models.queries.package import PackageSubmissionQueries
-from submit_api.models.submission import Submission as SubmissionModel, SubmissionType, \
-    SubmissionStatus, ALLOWED_TRANSITIONS
+from submit_api.models.submission import (
+    MAIN_DOCUMENT_SORT_ORDER,
+    SUPPORTING_DOCUMENT_SORT_ORDER,
+    Submission as SubmissionModel,
+    SubmissionType,
+    SubmissionStatus,
+    ALLOWED_TRANSITIONS,
+    is_virus_rejected,
+)
 from submit_api.services import authorization
 from submit_api.services.document_service_client import DocumentServiceClient
 from submit_api.services.geo import GeoService
 from submit_api.services.item_service import ItemService
 from submit_api.services.submission.submission_creator_factory import (
     DocumentSubmissionCreator, FormSubmissionCreator, SubmissionCreatorFactory)
+from submit_api.utils.submission_validation import MISSING_SECTION_FILE_MESSAGE
+from submit_api.utils.constants import BC_TIMEZONE
 from submit_api.utils.token_info import TokenInfo
+
+# Item statuses a client may send when creating or editing a submission.
+CLIENT_SETTABLE_ITEM_STATUSES = frozenset({
+    ItemStatus.NEW.value,
+    ItemStatus.PARTIALLY_COMPLETED.value,
+    ItemStatus.COMPLETED.value,
+})
 
 
 class SubmissionService:
@@ -47,25 +69,106 @@ class SubmissionService:
             raise ValueError("Submission not found.")
         return submission
 
+    @staticmethod
+    def _should_flag_is_updated(item):
+        """Return True when a change to this item should flag its submission as updated.
+
+        A submission is "updated" (and therefore eligible for the New Version /
+        New Document badges) only when the change happens after the package it
+        belongs to has already been submitted (``submitted_on`` set) - e.g.
+        documents added/replaced in response to an update request.
+
+        The package version number is deliberately not considered. A later
+        version (withdrawal, rejection, staff- or holder-created new version)
+        is a new, empty package: everything uploaded to it before its own first
+        submission is a first upload, not an update.
+        """
+        if not item or not item.package:
+            return False
+        return bool(item.package.submitted_on)
+
+    @staticmethod
+    def _local_today():
+        """Return today's date in BC Pacific Time."""
+        return datetime.now(BC_TIMEZONE).date()
+
+    @classmethod
+    def _require_eao_report_upload_access(cls):
+        """Allow only MPT Staff / MPT Manager (or full_access) staff users; otherwise 403."""
+        # pylint: disable=import-outside-toplevel
+        from submit_api.services.package_access_control import PackageAccessControl
+
+        user = UserModel.get_by_guid(TokenInfo.get_username())
+        if not user or user.type != UserType.STAFF \
+                or not PackageAccessControl.has_report_eao_upload_role():
+            raise PermissionDeniedError("You do not have permission to add documents on behalf of the holder.")
+
+    @classmethod
+    def _validate_eao_upload(cls, item_id, request_data):
+        """Validate an EAO upload of a report/notification document.
+
+        Raises PermissionDeniedError (403) without an MPT role, and UnprocessableEntityError
+        (422) for a non-report package, a non-document submission, or a missing/future date.
+        """
+        cls._require_eao_report_upload_access()
+        item = ItemModel.find_by_id(item_id)
+        package_type = item.package.type.name if item and item.package and item.package.type else None
+        if package_type not in REPORT_RELATED_TYPES:
+            raise UnprocessableEntityError("Documents can only be added on behalf of the holder to reports.")
+        if request_data.get("type") != SubmissionType.DOCUMENT.value:
+            raise UnprocessableEntityError("Only documents can be added on behalf of the holder.")
+        received_date = request_data.get("received_date")
+        if not received_date:
+            raise UnprocessableEntityError("Please enter the date the EAO received the document.")
+        if received_date > cls._local_today():
+            raise UnprocessableEntityError("The date received cannot be in the future.")
+
+    @classmethod
+    def _build_document_submission_data(cls, request_data, is_eao_upload):
+        """Build the document creation data, never trusting client-supplied EAO flags."""
+        submission_data = {
+            key: value for key, value in (request_data.get("data") or {}).items()
+            if key not in ("is_eao_uploaded", "received_date", "status")
+        }
+        # Carry the priority into creation so every document starts with its final order.
+        submission_data["sort_order"] = request_data.get("sort_order", SUPPORTING_DOCUMENT_SORT_ORDER)
+        if is_eao_upload:
+            submission_data["is_eao_uploaded"] = True
+            submission_data["received_date"] = request_data.get("received_date")
+        return submission_data
+
     @classmethod
     def create_submission(cls, item_id, request_data):
         """Create a new submission."""
-        cls._check_assigned_on_package(item_id)
-        cls._validate_package_not_acknowledged(item_id)
+        item = cls._check_assigned_on_package(item_id)
+        if item.package.is_other_reports is True:
+            raise BadRequestError("Other Reports documents must be filed together as a submission.")
+        is_eao_upload = bool(request_data.get("is_eao_upload"))
+        if is_eao_upload:
+            cls._validate_eao_upload(item_id, request_data)
+        else:
+            if request_data.get("received_date"):
+                raise UnprocessableEntityError("A received date is only allowed for documents added by the EAO.")
+            cls._validate_package_not_acknowledged(item_id)
+            cls._validate_client_item_status(request_data.get("status"))
         is_geospatial = False
         with session_scope() as session:
             submission_type = request_data.get("type")
             submission_creator = cls.make_submission_creator(submission_type)
 
             submission_data = request_data.get("data")
+            if submission_type == SubmissionType.DOCUMENT.value:
+                submission_data = cls._build_document_submission_data(request_data, is_eao_upload)
             submission = submission_creator.create(item_id, submission_data, session)
 
-            status = request_data.get("status")
-            cls.update_submission_item_status(item_id, status, session)
+            if not is_eao_upload:
+                cls.update_submission_item_status(item_id, request_data.get("status"), session)
 
-            # Set is_updated flag on the submission only if package has already been submitted
+            # Flag the submission as updated when the change happens within an
+            # already-submitted package (see _should_flag_is_updated).
+            # EAO uploads are final, so they are never flagged as updated.
             item = ItemModel.find_by_id(item_id)
-            if item and item.package.submitted_on:
+            if not is_eao_upload and cls._should_flag_is_updated(item):
                 submission.is_updated = True
                 session.add(submission)
 
@@ -79,13 +182,20 @@ class SubmissionService:
 
         return submission
 
+    @staticmethod
+    def _require_editable_document(package):
+        """Keep a filing intact until staff move the whole filing to a listed package."""
+        if package.is_other_reports is True:
+            raise BadRequestError("Documents in Other Reports & Recurring Submissions can't be deleted or replaced.")
+
     @classmethod
     def replace_submission(cls, submission_id, request_data):
         """Create a new submission."""
         submission = cls.get_submission_by_id(submission_id)
         cls._check_assigned_on_package(submission.item_id)
         cls._validate_package_not_acknowledged(submission.item_id)
-        cls._validate_package_is_open(submission.id)
+        package = cls._validate_package_is_open(submission.id)
+        cls._require_editable_document(package)
         submission_type = request_data.get("type")
         submission_creator = cls.make_submission_creator(submission_type)
         submission_data = request_data.get("data")
@@ -101,10 +211,11 @@ class SubmissionService:
 
         new_submission = submission_creator.replace(submission_id, submission_data)
 
-        # Set is_updated flag on the submission only if package has already been submitted
+        # Flag the submission as updated when the change happens within an
+        # already-submitted package (see _should_flag_is_updated).
         with session_scope() as session:
             item = ItemModel.find_by_id(new_submission.item_id)
-            if item and item.package.submitted_on:
+            if cls._should_flag_is_updated(item):
                 new_submission.is_updated = True
                 session.add(new_submission)
 
@@ -121,7 +232,8 @@ class SubmissionService:
         """Move an existing submission document."""
         submission = cls.get_submission_by_id(submission_id)
         cls._check_assigned_on_package(submission.item_id)
-        cls._validate_package_is_open(submission.id)
+        package = cls._validate_package_is_open(submission.id)
+        cls._require_editable_document(package)
         submission_type = request_data.get("type")
         submission_creator = cls.make_submission_creator(submission_type)
         submission_data = request_data.get("data")
@@ -159,6 +271,7 @@ class SubmissionService:
     @classmethod
     def edit_submission_form(cls, submission_id, request):
         """Edit a submission form."""
+        cls._validate_client_item_status(request.get("status"))
         with session_scope() as session:
             submission = cls.get_submission_by_id_and_validate_edit(submission_id)
             cls._check_assigned_on_package(submission.item_id)
@@ -170,11 +283,27 @@ class SubmissionService:
             SubmissionService.update_submission_item_status(item_id, status, session)
             return submission
 
+    @staticmethod
+    def validate_other_report_verification(submission, status):
+        """Only staff with report edit access can verify an Entity filing."""
+        user = UserModel.get_by_guid(TokenInfo.get_username())
+        project = AccountProject.find_by_id(submission.item.package.account_project_id)
+        if not user or user.type != UserType.STAFF or not authorization.can_view_other_reports(user, project) or not (
+            jwt.contains_role([EpicSubmitRole.EAO_EDIT.value, EpicSubmitRole.FULL_ACCESS.value])
+        ):
+            raise PermissionDeniedError("Staff report verification access is required.")
+        if submission.is_eao_uploaded or status != SubmissionStatus.VERIFIED.value:
+            raise BadRequestError("Only Entity documents can be verified in Other Reports.")
+
     @classmethod
     def update_submission_status(cls, submission_id, status):
         """Update the status of the submission."""
         with session_scope() as session:
             submission = cls.get_submission_by_id(submission_id)
+            # A withdrawn package is closed: staff can no longer verify, acknowledge or undo a document.
+            submission.item.package.ensure_not_withdrawn()
+            if submission.item.package.is_other_reports is True:
+                cls.validate_other_report_verification(submission, status)
             existing_status = submission.status
             if existing_status != status:
                 # Resolve the approval type from the submission's package
@@ -194,7 +323,20 @@ class SubmissionService:
                 # Validate state transition
                 cls._validate_submission_status_transition(approval_type, existing_status, SubmissionStatus[status])
 
+                # A document the virus scan rejected cannot be verified or acknowledged.
+                # Reverting to SUBMITTED stays allowed for one verified before the scan finished.
+                if is_virus_rejected(submission) and SubmissionStatus[status] in (
+                    SubmissionStatus.VERIFIED, SubmissionStatus.ACKNOWLEDGED
+                ):
+                    raise BadRequestError("This document was rejected by the virus scan and cannot be verified.")
+
                 submission.status = status
+
+                # Clear the New Version / New Document badge once a staff member
+                # verifies or acknowledges the document. The badge is driven by
+                # is_updated, so resetting it here hides the badge after review.
+                if SubmissionStatus[status] in (SubmissionStatus.VERIFIED, SubmissionStatus.ACKNOWLEDGED):
+                    submission.is_updated = False
 
                 session.add(submission)
                 session.flush()
@@ -225,6 +367,17 @@ class SubmissionService:
                 f"Valid transitions: {sorted(s.value for s in allowed)}"
             )
 
+    @staticmethod
+    def _validate_client_item_status(status):
+        """Reject item statuses a client may not set.
+
+        Clients only move an item through the completion flow. Review and staff
+        outcomes (PROVIDED, APPROVED, ...) are set by their own services.
+        """
+        if status and status not in CLIENT_SETTABLE_ITEM_STATUSES:
+            current_app.logger.warning(f"Rejected client-supplied item status {status!r}.")
+            raise BadRequestError("This status cannot be set on a submission item.")
+
     @classmethod
     def update_submission_item_status(cls, item_id, status, session):
         """Update the status of the submission item."""
@@ -233,7 +386,7 @@ class SubmissionService:
 
         # Validate required document submissions before marking as COMPLETED
         if status == ItemStatus.COMPLETED.value:
-            cls._validate_required_document_submission(item_id)
+            cls._validate_required_document_submission(item_id, session)
             cls._validate_geospatial_uploads_approved(item_id)
 
         ItemService.update_submission_item_status(item_id, status, session)
@@ -253,8 +406,8 @@ class SubmissionService:
             )
 
     @classmethod
-    def _validate_required_document_submission(cls, item_id):
-        """Validate that required document items have at least one document submission."""
+    def _validate_required_document_submission(cls, item_id, session):
+        """Require a main document before completing a required document item."""
         # Get the item with its relationships
         item = ItemModel.find_by_id(item_id)
         if not item:
@@ -278,17 +431,19 @@ class SubmissionService:
         if item.type.submission_method != SubmissionMethod.DOCUMENT_UPLOAD:
             return
 
-        # Check if there's at least one active submission with a document
-        has_document_submission = any(
-            submission.type == SubmissionType.DOCUMENT and
-            submission.submitted_document_id is not None
-            for submission in item.submissions
-        )
+        # Query the session so a main file created earlier in this same request counts.
+        has_main_document_submission = session.query(SubmissionModel).filter_by(
+            item_id=item_id,
+            type=SubmissionType.DOCUMENT,
+            active=True,
+            deleted=False,
+            sort_order=MAIN_DOCUMENT_SORT_ORDER,
+        ).filter(
+            SubmissionModel.submitted_document_id.isnot(None)
+        ).first() is not None
 
-        if not has_document_submission:
-            raise BadRequestError(
-                f"Cannot mark item as COMPLETED. Required documents are missing for '{item.type.name}'."
-            )
+        if not has_main_document_submission:
+            raise BadRequestError(MISSING_SECTION_FILE_MESSAGE)
 
     @classmethod
     def delete_submission(cls, submission_id):
@@ -297,17 +452,23 @@ class SubmissionService:
         if not submission:
             raise ValueError("Submission not found.")
         cls._check_assigned_on_package(submission.item_id)
-        cls._validate_package_not_acknowledged(submission.item_id)
-        cls._validate_package_is_open(submission.id)
+        if submission.is_eao_uploaded:
+            # Used to undo a partly saved EAO upload; only the roles that can add can remove.
+            cls._require_eao_report_upload_access()
+        else:
+            cls._validate_package_not_acknowledged(submission.item_id)
+        package = cls._validate_package_is_open(submission.id)
+        cls._require_editable_document(package)
 
         url_to_delete = None
         if submission.type == SubmissionType.DOCUMENT and submission.submitted_document:
             if submission.submitted_document.folder == 'geospatial':
                 url_to_delete = submission.submitted_document.url
 
-        # Set is_updated flag on the submission before deleting (only if package has been submitted)
+        # Flag the submission as updated before deleting when the change happens
+        # within an already-submitted package (see _should_flag_is_updated).
         item = ItemModel.find_by_id(submission.item_id)
-        if item and item.package.submitted_on:
+        if cls._should_flag_is_updated(item):
             submission.is_updated = True
             db.session.add(submission)
             db.session.commit()
@@ -352,12 +513,14 @@ class SubmissionService:
         if not submission:
             raise ValueError("Submission not found.")
         cls._validate_package_not_acknowledged(submission.item_id)
-        cls._validate_package_is_open(submission.id)
+        package = cls._validate_package_is_open(submission.id)
+        cls._require_editable_document(package)
 
-        # Set is_updated flag on the submission before soft deleting (only if package has been submitted)
+        # Flag the submission as updated before soft deleting when the change happens
+        # within an already-submitted package (see _should_flag_is_updated).
         with session_scope() as session:
             item = ItemModel.find_by_id(submission.item_id)
-            if item and item.package.submitted_on:
+            if cls._should_flag_is_updated(item):
                 submission.is_updated = True
                 session.add(submission)
 
@@ -385,7 +548,10 @@ class SubmissionService:
         if not item:
             raise ValueError("Item not found.")
         authorization.has_access_to_package(item.package_id)
+        if item.package:
+            item.package.ensure_not_archived()
         cls._authorize_staff_contact_info_edit(item)
+        return item
 
     @staticmethod
     def _authorize_staff_contact_info_edit(item):
@@ -397,7 +563,6 @@ class SubmissionService:
         """
         # pylint: disable=import-outside-toplevel
         from submit_api.enums.package_operation import PackageOperation
-        from submit_api.models.user import UserType
         from submit_api.services.package_access_control import PackageAccessControl
 
         if not SubmissionService._is_always_editable_item(item):
@@ -426,6 +591,7 @@ class SubmissionService:
         """Validate if the package is open."""
         if not submission_package:
             submission_package = cls.get_package_by_submission_id(submission_id)
+        submission_package.ensure_not_archived()
         if submission_package.completed_on:
             raise ValueError("Package is already completed.")
         return submission_package
@@ -517,9 +683,18 @@ class SubmissionService:
             raise BadRequestError("Cannot add documents to a rejected package")
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError("Cannot add documents to a not approved package")
+        if PackageStatus.NOT_ACCEPTED in package.status:
+            raise BadRequestError("Cannot add documents to a not accepted package")
+        if (package.type and package.type.name == PackageTypeEnum.REVISED_APPLICATION.value
+                and PackageStatus.ACCEPTED in package.status):
+            raise BadRequestError("Cannot add documents to an accepted package")
 
         # Check if package is acknowledged
-        is_acknowledged = PackageStatus.ACKNOWLEDGED.value in package.status
+        is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
+
+        # Types A and B are locked once acknowledged, even if an update request is still open.
+        if is_acknowledged and package.type and package.type.locks_on_acknowledgement:
+            raise BadRequestError("Cannot change an acknowledged package. It has been locked by the EAO")
 
         # Get open update requests
         open_update_requests = [request for request in package.update_requests

@@ -14,6 +14,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { BCDesignTokens } from "epic.theme";
 import { useModal } from "@/components/Shared/Modals/modalStore";
 import { modalStyle } from "@/components/Shared/Modals/constants";
+import { getSubmissionItemLabel } from "@/utils";
 
 type OpenUpdateRequestsAlertModalProps = {
   onClose: () => void;
@@ -75,7 +76,7 @@ const OpenUpdateRequestsAlertModal = ({
                 >
                   {openRequestSectionNames.map((sectionName, index) => (
                     <li key={index}>
-                      <Typography variant="body2">{sectionName}</Typography>
+                      <Typography variant="body2">{getSubmissionItemLabel(sectionName)}</Typography>
                     </li>
                   ))}
                 </Box>

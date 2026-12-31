@@ -1,3 +1,5 @@
+import { S3_FOLDER } from "@/models/documentUploadConfig";
+import { GEO_ACCEPTED_FILE_TYPES, getGeoUploadLayout } from "./geoUploadLayout";
 import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { Navigate, useParams } from "@tanstack/react-router";
 import { useGetAccountProjectForStaff } from "@/hooks/api/useProjects";
@@ -8,17 +10,19 @@ import {
   GenericDocumentUploadSection,
   UploadSectionConfig,
 } from "@/components/App/DocumentUpload/GenericDocumentUploadSection";
-import { S3_FOLDER } from "@/hooks/api/useObjectStorage";
+
 import { useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
 import { getSubmissionItemForStaffQueryOptions } from "@/hooks/api/useItems";
 import { SectionUpdateRequestPanel } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel";
 import { PendingRequest, SentRequest } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel/types";
 import { getSubmissionPackageQueryOptions, useCreatePackageUpdateRequest } from "@/hooks/api/usePackages";
-import { SubmissionPackage } from "@/models/Package";
+import { SubmissionPackage, canRequestUpdate } from "@/models/Package";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useGetGeoUploads, GeoUpload } from "@/hooks/api/useGeo";
-import { Submission } from "@/models/Submission";
-import { GeoSpatialGuidelines } from "./GeoSpatialGuidelines";
+import {
+  Submission,
+} from "@/models/Submission";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
 
 const MapPreviewModal = lazy(() =>
   import("@/components/App/Map/MapPreviewModal").then((m) => ({
@@ -58,7 +62,7 @@ export const GeoSpatialStaffView = () => {
   const [previewDocument, setPreviewDocument] = useState<Submission | null>(null);
 
   const { mutateAsync: createUpdateRequest, isPending: isCreatingRequest } =
-    useCreatePackageUpdateRequest();
+    useCreatePackageUpdateRequest({ packageId: Number(submissionPackageId), accountProjectId });
 
   const { data: geoUploads } = useGetGeoUploads({
     itemId: submissionId,
@@ -66,13 +70,18 @@ export const GeoSpatialStaffView = () => {
   });
   const uploads = geoUploads as unknown as GeoUpload[];
 
+  const uploadConfig = submissionItem.type?.upload_config;
+  const layout = useMemo(() => getGeoUploadLayout(uploadConfig), [uploadConfig]);
   const documentUploadSections: UploadSectionConfig[] = useMemo(
     () => [
       {
         name: "geospatial",
-        label: "Geospatial Files",
-        folder: S3_FOLDER.GEOSPATIAL.value,
-        acceptedFileTypes: ["shp", "zip"],
+        label: layout.label,
+        heading: layout.heading,
+        tableHeader: layout.tableHeader,
+        description: layout.description,
+        destination: S3_FOLDER.GEOSPATIAL,
+        acceptedFileTypes: GEO_ACCEPTED_FILE_TYPES,
         acceptedFileTypesCriteria: "Must contain shape files",
         onDocumentClick: (documentItem) => {
           const url = documentItem.submitted_document?.url;
@@ -97,7 +106,7 @@ export const GeoSpatialStaffView = () => {
         },
       },
     ],
-    [uploads],
+    [uploads, layout],
   );
 
   const sentRequests: SentRequest[] = useMemo(() => {
@@ -109,9 +118,10 @@ export const GeoSpatialStaffView = () => {
         updateRequestId: req.id,
         itemTypeId: submissionItem.type_id,
         itemTypeName: submissionItem.type.name,
-        note: req.reason || req.note || "",
+        reason: req.reason || "",
+        note: req.note || undefined,
         createdDate: req.created_date,
-        createdBy: req.created_by_user?.first_name + " " + req.created_by_user?.last_name || "Unknown",
+        createdBy: req.created_by || "Unknown",
         status: req.status,
       }));
   }, [submissionPackage?.update_requests, submissionItem]);
@@ -156,7 +166,7 @@ export const GeoSpatialStaffView = () => {
           packageId: submissionPackage.id,
         }).queryKey,
       });
-    } catch (error) {
+    } catch {
       notify.error("Failed to send update requests");
     }
   }, [pendingRequests, submissionPackage, createUpdateRequest, queryClient]);
@@ -164,27 +174,22 @@ export const GeoSpatialStaffView = () => {
   if (!accountProject) return <Navigate to="/error" />;
   if (!submissionPackage) return <Navigate to="/error" />;
 
-  const geoSubmissions = submissionItem?.submissions?.filter(
-    (submission) =>
-      submission.submitted_document?.folder === S3_FOLDER.GEOSPATIAL.value,
-  ) || [];
-
-  const previewIndex = previewDocument
-    ? geoSubmissions.findIndex((s) => s.id === previewDocument.id) + 1
-    : 0;
-  const totalGeoFiles = geoSubmissions.length;
 
   return (
     <SubmissionFormContainer>
       <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-        <Grid item xs={12}>
-          <GeoSpatialGuidelines />
-        </Grid>
-        <Grid item xs={12}>
+        {layout.intro && (
+          <Grid size={12}>
+            <UploadIntro intro={layout.intro} />
+          </Grid>
+        )}
+        <Grid size={12}>
           <GenericDocumentUploadSection
             sections={documentUploadSections}
-            title="Geospatial File(s) Upload"
-            onRequestUpdate={handleFlagSection}
+            title={layout.title}
+            onRequestUpdate={
+              canRequestUpdate(submissionPackage) ? handleFlagSection : undefined
+            }
             itemTypeId={submissionItem.type_id}
             itemTypeName={submissionItem.type.name}
           />
@@ -198,8 +203,7 @@ export const GeoSpatialStaffView = () => {
             status={previewUpload?.status}
             errorMessage={previewUpload?.error_message}
             validationErrors={previewUpload?.validation_errors}
-            fileIndex={previewIndex}
-            totalFiles={totalGeoFiles}
+            open={Boolean(previewUpload || previewDocument)}
             onClose={() => {
               setPreviewUpload(null);
               setPreviewDocument(null);
@@ -208,7 +212,7 @@ export const GeoSpatialStaffView = () => {
         </Suspense>
 
         {(pendingRequests.length > 0 || sentRequests.length > 0) && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <SectionUpdateRequestPanel
               pendingRequests={pendingRequests}
               sentRequests={sentRequests}

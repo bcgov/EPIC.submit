@@ -1,4 +1,4 @@
-# Copyright © 2024 Province of British Columbia
+# Copyright Â© 2024 Province of British Columbia
 #
 # Licensed under the Apache License, Version 2.0 (the 'License');
 # you may not use this file except in compliance with the License.
@@ -22,10 +22,12 @@ from flask_restx import Namespace, Resource, abort
 from submit_api.auth import auth
 from submit_api.enums.package_operation import PackageOperation
 from submit_api.models import Submission as SubmissionModel
+from submit_api.models.submission import SubmissionStatus
 from submit_api.resources.apihelper import Api as ApiHelper
 from submit_api.schemas.submission import CreateSubmissionRequestSchema, SubmissionSchema, UpdateSubmissionStatusSchema
-from submit_api.services.authorization import has_gis_extended_edit_role
+from submit_api.services.authorization import has_gis_access_to_package, has_work_acknowledge_role
 from submit_api.utils.constants import GIS_ITEM_TYPE_NAME
+from submit_api.services.geo import GeoService
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.submission import SubmissionService
 from submit_api.utils.util import allowedorigins, cors_preflight
@@ -206,6 +208,7 @@ class SubmissionItemGeoProcess(Resource):
     @auth.require
     def post(submission_item_id):
         """Trigger geospatial processing for newly uploaded files."""
+        GeoService.authorize_item(submission_item_id, PackageOperation.EDIT)
         try:
             triggered_uploads = SubmissionService.trigger_geo_process(submission_item_id)
             return jsonify({
@@ -233,22 +236,31 @@ class SubmissionUpdateStatus(Resource):
     @cross_origin(origins=allowedorigins())
     @auth.require
     def patch(submission_id):
-        """Edit a submission status."""
-        # Get the submission to check if it's a GIS document
+        """Edit a submission status.
+
+        Verifying a document, or undoing that, is a staff decision: it needs the package's
+        edit role (a GIS role for GIS documents). Acknowledging also needs the package's
+        approve role. On a work package, w_edit with an active assignment on the work is enough
+        to acknowledge. Authorization runs before the payload is read.
+        """
         submission = SubmissionModel.find_by_id(submission_id)
         if not submission:
             abort(HTTPStatus.NOT_FOUND, "Submission not found")
-        # Check if this is a GIS document (item type name "Geospatial Information") and validate GIS role
+        package_id = submission.item.package_id
         if (
             submission.item
             and submission.item.type
             and submission.item.type.name == GIS_ITEM_TYPE_NAME
         ):
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                abort(HTTPStatus.FORBIDDEN, "GIS extended edit role required for GIS documents")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not has_gis_access_to_package(package_id):
+                abort(HTTPStatus.FORBIDDEN, "GIS role required for GIS documents")
+        else:
+            PackageAccessControl.check_package_access(package_id, PackageOperation.EDIT)
 
         edit_submission_data = UpdateSubmissionStatusSchema().load(API.payload)
         status = edit_submission_data.get("status")
+        if status == SubmissionStatus.ACKNOWLEDGED.value and not has_work_acknowledge_role(package_id):
+            PackageAccessControl.check_package_access(package_id, PackageOperation.APPROVE)
         edited_submission = SubmissionService.update_submission_status(submission_id, status)
         return SubmissionSchema().dump(edited_submission), HTTPStatus.OK

@@ -4,7 +4,8 @@ import {
   PACKAGE_STATUS,
   PackageType,
   SubmissionPackage,
-  SubmissionPackageType,
+  isNamedSubmissionType,
+  isPackageWithdrawn,
 } from "@/models/Package";
 import { Submission, SUBMISSION_STATUS } from "@/models/Submission";
 import { isAxiosError } from "axios";
@@ -39,18 +40,16 @@ export function useDocumentRow({
     PACKAGE_STATUS.ACKNOWLEDGED.value,
   );
 
-  const isAdditionalInfo =
-    packageType?.name === SubmissionPackageType.ADDITIONAL_INFORMATION;
+  // Named submissions (Additional Information and the other type A types) are reviewed the same way.
+  const isAdditionalInfo = isNamedSubmissionType(packageType);
+
+  // A withdrawn package is closed: staff can no longer verify or undo a verification.
+  const isWithdrawn = isPackageWithdrawn(submissionPackage);
 
   const showUndoVerificationButton =
-    isAdditionalInfo &&
+    !isWithdrawn &&
     !isPackageAcknowledged &&
     documentSubmission.status === SUBMISSION_STATUS.VERIFIED;
-
-  const showUndoAcknowledgementButton =
-    !isAdditionalInfo &&
-    documentSubmission.status === SUBMISSION_STATUS.ACKNOWLEDGED &&
-    !submissionPackage?.status.includes(PACKAGE_STATUS.ACKNOWLEDGED.value);
 
   const showDefaultActionButton =
     !submissionPackage?.completed_on &&
@@ -75,20 +74,8 @@ export function useDocumentRow({
         status: SUBMISSION_STATUS.VERIFIED,
       });
       notify.success("Document verified");
-    } catch (e) {
+    } catch {
       notify.error("Failed to verify document");
-    }
-  };
-
-  const handleAcknowledge = async () => {
-    try {
-      await updateSubmissionStatus({
-        submissionId: documentSubmission.id,
-        status: SUBMISSION_STATUS.ACKNOWLEDGED,
-      });
-      notify.success("Document acknowledged");
-    } catch (e) {
-      notify.error("Failed to acknowledge document");
     }
   };
 
@@ -99,25 +86,14 @@ export function useDocumentRow({
         status: SUBMISSION_STATUS.SUBMITTED,
       });
       notify.success("Verification undone");
-    } catch (e) {
+    } catch {
       notify.error("Failed to undo verification");
-    }
-  };
-
-  const handleUndoAcknowledge = async () => {
-    try {
-      await updateSubmissionStatus({
-        submissionId: documentSubmission.id,
-        status: SUBMISSION_STATUS.VERIFIED,
-      });
-      notify.success("Acknowledgement undone");
-    } catch (e) {
-      notify.error("Failed to undo acknowledgement");
     }
   };
 
   const openDocument = async () => {
     try {
+      if (documentSubmission.submitted_document?.is_virus_rejected) return;
       if (pendingGetObject) return;
       setPendingGetObject(true);
       await getObjectFromS3({ name, url });
@@ -137,14 +113,12 @@ export function useDocumentRow({
     setExpanded,
     isPackageReadyForAcknowledgement,
     isAdditionalInfo,
+    isWithdrawn,
     showUndoVerificationButton,
-    showUndoAcknowledgementButton,
     showDefaultActionButton,
     isNewVersion,
     handleVerify,
-    handleAcknowledge,
     handleUndoVerification,
-    handleUndoAcknowledge,
     openDocument,
   };
 }

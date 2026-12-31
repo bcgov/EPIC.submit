@@ -12,6 +12,7 @@ import { useModal } from "./modalStore";
 import { modalStyle } from "./constants";
 import { LoadingButton } from "@/components/Shared/LoadingButton";
 import CloseIcon from "@mui/icons-material/Close";
+import { useId } from "react";
 
 type ConfirmButtonColorType = "primary" | "error";
 
@@ -21,12 +22,14 @@ type ConfirmationModalProps = {
   onConfirm: () => void;
   confirmText?: string;
   confirmButtonColor?: ConfirmButtonColorType;
+  confirmDisabled?: boolean;
   hideSecondary?: boolean;
   // Either show cancel or secondary action, but not both
   cancelText?: string;
   onCancel?: () => void;
   secondaryActionText?: string;
   onSecondaryAction?: () => void;
+  width?: string | number;
 };
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -35,13 +38,17 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   onConfirm,
   confirmText,
   confirmButtonColor = "primary",
+  confirmDisabled = false,
   hideSecondary,
   cancelText,
   onCancel,
   secondaryActionText,
   onSecondaryAction,
+  width,
 }) => {
   const { setClose, isLoading } = useModal();
+  const titleId = useId();
+  const descriptionId = useId();
 
   const handleCancel = () => {
     onCancel?.();
@@ -62,15 +69,17 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const showCancel = !secondaryActionText;
 
   return (
-    <Box sx={modalStyle}>
+    <Box sx={{ ...modalStyle, ...(width !== undefined && { width }) }} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
       <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-        <DialogTitle>{title}</DialogTitle>
-        <IconButton onClick={handleCancel}>
+        <DialogTitle id={titleId} sx={{ flex: "1 1 auto", minWidth: 0 }}>
+          {title}
+        </DialogTitle>
+        <IconButton onClick={handleCancel} aria-label="Close confirmation">
           <CloseIcon />
         </IconButton>
       </Box>
       <Divider />
-      <DialogContent>
+      <DialogContent id={descriptionId}>
         {typeof description === "string" ? (
           <Typography variant="body1" sx={{ whiteSpace: "pre-line" }}>
             {description}
@@ -99,6 +108,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           variant="contained"
           onClick={handleConfirm}
           color={confirmButtonColor}
+          disabled={confirmDisabled}
         >
           {confirmText ?? "Confirm"}
         </LoadingButton>

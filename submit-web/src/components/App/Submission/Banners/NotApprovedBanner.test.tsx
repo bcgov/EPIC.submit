@@ -60,4 +60,12 @@ describe("NotApprovedBanner", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/select Package 5 above/)).toBeInTheDocument();
   });
+
+  it("renders not accepted message when the decision is accepted", () => {
+    render(<NotApprovedBanner {...defaultProps} decision="accepted" />);
+
+    expect(
+      screen.getByText(/Your Management Plan has not been accepted/),
+    ).toBeInTheDocument();
+  });
 });

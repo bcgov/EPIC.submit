@@ -33,6 +33,7 @@ import NotesSection from "@/components/App/SubmissionItem/NotesSection";
 import { NotificationBox } from "./NotificationBox";
 import UndoTMRecommendationButton from "@/components/App/SubmissionItem/UndoTMRecommendationButton";
 import ControlledSelect from "@/components/Shared/ControlledFormFields/ControlledSelect";
+import { isProvidedPlan } from "@/utils/managementPlan";
 
 type managementPlanReviewForm = yup.InferType<
   typeof managementPlanReviewSchema
@@ -118,19 +119,27 @@ export default function ReviewSection() {
     },
   ];
 
+  if (submissionPackage && isProvidedPlan(submissionPackage)) {
+    return (
+      <Grid size={12}>
+        <NotesSection />
+      </Grid>
+    );
+  }
+
   return (
-    <Grid item container data-testid="review-section">
+    <Grid container data-testid="review-section">
       <Grid
-        item
-        xs={12}
         sx={{
           background: BCDesignTokens.themeBlue10,
           p: BCDesignTokens.layoutPaddingSmall,
         }}
-      >
+        size={12}>
         <FormProvider {...methods}>
           <form>
-            <Typography variant="h6" color={"#858A8C"}>
+            <Typography variant="h6" sx={{
+              color: "#858A8C"
+            }}>
               Management Plan Review
             </Typography>
             <Divider

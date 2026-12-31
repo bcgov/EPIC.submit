@@ -1,18 +1,20 @@
+import { UploadDestination } from "@/models/documentUploadConfig";
 import { useState } from "react";
 import { FileUploadButton } from "@/components/Shared/FileUploadButton";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { QUERY_KEY } from "@/hooks/api/constants";
 import { saveObject } from "@/hooks/api/useObjectStorage";
-import { createSubmission } from "@/hooks/api/useSubmissions";
-import { Submission, SUBMISSION_TYPE } from "@/models/Submission";
+import { createDocumentSubmission } from "@/hooks/api/useSubmissions";
+import { Submission } from "@/models/Submission";
 import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
+import { FileLimits, getFileLimitError, toAcceptAttribute } from "./fileLimits";
 
-type AddDocumentActionButtonProps = {
+type AddDocumentActionButtonProps = FileLimits & {
   handleAddDocument: (submission: Submission) => void;
-  folder: string;
+  destination: UploadDestination;
   folderPath: string;
   setIsPendingUpload: React.Dispatch<React.SetStateAction<boolean>>;
   isGeoSpatial?: boolean;
@@ -20,11 +22,13 @@ type AddDocumentActionButtonProps = {
 };
 export const AddDocumentActionButton = ({
   handleAddDocument,
-  folder,
+  destination,
   folderPath,
   setIsPendingUpload,
   isGeoSpatial = false,
   onUploadComplete,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: AddDocumentActionButtonProps) => {
   const { submissionPackageId, submissionId: submissionItemId } = useParams({
     from: "/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId",
@@ -48,6 +52,14 @@ export const AddDocumentActionButton = ({
       );
       return;
     }
+    const limitError = getFileLimitError(fileToUpload, {
+      acceptedFileTypes,
+      maxFileSizeMb,
+    });
+    if (limitError) {
+      notify.error(limitError);
+      return;
+    }
     try {
       setIsAddingDocument(true);
       setIsPendingUpload(true);
@@ -62,12 +74,8 @@ export const AddDocumentActionButton = ({
       const documentData = {
         name: fileToUpload.name,
         url: uploadedFile,
-        folder: folder,
       };
-      const addedSubmission = await createSubmission(Number(submissionItemId), {
-        type: SUBMISSION_TYPE.DOCUMENT,
-        data: documentData,
-      });
+      const addedSubmission = await createDocumentSubmission(Number(submissionItemId), destination, documentData);
 
       queryClient.invalidateQueries({
         queryKey: [QUERY_KEY.SUBMISSION_ITEM, Number(submissionItemId)],
@@ -98,7 +106,9 @@ export const AddDocumentActionButton = ({
     <FileUploadButton
       onChange={createDocument}
       loading={isAddingDocument}
-      accept={isGeoSpatial ? ".zip,.shp" : undefined}
+      accept={
+        isGeoSpatial ? ".zip,.shp" : toAcceptAttribute(acceptedFileTypes)
+      }
     >
       {isGeoSpatial ? "+ Add a New Geospatial File" : "+ Add a New Document"}
     </FileUploadButton>

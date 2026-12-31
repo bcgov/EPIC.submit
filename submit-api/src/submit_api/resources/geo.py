@@ -23,10 +23,12 @@ from http import HTTPStatus
 
 from flask import Response, current_app, request
 from flask_cors import cross_origin
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, abort
 
 from submit_api.auth import auth
+from submit_api.enums.package_operation import PackageOperation
 from submit_api.models import GeoDataUpload, db
+from submit_api.services import authorization
 from submit_api.services.geo import GeoService
 from submit_api.utils.util import allowedorigins, cors_preflight
 
@@ -35,29 +37,10 @@ API = Namespace("uploads", description="Endpoints for Geospatial Uploads")
 logger = logging.getLogger(__name__)
 
 
-@cors_preflight("GET, POST, OPTIONS")
-@API.route("", methods=["GET", "POST", "OPTIONS"])
+@cors_preflight("GET, OPTIONS")
+@API.route("", methods=["GET", "OPTIONS"])
 class GeoUploads(Resource):
     """Resource for managing geo uploads."""
-
-    @staticmethod
-    @cross_origin(origins=allowedorigins())
-    @auth.require
-    def post():
-        """Create a GeoDataUpload record and kick off background processing."""
-        data = request.get_json()
-        try:
-            upload = GeoService.create_upload(
-                app=current_app._get_current_object(),  # pylint:disable=protected-access  # noqa: SLF001
-                filename=data.get("filename"),
-                file_type=data.get("file_type"),
-                file_size_kb=data.get("file_size_kb"),
-                s3_key=data.get("s3_key"),
-            )
-        except ValueError as exc:
-            return {"error": str(exc)}, HTTPStatus.BAD_REQUEST
-
-        return {"id": upload.id, "status": upload.status}, HTTPStatus.CREATED
 
     @staticmethod
     @cross_origin(origins=allowedorigins())
@@ -66,6 +49,14 @@ class GeoUploads(Resource):
         """Return the GeoDataUpload records for the specified item or package."""
         item_id = request.args.get("item_id", type=int)
         package_id = request.args.get("package_id", type=int)
+        if "item_id" in request.args and "package_id" in request.args:
+            abort(HTTPStatus.BAD_REQUEST, "Specify only one of item_id or package_id")
+        if item_id and item_id > 0:
+            GeoService.authorize_item(item_id)
+        elif package_id and package_id > 0:
+            authorization.has_access_to_package(package_id)
+        else:
+            abort(HTTPStatus.BAD_REQUEST, "A valid item_id or package_id is required")
         uploads = GeoService.list_uploads(item_id=item_id, package_id=package_id)
         return [u.to_dict() for u in uploads], HTTPStatus.OK
 
@@ -80,6 +71,7 @@ class GeoUploadStatus(Resource):
     @auth.require
     def get(upload_id):
         """SSE stream that polls the processing status of a single upload."""
+        GeoService.authorize_upload(upload_id)
         app = current_app._get_current_object()  # pylint:disable=protected-access  # noqa: SLF001
 
         def generate():
@@ -130,6 +122,7 @@ class GeoUploadUrl(Resource):
     @auth.require
     def get(upload_id):
         """Return a fresh presigned S3 read URL for a processed GeoDataUpload."""
+        GeoService.authorize_upload(upload_id)
         tier = request.args.get("tier", "preview")
         try:
             result = GeoService.get_presigned_read_url(upload_id, tier)
@@ -154,6 +147,7 @@ class GeoUploadApprove(Resource):
     @auth.require
     def post(upload_id):
         """Mark a ready upload as approved by the proponent."""
+        GeoService.authorize_upload(upload_id, PackageOperation.EDIT)
         try:
             upload = GeoService.approve_upload(upload_id)
         except LookupError as exc:
@@ -174,6 +168,7 @@ class GeoUploadRetry(Resource):
     @auth.require
     def post(upload_id):
         """Re-trigger background processing for a failed upload."""
+        GeoService.authorize_upload(upload_id, PackageOperation.EDIT)
         try:
             upload = GeoService.retry_upload(
                 app=current_app._get_current_object(),  # pylint:disable=protected-access. # noqa: SLF001

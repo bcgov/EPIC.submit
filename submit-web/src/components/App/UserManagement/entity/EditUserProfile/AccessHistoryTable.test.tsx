@@ -21,6 +21,22 @@ const collaboratorEntry: AccessHistoryEntry = {
   access_end: null,
   original_package_ids: [100, 101],
   package_names: ["Annual Report 2024", "Quarterly Update Q1"],
+  packages: [
+    {
+      original_package_id: 100,
+      name: "Annual Report 2024",
+      active: true,
+      access_start: "2024-01-15T00:00:00Z",
+      access_end: null,
+    },
+    {
+      original_package_id: 101,
+      name: "Quarterly Update Q1",
+      active: false,
+      access_start: "2024-03-02T00:00:00Z",
+      access_end: "2024-05-20T00:00:00Z",
+    },
+  ],
 };
 
 const projectAdminEntry: AccessHistoryEntry = {
@@ -34,6 +50,7 @@ const projectAdminEntry: AccessHistoryEntry = {
   access_end: "2024-12-31T00:00:00Z",
   original_package_ids: null,
   package_names: [],
+  packages: [],
 };
 
 const accountAdminEntry: AccessHistoryEntry = {
@@ -47,6 +64,7 @@ const accountAdminEntry: AccessHistoryEntry = {
   access_end: null,
   original_package_ids: null,
   package_names: [],
+  packages: [],
 };
 
 describe("AccessHistoryTable", () => {
@@ -180,6 +198,22 @@ describe("AccessHistoryTable", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("Annual Report 2024")).toBeInTheDocument();
       expect(screen.getByText("Quarterly Update Q1")).toBeInTheDocument();
+    });
+
+    it("shows each submission's own access dates", async () => {
+      mockUseGetAccessHistory.mockReturnValue({
+        data: [collaboratorEntry],
+        isPending: false,
+      });
+
+      render(<AccessHistoryTable accountUserId={1} />);
+      await userEvent.click(
+        screen.getByRole("button", { name: "expand details" }),
+      );
+
+      const secondPackageRow = screen.getByText("Quarterly Update Q1").closest("tr");
+      expect(secondPackageRow).toHaveTextContent("2024-03-02");
+      expect(secondPackageRow).toHaveTextContent("2024-05-20");
     });
 
     it("toggles arrow direction when expanded and collapsed", async () => {

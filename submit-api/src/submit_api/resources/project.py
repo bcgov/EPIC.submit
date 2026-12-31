@@ -20,13 +20,29 @@ from flask_cors import cross_origin
 from flask_restx import Namespace, Resource
 
 from submit_api.auth import auth, jwt
+from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.models.account_project import AccountProject
+from submit_api.models.user import User, UserType
 from submit_api.models.account_project_search_options import AccountProjectSearchOptions
 from submit_api.models.package import NonCanonicalPackageStatus, PackageStatus
 from submit_api.resources.apihelper import Api as ApiHelper
-from submit_api.schemas.project import AddProjectSchema, ProjectSchema, StaffAccountProjectSchema
+from submit_api.schemas.document_work_phase import DocumentWorkPhaseSchema
+from submit_api.schemas.package import PackageSchema
+from submit_api.schemas.non_work_package_map import NonWorkPackageMapSchema
+from submit_api.schemas.project import (
+    AddProjectSchema, ProjectSchema, StaffAccountProjectSchema, StartManagementPlanSchema,
+)
+from submit_api.services import authorization
+from submit_api.services.management_plan_listing import list_management_plans
+from submit_api.services.package_service import PackageService
+from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
+from submit_api.services.submitted_document_service import DocumentService
+from submit_api.services.project_search import ProjectSearchInfo
 from submit_api.services.project_service import ProjectService
+from submit_api.services.report_package_sync_service import ReportPackageSyncService
 from submit_api.utils.util import allowedorigins, cors_preflight
 from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.token_info import TokenInfo
 
 
 DEFAULT_PAGE_SIZE = 3
@@ -41,6 +57,12 @@ project_add_list = ApiHelper.convert_ma_schema_to_restx_model(
 )
 project_list_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, ProjectSchema(), "Project"
+)
+non_work_package_map_model = ApiHelper.convert_ma_schema_to_restx_model(
+    API, NonWorkPackageMapSchema(), "Non Work Package Map"
+)
+document_work_phase_model = ApiHelper.convert_ma_schema_to_restx_model(
+    API, DocumentWorkPhaseSchema(), "Document Work Phase"
 )
 staff_project_list_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, StaffAccountProjectSchema(), "Project"
@@ -64,9 +86,6 @@ class AccountProjects(Resource):
         """Get paginated account projects."""
         is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
         args = request.args
-        search_text = args.get('search_text')
-        submitted_on_start = args.get('submitted_on_start')
-        submitted_on_end = args.get('submitted_on_end')
         raw_statuses = args.getlist("status[]")
         status = []
         for _status in raw_statuses:
@@ -79,15 +98,21 @@ class AccountProjects(Resource):
         page_size = int(args.get('page_size', DEFAULT_PAGE_SIZE))  # Default to 10 items per page
 
         search_options = AccountProjectSearchOptions(
-            search_text=search_text,
-            submitted_on_start=submitted_on_start,
-            submitted_on_end=submitted_on_end,
+            search_text=args.get("search_text"),
+            submitted_on_start=args.get("submitted_on_start"),
+            submitted_on_end=args.get("submitted_on_end"),
             status=status,
         )
 
-        # Fetch paginated projects
+        info = ProjectSearchInfo()
+        project_ids = args.getlist("project_ids[]")
+        if project_ids:
+            if len(project_ids) > page_size or any(len(i) > 10 or not i.isascii() or not i.isdecimal()
+                                                   for i in project_ids):
+                abort(400, "Invalid project page.")
+            info.page_ids = [int(i) for i in project_ids]
         account_projects, total_projects = ProjectService.get_all_account_projects_paginated(
-            search_options, page, page_size, is_proponent=not is_staff
+            search_options, page, page_size, is_proponent=not is_staff, search_info=info,
         )
 
         # Calculate next cursor (if applicable)
@@ -97,6 +122,8 @@ class AccountProjects(Resource):
             "projects": account_projects,
             "next_cursor": next_cursor,
             "total": total_projects,
+            "search_incomplete": info.incomplete,
+            **({"matching_ids": info.matching_ids} if args.get("include_matches") and not project_ids else {}),
         }, HTTPStatus.OK
 
 
@@ -135,7 +162,10 @@ class ProjectsByAccount(Resource):
             submitted_on_end=submitted_on_end,
             status=status,
         )
-        projects = ProjectService.get_projects_by_account_id(account_id, search_options)
+        info = ProjectSearchInfo()
+        projects = ProjectService.get_projects_by_account_id(account_id, search_options, search_info=info)
+        if args.get("include_search_info"):
+            return {"projects": projects, "search_incomplete": info.incomplete}, HTTPStatus.OK
         return projects, HTTPStatus.OK
 
     @staticmethod
@@ -147,6 +177,7 @@ class ProjectsByAccount(Resource):
     @API.response(HTTPStatus.BAD_REQUEST, "Bad Request")
     @auth.require
     @cross_origin(origins=allowedorigins())
+    @auth.has_one_of_staff_roles([EpicSubmitRole.EAO_CREATE.value])
     def post(account_id):
         """Add projects in bulk."""
         projects_data = AddProjectSchema().load(API.payload)
@@ -220,3 +251,103 @@ class ProjectsByAccountUser(Resource):
         """Get projects by user id."""
         projects = ProjectService.get_account_projects_by_user_id(user_id)
         return projects, HTTPStatus.OK
+
+
+@cors_preflight("GET, OPTIONS")
+@API.route("/<int:project_id>/non-work-package-maps", methods=["GET", "OPTIONS"])
+@API.doc(params={"project_id": "The project identifier"})
+class ProjectNonWorkPackageMaps(Resource):
+    """Resource for the non-work package maps (e.g. Management Plan, Report) a project is eligible for."""
+
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Get the non-work package maps a project is eligible for"
+    )
+    @API.response(code=HTTPStatus.OK, model=[non_work_package_map_model], description="Success")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(project_id):
+        """Return the eligible non-work package maps with their Work/Phase labels."""
+        package_maps = NonWorkPackageMapService.get_eligible_for_project_id(project_id)
+        return NonWorkPackageMapSchema(many=True).dump(package_maps), HTTPStatus.OK
+
+
+@cors_preflight("GET, OPTIONS")
+@API.route("/<int:project_id>/document-work-phases", methods=["GET", "OPTIONS"])
+@API.doc(params={"project_id": "The project identifier"})
+class ProjectDocumentWorkPhases(Resource):
+    """Resource for the work phases a project has submitted documents for."""
+
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Get the works and phase labels a project has submitted documents for"
+    )
+    @API.response(code=HTTPStatus.OK, model=[document_work_phase_model], description="Success")
+    @API.response(HTTPStatus.FORBIDDEN, "Forbidden")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(project_id):
+        """Return the distinct work and phase label combinations that have documents."""
+        is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
+        work_phases = DocumentService.get_work_phases_by_project_id(project_id, is_staff=is_staff)
+        return DocumentWorkPhaseSchema(many=True).dump(work_phases), HTTPStatus.OK
+
+
+@cors_preflight("POST, OPTIONS")
+@API.route("/<int:project_id>/report-packages/sync", methods=["POST", "OPTIONS"])
+class ProjectReportPackageSync(Resource):
+    """Resource for syncing a project's report obligations into submission packages."""
+
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Sync approved report obligations into packages for a project"
+    )
+    @API.response(code=HTTPStatus.OK, description="Sync summary")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @auth.has_one_of_staff_roles([EpicSubmitRole.EAO_CREATE.value])
+    @cross_origin(origins=allowedorigins())
+    def post(project_id):
+        """Reconcile report obligations and packages for the given project."""
+        summary = ReportPackageSyncService.reconcile_project(project_id)
+        return summary, HTTPStatus.OK
+
+
+@cors_preflight("GET, POST, OPTIONS")
+@API.route("/<int:account_project_id>/management-plans", methods=["GET", "POST", "OPTIONS"])
+class ProjectManagementPlans(Resource):
+    """Display certificate requirements and start the selected plan on confirmation."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(account_project_id):
+        """Return Active, Not Started (when visible), and Review Completed groups."""
+        user, project = _management_plan_context(account_project_id)
+        return {"groups": list_management_plans(project, user)}, HTTPStatus.OK
+
+    @staticmethod
+    @API.expect(ApiHelper.convert_ma_schema_to_restx_model(API, StartManagementPlanSchema(), "StartManagementPlan"))
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(account_project_id):
+        """Create the first package for the selected requirement, or open the existing one."""
+        user, project = _management_plan_context(account_project_id, [ProponentPermissionsEnum.CREATE_PACKAGE.value])
+        if user.type != UserType.PROPONENT:
+            abort(HTTPStatus.FORBIDDEN)
+        selection = StartManagementPlanSchema().load(API.payload)
+        package, created = PackageService.start_management_plan(project.id, selection)
+        return PackageSchema().dump(package), HTTPStatus.CREATED if created else HTTPStatus.OK
+
+
+def _management_plan_context(account_project_id, permissions=None):
+    """Resolve the account project before querying its certificate requirements."""
+    user = User.get_by_guid(TokenInfo.get_username())
+    if not user:
+        abort(HTTPStatus.FORBIDDEN)
+    authorization.check_has_permissions_on_project(permissions, [account_project_id])
+    project = AccountProject.find_by_id(account_project_id)
+    if not project:
+        abort(HTTPStatus.NOT_FOUND)
+    return user, project

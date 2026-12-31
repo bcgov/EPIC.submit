@@ -1,12 +1,15 @@
 """Service for package management."""
-from typing import List, Dict, Any, Tuple
+from typing import Iterable, List, Dict, Any, Optional, Tuple
 
 from submit_api.enums.package_type import PackageApprovalType
+from submit_api.exceptions import ResourceExistsError
 from submit_api.models import PackageType, TrackPhase, ItemType, PackageItemType
 from submit_api.models.db import db
 from submit_api.models.item_type import SubmissionMethod
 from submit_api.utils.constants import SUBMISSION_PACKAGE_TYPE_EMAIL_SENDER_MAP
+from submit_api.models.project import Project
 from submit_api.models.queries.package_type import PackageTypeQueries
+from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
 
 
 class PackageTypeService:
@@ -16,6 +19,22 @@ class PackageTypeService:
     def get_email_sender_for_package_type(package_type: str) -> str:
         """Get the email sender for the package type."""
         return SUBMISSION_PACKAGE_TYPE_EMAIL_SENDER_MAP.get(package_type, None)
+
+    @staticmethod
+    def ensure_no_phase_overlap(
+        name: str, phase_ids: Iterable[Optional[int]], exclude_id: Optional[int] = None
+    ) -> None:
+        """Refuse a package type that shares a phase with another package type of the same name.
+
+        Same-name package types are told apart by their phases, so their phases must never overlap.
+        ``exclude_id`` is the package type being updated, which may share phases with itself.
+        """
+        overlapping = PackageType.find_overlapping(name, phase_ids, exclude_id)
+        if overlapping:
+            raise ResourceExistsError(
+                f"A '{name}' package type already uses one of these phases. "
+                "Package types with the same name cannot share a phase."
+            )
 
     @staticmethod
     def _process_item_types(
@@ -129,7 +148,8 @@ class PackageTypeService:
             data: Dictionary containing:
                 - ea_act_name: Environmental Assessment Act name (optional)
                 - work_type_name: Work type name (optional)
-                - phase_name: Phase name (can be display_name or name) (optional)
+                - phase_names: Names of the phases (display_name or name) the package type can be submitted in
+                  (optional)
                 - package_type_name: Name of the package type to create/update
                 - package_type_title: Display title for the package type
                 - item_types: List of item type definitions (either {'id': int} or
@@ -141,31 +161,20 @@ class PackageTypeService:
         Raises:
             ValueError: If phase fields provided but phase not found, or item types are invalid
         """
-        # Find the phase if phase fields are provided
-        phase = None
-        phase_id = None
-        if data.get('ea_act_name') and data.get('work_type_name') and data.get('phase_name'):
-            phase = TrackPhase.find_by_identifiers(
-                data['ea_act_name'],
-                data['work_type_name'],
-                data['phase_name']
-            )
-            if not phase:
-                raise ValueError(
-                    f"Phase not found for EA Act: '{data['ea_act_name']}', "
-                    f"Work Type: '{data['work_type_name']}', Phase: '{data['phase_name']}'"
-                )
-            phase_id = phase.id
+        phases = PackageTypeService._resolve_phases(data)
+        phase_ids = {phase.id for phase in phases}
+
+        # Check if package type already exists for exactly these phases (or no phase)
+        existing_package_type = PackageType.find_by_name_and_phase_ids(data['package_type_name'], phase_ids)
+        # An exact match is an update; sharing only one phase with a same-name package type is refused
+        PackageTypeService.ensure_no_phase_overlap(
+            data['package_type_name'], phase_ids,
+            exclude_id=existing_package_type.id if existing_package_type else None
+        )
 
         # Process item types - create new ones or validate existing ones
         processed_item_types, created_item_types = PackageTypeService._process_item_types(
             data['item_types']
-        )
-
-        # Check if package type already exists for this phase (or no phase)
-        existing_package_type = PackageType.find_by_name_and_phase(
-            data['package_type_name'],
-            phase_id
         )
 
         if existing_package_type:
@@ -175,6 +184,7 @@ class PackageTypeService:
             package_type.mandatory = data.get('mandatory', False)
             package_type.versioning_enabled = data.get('versioning_enabled', True)
             package_type.success_message = data.get('success_message')
+            package_type.phase_label = data.get('phase_label')
             approval_type = data.get('approval_type')
             if approval_type:
                 package_type.approval_type = PackageApprovalType[approval_type]
@@ -190,13 +200,14 @@ class PackageTypeService:
             package_type = PackageType(
                 name=data['package_type_name'],
                 title=data['package_type_title'],
-                phase_id=phase_id,
+                phase_label=data.get('phase_label'),
                 mandatory=data.get('mandatory', False),
                 approval_type=PackageApprovalType[approval_type] if approval_type else None,
                 versioning_enabled=data.get('versioning_enabled', True),
                 success_message=data.get('success_message'),
                 created_by='system'  # TODO: Get from auth context
             )
+            package_type.set_phases(phases)
             db.session.add(package_type)
 
         # Flush to get the package_type.id
@@ -207,11 +218,14 @@ class PackageTypeService:
 
         db.session.commit()
 
-        response = {
+        return {
             'id': package_type.id,
             'name': package_type.name,
             'title': package_type.title,
-            'phase_id': package_type.phase_id,
+            'phases': PackageTypeService.describe_phases(package_type),
+            'ea_act_name': phases[0].ea_act_name if phases else None,
+            'work_type_name': phases[0].work_type_name if phases else None,
+            'phase_label': package_type.phase_label,
             'item_type_ids': [item['id'] for item in processed_item_types],
             'created_item_types': created_item_types,
             'created': existing_package_type is None,
@@ -221,19 +235,57 @@ class PackageTypeService:
             'success_message': package_type.success_message
         }
 
-        # Add phase information if phase exists
-        if phase:
-            response['phase_name'] = phase.display_name or phase.name
-            response['ea_act_name'] = phase.ea_act_name
-            response['work_type_name'] = phase.work_type_name
-        else:
-            response['phase_name'] = None
-            response['ea_act_name'] = None
-            response['work_type_name'] = None
+    @staticmethod
+    def describe_phases(package_type: PackageType) -> List[Dict[str, Any]]:
+        """Return the phases a package type is mapped to, in workflow order, with the start and end flags."""
+        return [
+            {
+                'id': mapping.phase_id,
+                'name': mapping.phase.display_name or mapping.phase.name,
+                'sort_order': mapping.phase.sort_order,
+                'enable_submit': mapping.phase.enable_submit,
+                'is_start': mapping.is_start,
+                'is_end': mapping.is_end,
+            }
+            for mapping in package_type.ordered_phase_mappings
+        ]
 
-        return response
+    @staticmethod
+    def _resolve_phases(data: Dict[str, Any]) -> List[TrackPhase]:
+        """Resolve the phases named in the request data, in workflow order.
+
+        Every phase uses the request's EA Act and work type, so all phases belong to one work type. Repeated
+        names count once. Returns an empty list when no phase fields are provided (phase-less package type).
+
+        Raises:
+            ValueError: If a phase cannot be found.
+        """
+        phase_names = data.get('phase_names')
+        if not (data.get('ea_act_name') and data.get('work_type_name') and phase_names):
+            return []
+
+        phases = {}
+        for phase_name in phase_names:
+            phase = PackageTypeService._find_phase(data, phase_name)
+            phases[phase.id] = phase
+        return sorted(phases.values(), key=lambda phase: (phase.sort_order or 0, phase.id))
+
+    @staticmethod
+    def _find_phase(data: Dict[str, Any], phase_name: str) -> TrackPhase:
+        """Find a phase by the request's EA Act and work type and the given phase name."""
+        phase = TrackPhase.find_by_identifiers(data['ea_act_name'], data['work_type_name'], phase_name)
+        if not phase:
+            raise ValueError(
+                f"Phase not found for EA Act: '{data['ea_act_name']}', "
+                f"Work Type: '{data['work_type_name']}', Phase: '{phase_name}'"
+            )
+        return phase
 
     @staticmethod
     def get_by_project_id(project_id: int) -> List[PackageType]:
-        """Get package types available for a given project based on its active work phases"""
-        return PackageTypeQueries.find_by_project_id(project_id)
+        """Get package types available for a project: its active work phases plus eligible non-work types."""
+        project = Project.find_by_id(project_id)
+        eligible_non_work_package_map_ids = [
+            package_map.id for package_map in NonWorkPackageMapService.get_eligible_for_project(project)
+        ]
+        return PackageTypeQueries.find_by_project_id(project_id, eligible_non_work_package_map_ids)

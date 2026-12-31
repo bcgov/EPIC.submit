@@ -1,4 +1,4 @@
-import { PackageType } from "@/models/Package";
+import { PackageType, SubmissionPackageType } from "@/models/Package";
 import { Box, Link, Typography } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { AppConfig } from "@/utils/config";
@@ -7,16 +7,21 @@ import { Fragment } from "react";
 type SubmissionSuccessBoxProps = {
   submissionPackageType: PackageType;
   contactEmail?: string;
+  isProvided?: boolean;
 };
 
 export const SubmissionSuccessBox = ({
   submissionPackageType,
   contactEmail,
+  isProvided = false,
 }: SubmissionSuccessBoxProps) => {
   const email = contactEmail || AppConfig.supportMpEmail;
-  const paragraphs = submissionPackageType.success_message
-    ? submissionPackageType.success_message.split("\n")
-    : [];
+  const subject = submissionPackageType.name === SubmissionPackageType.IEM ? "IEM ToE" : "plan";
+  const paragraphs = isProvided
+    ? [`This ${subject} has been provided to the EAO.`]
+    : submissionPackageType.success_message
+      ? submissionPackageType.success_message.split("\n")
+      : [];
 
   const renderParagraph = (text: string, index: number) => {
     // Replace {{contact_email}} placeholder with a clickable link
@@ -27,7 +32,9 @@ export const SubmissionSuccessBox = ({
           key={index}
           variant="body1"
           color="black"
-          mt={index > 0 ? "20px" : undefined}
+          sx={{
+            mt: index > 0 ? "20px" : undefined
+          }}
         >
           {parts[0]}
           <Link href={`mailto:${email}`}>{email}</Link>
@@ -41,7 +48,9 @@ export const SubmissionSuccessBox = ({
         key={index}
         variant="body1"
         color="black"
-        mt={index > 0 ? "20px" : undefined}
+        sx={{
+          mt: index > 0 ? "20px" : undefined
+        }}
       >
         {text}
       </Typography>
@@ -51,8 +60,10 @@ export const SubmissionSuccessBox = ({
   return (
     <Box
       sx={{
-        background: BCDesignTokens.supportSurfaceColorSuccess,
-        border: `1px solid ${BCDesignTokens.supportBorderColorSuccess}`,
+        background: isProvided
+          ? BCDesignTokens.themeGray10
+          : BCDesignTokens.supportSurfaceColorSuccess,
+        border: `1px solid ${isProvided ? BCDesignTokens.themeGray40 : BCDesignTokens.supportBorderColorSuccess}`,
         borderRadius: 1,
       }}
     >
@@ -66,9 +77,7 @@ export const SubmissionSuccessBox = ({
         }}
       >
         {paragraphs.map((paragraph, index) => (
-          <Fragment key={index}>
-            {renderParagraph(paragraph, index)}
-          </Fragment>
+          <Fragment key={index}>{renderParagraph(paragraph, index)}</Fragment>
         ))}
       </Box>
     </Box>

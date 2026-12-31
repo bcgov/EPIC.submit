@@ -26,6 +26,12 @@ import { QUERY_KEY } from "@/hooks/api/constants";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import DocumentsSubTable from "@/components/App/Submission/ItemsTable/DocumentsSubTable";
 import { GEO_MAX_FILE_SIZE_BYTES, GEO_MAX_FILE_SIZE_MB } from "@/utils/constants";
+import { SecurityRejectedBadge } from "@/components/Shared/SecurityRejectedBadge";
+import {
+  FileLimits,
+  getFileLimitError,
+  toAcceptAttribute,
+} from "./fileLimits";
 
 type DocumentRowProps = Readonly<{
   documentSubmission: Submission;
@@ -34,7 +40,8 @@ type DocumentRowProps = Readonly<{
   isGeoSpatial?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
-}>;
+}> &
+  FileLimits;
 
 export default function Row({
   documentSubmission,
@@ -43,6 +50,8 @@ export default function Row({
   isGeoSpatial = false,
   onDocumentClick,
   onUploadComplete,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: DocumentRowProps) {
   const queryClient = useQueryClient();
   const { submissionPackageId } = useParams({
@@ -90,6 +99,7 @@ export default function Row({
   });
 
   const { submitted_document, version, submitted_by } = currentSubmission;
+  const isVirusRejected = submitted_document?.is_virus_rejected ?? false;
 
   const downloadDocument = async () => {
     try {
@@ -110,6 +120,7 @@ export default function Row({
   };
 
   const openDocument = () => {
+    if (isVirusRejected) return;
     if (isGeoSpatial && onDocumentClick) {
       onDocumentClick(currentSubmission);
     } else {
@@ -131,6 +142,14 @@ export default function Row({
       notify.error(
         `Geospatial files must be ${GEO_MAX_FILE_SIZE_MB} MB or smaller.`,
       );
+      return;
+    }
+    const limitError = getFileLimitError(fileToUpload, {
+      acceptedFileTypes,
+      maxFileSizeMb,
+    });
+    if (limitError) {
+      notify.error(limitError);
       return;
     }
     try {
@@ -185,7 +204,7 @@ export default function Row({
           queryKey: [QUERY_KEY.GEO_UPLOADS],
         });
       }
-    } catch (e) {
+    } catch {
       notify.error("Failed to remove document");
     } finally {
       setIsRemovingDocument(false);
@@ -213,7 +232,9 @@ export default function Row({
               name={submitted_document?.name ?? ""}
               loading={pendingGetObject}
               onClick={openDocument}
+              disabled={isVirusRejected}
             />
+            {isVirusRejected && <SecurityRejectedBadge />}
             <GeoApprovedBadge
               itemId={currentSubmission.item_id}
               url={submitted_document?.url}
@@ -259,7 +280,9 @@ export default function Row({
             <FileUploadButton
               onChange={replaceDocument}
               loading={isReplacingDocument}
-              accept={isGeoSpatial ? ".zip,.shp" : undefined}
+              accept={
+                isGeoSpatial ? ".zip,.shp" : toAcceptAttribute(acceptedFileTypes)
+              }
             >
               Replace
             </FileUploadButton>

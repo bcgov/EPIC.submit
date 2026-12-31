@@ -1,4 +1,5 @@
 import { ContentBoxSkeleton } from "@/components/Shared/Layouts/ContentBox/ContentBoxSkeleton";
+import { formatReportPageTitle } from "@/components/App/Projects/ReportDetail/reportTitle";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import { QUERY_KEY } from "@/hooks/api/constants";
 import { getSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
@@ -18,7 +19,7 @@ import { isAxiosError } from "axios";
 
 const PendingComponent = () => (
   <PageGrid>
-    <Grid item xs={12}>
+    <Grid size={12}>
       <ContentBoxSkeleton />
     </Grid>
   </PageGrid>
@@ -69,8 +70,15 @@ export const Route = createFileRoute(
       to: "/proponent/projects",
     });
   },
-  head: ({ loaderData: submissionPackage }) => ({
-    meta: [{ title: submissionPackage?.name }],
+  head: ({ loaderData: submissionPackage, params }) => ({
+    meta: [
+      {
+        title:
+          formatReportPageTitle(submissionPackage?.project_report) ||
+          submissionPackage?.name,
+        path: `/proponent/projects/${params.projectId}/submission-packages/${params.submissionPackageId}`,
+      },
+    ],
   }),
 });
 

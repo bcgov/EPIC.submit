@@ -1,31 +1,10 @@
-import { OnErrorType, submitRequest } from "@/utils/axiosUtils";
-import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { submitRequest } from "@/utils/axiosUtils";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { defaultUseQueryOptions, QUERY_KEY } from "./constants";
 import { User, USER_TYPE } from "@/models/User";
 import { AccountUserWithRole } from "@/models/AccountUser";
 import { AccountStoreState } from "@/store/accountStore";
 import { getUserRolesFromToken } from "@/utils";
-
-type CreateAccountRequest = {
-  first_name: string;
-  last_name: string;
-  position: string;
-  work_contact_number: string;
-  work_email_address: string;
-  proponent_id: number;
-  auth_guid: string;
-};
-export type CreateAccountResponse = {
-  id: number;
-  proponent_id: number;
-};
-const createAccount = (account: CreateAccountRequest) => {
-  return submitRequest<CreateAccountResponse>({
-    url: "/accounts",
-    method: "post",
-    data: account,
-  });
-};
 
 export const getUserByGuid = (guid?: string) => {
   if (!guid) {
@@ -36,17 +15,6 @@ export const getUserByGuid = (guid?: string) => {
 
 export const getOrCreateCurrentUser = () => {
   return submitRequest<User>({ url: `/users/me`, method: "post" });
-};
-
-type CreateAccountOptions = {
-  onSuccess?: (data: CreateAccountResponse) => void;
-  onError?: OnErrorType;
-};
-export const useCreateAccount = (options: CreateAccountOptions) => {
-  return useMutation({
-    mutationFn: createAccount,
-    ...options,
-  });
 };
 
 type GetUserByGuidOptions = {
@@ -121,6 +89,7 @@ export const getAccount = async (
       return {
         userId: user.id,
         isLoading: false,
+        error: undefined, // Clear any previous lookup failure when the account store merges this result.
         proponentId: user.account_user.account.proponent_id,
         accountId: user.account_user.account.id,
         userType: USER_TYPE.PROPONENT,

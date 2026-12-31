@@ -33,7 +33,7 @@ export interface PreviousRequest {
 export interface SectionUpdateRequestPanelProps {
   pendingRequests: PendingRequest[];
   sentRequests: SentRequest[];
-  previousRequests: PreviousRequest[];
+  previousRequests?: PreviousRequest[];
   onRemoveFlag: (itemTypeId: number) => void;
   onSendRequests: () => void;
   onUpdateNote: (itemTypeIdOrUpdateRequestId: number, note: string) => void; // STAFF: itemTypeId | PROPONENT: updateRequestId
@@ -41,4 +41,7 @@ export interface SectionUpdateRequestPanelProps {
   onWithdrawUpdate?: (updateRequestId: number) => void;
   isLoading?: boolean;
   packageId: number; // Required for API calls
+  // STAFF: whether the user may act on GIS update requests for this package. Defaults to
+  // the gis_extended_edit role check when not given.
+  canGis?: boolean;
 }

@@ -22,10 +22,11 @@ export default function DocumentSubRow({
   const { submitted_document, version, submitted_by } = documentSubmission;
 
   const { name, url, folder } = submitted_document || { name: "", url: "", folder: "" };
+  const isVirusRejected = submitted_document?.is_virus_rejected ?? false;
 
   const downloadDocument = async () => {
     try {
-      if (pendingGetObject) return;
+      if (pendingGetObject || isVirusRejected) return;
       setPendingGetObject(true);
       await getObjectFromS3({ name, url });
     } catch (error) {
@@ -39,6 +40,7 @@ export default function DocumentSubRow({
   };
 
   const openDocument = () => {
+    if (isVirusRejected) return;
     if (onDocumentClick && folder === "geospatial") {
       onDocumentClick(documentSubmission);
     } else {
@@ -51,19 +53,19 @@ export default function DocumentSubRow({
       <SubmitTableCell width={"50%"}>
         <Typography
           variant="body1"
-          color="inherit"
           component="div"
           sx={{
+            color: "inherit",
             overflow: "clip",
             textOverflow: "ellipsis",
             cursor: "pointer",
-            mx: 0.5,
-          }}
-        >
+            mx: 0.5
+          }}>
           <DocumentLink
             name={name}
             onClick={openDocument}
             loading={pendingGetObject}
+            disabled={isVirusRejected}
           />
         </Typography>
       </SubmitTableCell>
@@ -75,7 +77,9 @@ export default function DocumentSubRow({
         <span style={{ marginRight: "24px" }} />
       </SubmitTableCell>
       <SubmitTableCell align="right" width={"20%"}>
-        <Box mr={2}>
+        <Box sx={{
+          mr: 2
+        }}>
           <StatusCell submittedDocument={documentSubmission} />
         </Box>
       </SubmitTableCell>

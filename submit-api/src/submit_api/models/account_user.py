@@ -50,6 +50,7 @@ class AccountUser(BaseModel):
     terms_of_service_version_id = Column(db.Integer, db.ForeignKey('account_terms_of_service.version'), nullable=True)
     terms_of_service_accepted_date = db.Column(db.DateTime, default=datetime.now(UTC), nullable=True)
     company_name = Column(db.String(255), nullable=True)
+    last_login_at = Column(db.DateTime, nullable=True)
 
     terms_of_service = db.relationship(
         'TermsOfService',
@@ -65,6 +66,7 @@ class AccountUser(BaseModel):
 
     def to_dict(self):
         """Convert AccountUser ORM object to dictionary."""
+        user_status = self.user.user_status if self.user else None
         return {
             "id": self.id,
             "account_id": self.account_id,
@@ -77,8 +79,20 @@ class AccountUser(BaseModel):
             "user_id": self.user_id,
             "extension_number": self.extension_number,
             "company_name": self.company_name,
+            # Return the raw datetime (not an ISO string) so AccountUserSchema's
+            # fields.DateTime can serialize it. Pre-stringifying here caused the
+            # schema to call .isoformat() on a str and raise AttributeError.
+            "last_login_at": self.last_login_at,
             "roles": [role.to_dict() for role in self.roles],
+            # `user` and `user.user_status` are eager-joined, so no extra query is issued here.
+            "status": user_status.status_name if user_status else None,
+            "status_label": user_status.description if user_status else None,
         }
+
+    def touch_last_login(self, session=None):
+        """Stamp the current UTC time as this proponent's last login and persist."""
+        self.last_login_at = datetime.now(UTC)
+        return self.persist(session)
 
     @classmethod
     def create_account_user(cls, data, session=None) -> AccountUser:

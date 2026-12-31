@@ -1,3 +1,4 @@
+import { S3_FOLDER } from "@/models/documentUploadConfig";
 import { Grid } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { FormProvider, useForm } from "react-hook-form";
@@ -21,7 +22,7 @@ import { QUERY_KEY } from "@/hooks/api/constants";
 import FormFieldSection from "./FormFieldSection";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
 import { BarBlueTitle } from "@/components/Shared/Text/BarTitle";
-import { S3_FOLDER } from "@/hooks/api/useObjectStorage";
+
 import { useGetSubmissionPackage } from "@/hooks/api/usePackages";
 import { isAxiosError } from "axios";
 import { SubmitLoaderBackdrop } from "@/components/Shared/Overlays/SubmitLoaderBackdrop";
@@ -58,13 +59,13 @@ export const IemSubmissionProponentView = () => {
     {
       name: "iems",
       label: "Independent Environmental Monitor Terms of Engagement",
-      folder: S3_FOLDER.IEMS.value,
+      destination: S3_FOLDER.IEMS,
       maxFiles: 1,
     },
     {
       name: "supportingDocuments",
       label: "Supporting Documents",
-      folder: S3_FOLDER.SUPPORTING_DOCUMENTS.value,
+      destination: S3_FOLDER.SUPPORTING_DOCUMENTS,
       description: "e.g. table of proposed changes, table of concordance",
     },
   ];
@@ -201,14 +202,14 @@ export const IemSubmissionProponentView = () => {
       <FormProvider {...methods}>
         <Form methods={methods}>
           <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <BarBlueTitle title="Independent Environmental Monitor Terms of Engagement Requirements" />
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <FormFieldSection errors={errors} />
               <GenericDocumentUploadSection sections={documentUploadSections} />
             </Grid>
-            <SubmissionActionButtons               
+            <SubmissionActionButtons
               onSubmit={handleSubmit(handleCompleteForm)}
               saveAndClose={saveAndClose}
             />

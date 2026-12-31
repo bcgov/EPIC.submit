@@ -1,9 +1,9 @@
+import { CatchBoundary } from "@/components/Shared/CatchBoundary";
 import { useIsMobile } from "@/hooks/common";
 import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
 import { Box } from "@mui/material";
 import {
-  CatchBoundary,
   createFileRoute,
   Outlet,
   redirect,
@@ -58,9 +58,15 @@ function ProponentLayout() {
       <div>
         <TermsOfServiceProvider>
           <BreadcrumbNav />
-          <Box flexDirection={"row"} display={"flex"}>
+          <Box
+            sx={{
+              flexDirection: "row",
+              display: "flex"
+            }}>
             {!isMobile && <SideNavBar />}
-            <Outlet />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Outlet />
+            </Box>
           </Box>
         </TermsOfServiceProvider>
       </div>

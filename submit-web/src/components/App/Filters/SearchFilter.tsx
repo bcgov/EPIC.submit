@@ -31,10 +31,8 @@ export const SearchFilter = ({
 
   // Sync internal state if controlled value changes externally
   useEffect(() => {
-    if (controlledValue !== undefined) {
-      setSearchText(controlledValue);
-    }
-  }, [controlledValue]);
+    setSearchText(initialValue);
+  }, [initialValue]);
 
   const triggerApply = (val: string) => {
     if (onApply) {
@@ -72,30 +70,32 @@ export const SearchFilter = ({
       onKeyDown={handleKeyDown}
       onFocus={onFocus}
       error={error}
-      InputProps={{
-        startAdornment: (
-          <InputAdornment
-            position="start"
-            sx={{ width: "auto", minWidth: "unset", mx: 0 }}
-          >
-            <Search htmlColor={BCDesignTokens.typographyColorPlaceholder} />
-          </InputAdornment>
-        ),
-        endAdornment: searchText && (
-          <InputAdornment position="end">
-            <IconButton onClick={handleClear}>
-              <Clear htmlColor={BCDesignTokens.typographyColorPlaceholder} />
-            </IconButton>
-          </InputAdornment>
-        ),
-      }}
-      inputProps={{
-        sx: {
-          "::placeholder": {
-            fontSize: BCDesignTokens.typographyFontSizeSmallBody, // Controls placeholder font size
-          },
+      slotProps={{
+        input: {
+          startAdornment: (
+            <InputAdornment
+              position="start"
+              sx={{ width: "auto", minWidth: "unset", mx: 0 }}
+            >
+              <Search htmlColor={BCDesignTokens.typographyColorPlaceholder} />
+            </InputAdornment>
+          ),
+          endAdornment: searchText && (
+            <InputAdornment position="end">
+              <IconButton onClick={handleClear}>
+                <Clear htmlColor={BCDesignTokens.typographyColorPlaceholder} />
+              </IconButton>
+            </InputAdornment>
+          ),
         },
-      }}
-    />
+
+        htmlInput: {
+          sx: {
+            "::placeholder": {
+              fontSize: BCDesignTokens.typographyFontSizeSmallBody, // Controls placeholder font size
+            },
+          },
+        }
+      }} />
   );
 };

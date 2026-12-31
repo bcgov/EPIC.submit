@@ -1,4 +1,0 @@
-export const MANAGEMENT_PLAN_FORM_STEPS = {
-  CONDITIONS: 0,
-  PLAN_DETAILS: 1,
-};

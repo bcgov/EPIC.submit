@@ -98,6 +98,24 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
       expect(result).toBe(true);
     });
 
+    it("returns true for a withdrawn package that is the latest version again (its draft was deleted)", () => {
+      const result = canProponentCreateNewVersion({
+        isProponent: true,
+        isLatestVersion: true,
+        packageStatus: ["WITHDRAWN"],
+      });
+      expect(result).toBe(true);
+    });
+
+    it("returns false for a withdrawn package that has a later draft", () => {
+      const result = canProponentCreateNewVersion({
+        isProponent: true,
+        isLatestVersion: false,
+        packageStatus: ["WITHDRAWN"],
+      });
+      expect(result).toBe(false);
+    });
+
     it("returns false when status is empty array", () => {
       const result = canProponentCreateNewVersion({
         isProponent: true,
@@ -110,8 +128,8 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
 
   describe("calculateIsLatestVersion", () => {
     const versions: PackageVersion[] = [
-      { id: 1, package_id: 9, version: 1, original_package_id: 5, is_approved: true, is_latest: false },
-      { id: 2, package_id: 10, version: 2, original_package_id: 5, is_approved: false, is_latest: true },
+      { id: 1, package_id: 9, version: 1, original_package_id: 5, is_approved: true, is_latest: false, is_enforceable: false, },
+      { id: 2, package_id: 10, version: 2, original_package_id: 5, is_approved: false, is_latest: true, is_enforceable: false, },
     ];
 
     it("returns true when current version equals the highest version number", () => {
@@ -128,13 +146,15 @@ describe("VersionGroup - Proponent '+ Create New' button visibility logic", () =
   });
 
   describe("PROPONENT_CREATE_ELIGIBLE_STATUSES", () => {
-    it("contains APPROVED, ACCEPTED, SATISFIED, REVIEWED, and NO_REVISION_REQUIRED", () => {
+    it("contains APPROVED, ACCEPTED, SATISFIED, REVIEWED, NO_REVISION_REQUIRED, PROVIDED and WITHDRAWN", () => {
       expect(PROPONENT_CREATE_ELIGIBLE_STATUSES).toEqual([
         "APPROVED",
         "ACCEPTED",
         "SATISFIED",
         "REVIEWED",
         "NO_REVISION_REQUIRED",
+        "PROVIDED",
+        "WITHDRAWN",
       ]);
     });
   });

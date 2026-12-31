@@ -86,16 +86,26 @@ class PackageTypeCreateSchema(Schema):
             )
         }
     )
-    phase_name = fields.Str(
+    phase_names = fields.List(
+        fields.Str(validate=validate.Length(min=1)),
         required=False,
         allow_none=True,
-        data_key="phase_name",
+        data_key="phase_names",
         metadata={
             "description": (
-                "Phase name (e.g., 'Early Engagement', 'EAC Application Review'). "
+                "Names of the phases (e.g., 'Early Engagement', 'EAC Application Review') in which the package "
+                "type can be submitted. They use the EA Act and work type above. The earliest phase by sort order "
+                "is the start phase and the latest is the end phase; any in between are middle phases. "
                 "Optional for package types without phase association."
             )
         }
+    )
+    phase_label = fields.Str(
+        required=False,
+        allow_none=True,
+        data_key="phase_label",
+        validate=validate.Length(max=255),
+        metadata={"description": "Text shown to the proponent for the phase range, e.g. Pre-EA/Early Engagement"}
     )
     package_type_name = fields.Str(
         required=True,
@@ -148,12 +158,15 @@ class PackageTypeCreateSchema(Schema):
     @validates_schema
     def validate_phase_fields(self, data, **kwargs):
         """Validate that either all phase fields are provided or none are provided."""
-        phase_fields = ['ea_act_name', 'work_type_name', 'phase_name']
+        phase_fields = ['ea_act_name', 'work_type_name', 'phase_names']
         provided_fields = [field for field in phase_fields if data.get(field)]
 
         # Either all phase fields should be provided or none
         if 0 < len(provided_fields) < 3:
             raise ValidationError(
-                'Either provide all phase fields (ea_act_name, work_type_name, phase_name) '
+                'Either provide all phase fields (ea_act_name, work_type_name, phase_names) '
                 'or none for package types without phase association'
             )
+
+        if not provided_fields and data.get('phase_label'):
+            raise ValidationError('phase_label requires ea_act_name, work_type_name and phase_names')

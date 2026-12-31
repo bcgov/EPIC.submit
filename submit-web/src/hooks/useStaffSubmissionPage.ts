@@ -14,13 +14,13 @@ import {
   PACKAGE_STATUS,
   SubmissionPackage,
   SubmissionPackageApprovalType,
+  isPackageWithdrawn,
 } from "@/models/Package";
 import { QUERY_KEY } from "./api/constants";
 import { useNavigate } from "@tanstack/react-router";
 import { useAccount } from "@/store/accountStore";
-import { hasPermission } from "@/components/Shared/PermissionGate/utils";
+import { hasWorkPermission } from "@/components/Shared/PermissionGate/utils";
 import { EPIC_SUBMIT_ROLE } from "@/models/Role";
-import { useHasRole } from "@/hooks/common";
 
 interface UseStaffSubmissionPageOptions {
   submissionPackageId: number;
@@ -119,50 +119,60 @@ export function useStaffSubmissionPage({
     (pv) => pv.package_id === submissionPackageId,
   );
 
-  const isReadyForAcknowledgement = useMemo(
-    () =>
-      submissionPackage?.status.includes(
-        PACKAGE_STATUS.READY_FOR_ACKNOWLEDGEMENT.value,
-      ),
-    [submissionPackage],
-  );
-
   const isPackageAcknowledged = useMemo(
     () => submissionPackage?.status.includes(PACKAGE_STATUS.ACKNOWLEDGED.value),
     [submissionPackage],
   );
 
-  const isPackageVerified = useMemo(
-    () => submissionPackage?.status.includes(PACKAGE_STATUS.VERIFIED.value),
+  // Types B and C become READY_FOR_ACKNOWLEDGEMENT once every document is verified;
+  // type A (Additional Information) keeps VERIFIED as its terminal status.
+  const isPackageReadyToAcknowledge = useMemo(
+    () =>
+      submissionPackage?.status.includes(
+        PACKAGE_STATUS.READY_FOR_ACKNOWLEDGEMENT.value,
+      ) || submissionPackage?.status.includes(PACKAGE_STATUS.VERIFIED.value),
     [submissionPackage],
   );
 
-  // Only users with w_extended_edit permission can approve/acknowledge packages
-  // GIS-only users (without full_access) should not be able to approve/acknowledge packages
-  const hasExtendedEdit = hasPermission({
+  // Only users with w_extended_edit or full_access can approve packages. The Keycloak
+  // role is global, so on a work package the user also needs an active TEAM_LEAD
+  // assignment on that work. This mirrors authorization.require_team_lead_access in the API.
+  const isWorkPackage = submissionPackage?.account_project_work != null;
+  const workAccess = {
     permissions: account.roles || [],
+    workRole: submissionPackage?.staff_work_role,
+    isWorkPackage,
+    hasAssignment: submissionPackage?.has_work_assignment ?? false,
+  };
+  const hasAcknowledgeOrApproveRole = hasWorkPermission({
+    ...workAccess,
     scopes: [EPIC_SUBMIT_ROLE.w_extended_edit],
   });
-  const hasGISRole = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
-  const hasFullAccess = useHasRole(EPIC_SUBMIT_ROLE.full_access);
 
-  // Exclude GIS-only users (those with GIS role but not full_access)
-  const hasAcknowledgeOrApproveRole =
-    hasExtendedEdit && !(hasGISRole && !hasFullAccess);
-
-  const canAcknowledge =
-    (approval_type === SubmissionPackageApprovalType.A
-      ? isPackageVerified
-      : isReadyForAcknowledgement) && hasAcknowledgeOrApproveRole;
+  // Team Members (w_edit) may acknowledge, but only on work packages they are assigned
+  // to. This mirrors authorization.require_acknowledge_access in the API.
+  const hasWorkEditRole = isWorkPackage && hasWorkPermission({
+    ...workAccess,
+    scopes: [EPIC_SUBMIT_ROLE.w_edit],
+  });
+  const hasAcknowledgeRole =
+    hasAcknowledgeOrApproveRole || (isWorkPackage && hasWorkEditRole);
+  const canAcknowledge = isPackageReadyToAcknowledge && hasAcknowledgeRole;
 
   const isPackagePastApproval = useMemo(
     () =>
       submissionPackage?.status.includes(PACKAGE_STATUS.APPROVED.value) ||
-      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_APPROVED.value),
+      submissionPackage?.status.includes(PACKAGE_STATUS.ACCEPTED.value) ||
+      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
+      submissionPackage?.status.includes(PACKAGE_STATUS.NOT_ACCEPTED.value),
     [submissionPackage],
   );
 
+  // A withdrawn package is closed: staff can take no action on it.
+  const isWithdrawn = isPackageWithdrawn(submissionPackage);
+
   const showAcknowledgeButton =
+    !isWithdrawn &&
     !isPackageAcknowledged &&
     !isPackagePastApproval &&
     Boolean(approval_type) &&
@@ -174,6 +184,7 @@ export function useStaffSubmissionPage({
 
   const canApprove = hasAcknowledgeOrApproveRole;
   const showApproveButtons =
+    !isWithdrawn &&
     isPackageAcknowledged &&
     approval_type == SubmissionPackageApprovalType.C &&
     canApprove;

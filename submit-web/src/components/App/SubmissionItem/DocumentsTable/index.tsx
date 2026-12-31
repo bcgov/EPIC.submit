@@ -1,3 +1,5 @@
+import { UploadDestination } from "@/models/documentUploadConfig";
+import { S3_FOLDER } from "@/models/documentUploadConfig";
 import {
   Table as MuiTable,
   Skeleton,
@@ -21,24 +23,34 @@ import { AddDocumentActionButton } from "./AddDocumentActionButton";
 import { useQueryClient } from "@tanstack/react-query";
 import { getAccountProjectQueryOptions } from "@/hooks/api/useProjects";
 import { AccountProject } from "@/models/Project";
-import { S3_FOLDER } from "@/hooks/api/useObjectStorage";
+
 import { camelCase } from "lodash";
 import { getSubmissionItemLabel } from "@/utils";
 
 type DocumentsTableProps = Readonly<{
-  folder: string;
+  destination: UploadDestination;
   setIsPendingUpload: React.Dispatch<React.SetStateAction<boolean>>;
   isGeoSpatial?: boolean;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
+  /** Primary-row label; falls back to the item type label. */
+  header?: string;
+  /** Accepted extensions without a dot for added or replaced files. Missing means no restriction. */
+  acceptedFileTypes?: string[];
+  /** Largest accepted file in MB for added or replaced files. Missing means no limit. */
+  maxFileSizeMb?: number;
 }>;
 export default function DocumentsTable({
-  folder,
+  destination,
   setIsPendingUpload,
   isGeoSpatial = false,
   onDocumentClick,
   onUploadComplete,
+  header,
+  acceptedFileTypes,
+  maxFileSizeMb,
 }: DocumentsTableProps) {
+  const folder = destination.value;
   const { submissionId: submissionItemId, projectId } = useParams({
     from: "/proponent/_proponentLayout/projects/$projectId/_projectLayout/submission-packages/$submissionPackageId/_submissionLayout/submissions/$submissionId",
   });
@@ -95,11 +107,11 @@ export default function DocumentsTable({
 
   return (
     <SubmitTableContainer>
-      <MuiTable>
+      <MuiTable sx={{ "& > tbody > tr > td:first-of-type": { pl: "1rem !important" } }}>
         <SubmitTableHead>
           <TableRow>
             <SubmitTableHeadCell>
-              <Typography>Form/Document</Typography>
+              Form/Document
             </SubmitTableHeadCell>
             <SubmitTableHeadCell align="left">Uploaded by</SubmitTableHeadCell>
             <SubmitTableHeadCell align="right">Version</SubmitTableHeadCell>
@@ -109,19 +121,23 @@ export default function DocumentsTable({
         <TableBody>
           <SubmitTablePrimaryRow>
             <SubmitPrimaryRowTableCell>
-              <Typography fontWeight={"bold"}>
-                {getSubmissionItemLabel(submissionItem.type.name)}
+              <Typography sx={{
+                fontWeight: "bold"
+              }}>
+                {header ?? getSubmissionItemLabel(submissionItem.type.name)}
               </Typography>
             </SubmitPrimaryRowTableCell>
             <SubmitPrimaryRowTableCell colSpan={2} />
             <SubmitPrimaryRowTableCell align="right">
               <AddDocumentActionButton
-                folder={folder}
+                destination={destination}
                 folderPath={`${S3_FOLDER.SUBMISSIONS.value}/${projectName}/${folder}/`}
                 handleAddDocument={handleAddSubmission}
                 setIsPendingUpload={setIsPendingUpload}
                 isGeoSpatial={isGeoSpatial}
                 onUploadComplete={onUploadComplete}
+                acceptedFileTypes={acceptedFileTypes}
+                maxFileSizeMb={maxFileSizeMb}
               />
             </SubmitPrimaryRowTableCell>
           </SubmitTablePrimaryRow>
@@ -134,6 +150,8 @@ export default function DocumentsTable({
               isGeoSpatial={isGeoSpatial}
               onDocumentClick={onDocumentClick}
               onUploadComplete={onUploadComplete}
+              acceptedFileTypes={acceptedFileTypes}
+              maxFileSizeMb={maxFileSizeMb}
             />
           ))}
         </TableBody>

@@ -3,10 +3,13 @@ import { EnforceableBanner } from "@/components/App/Submission/EnforceableBanner
 import { useStaffEnforceableBanner } from "@/components/App/Submission/EnforceableBanner/useEnforceableBanner";
 import { InfoBox } from "@/components/App/Submission/InfoBox";
 import ItemsTable from "@/components/App/Submission/ItemsTable";
+import MarkAsProvidedButton from "@/components/App/Submission/MarkAsProvidedButton";
+import { isProvidedPlan } from "@/utils/managementPlan";
 import AcknowledgeSubmissionModal from "@/components/App/Submission/Modals/AcknowledgeSubmissionModal";
 import ApproveSubmissionModal from "@/components/App/Submission/Modals/ApproveSubmissionModal";
 import RefuseSubmissionModal from "@/components/App/Submission/Modals/RefuseSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
+import { getDecisionActions } from "@/components/App/Submission/decisionWording";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { SectionUpdateRequestPanel } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel";
 import { ContentBox } from "@/components/Shared/Layouts/ContentBox";
@@ -18,10 +21,14 @@ import { useMounted } from "@/hooks/common";
 import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useStaffSubmissionPage } from "@/hooks/useStaffSubmissionPage";
 import { useUpdateRequests } from "@/hooks/useUpdateRequests";
+import { useSendRequestsWithWarning } from "@/hooks/useSendRequestsWithWarning";
+import { useAcceptUpdateWithVerification } from "@/hooks/useAcceptUpdateWithVerification";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import {
   MANAGEMENT_PLAN_RELATED_TYPES,
   PACKAGE_STATUS,
-  SubmissionPackageType,
+  locksOnAcknowledgement,
+  isNamedSubmissionType,
 } from "@/models/Package";
 import { Box, Grid, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
@@ -77,6 +84,7 @@ export default function SubmissionPage() {
   const { bannerType, hasBanner } = useStaffEnforceableBanner({
     packageVersions,
     currentPackageVersion,
+    submissionPackage
   });
 
   const {
@@ -98,7 +106,24 @@ export default function SubmissionPage() {
     queryClient,
   });
 
+  const handleSendRequestsClick = useSendRequestsWithWarning({
+    submissionPackage,
+    sendRequests: handleSendRequests,
+    openModal: setOpenModal,
+    closeModal: setCloseModal,
+  });
+
+  const handleAcceptUpdateClick = useAcceptUpdateWithVerification({
+    submissionPackage,
+    acceptUpdate: handleAcceptUpdate,
+    openModal: setOpenModal,
+    closeModal: setCloseModal,
+  });
+
   const managementPlanName = useManagementPlanName(submissionPackage);
+
+  // GIS update requests need gis_extended_edit, or gis_default on an assigned work
+  const { canGis } = usePackagePermissions(submissionPackage);
 
   // Withdrawing an open update request is not permitted for certain package
   // types (e.g. Management Plans, IEM).
@@ -128,18 +153,26 @@ export default function SubmissionPage() {
         onCancel={() => setCloseModal()}
         hasOpenUpdateRequests={sentUpdateRequests.length > 0}
         openRequestSectionNames={openRequestSectionNames}
+        closesUpdateRequests={locksOnAcknowledgement(
+          submissionPackage?.type,
+        )}
       />,
     );
   };
 
+  // A Revised Application is accepted or not accepted; other packages are approved or not.
+  const decisionActions = getDecisionActions(submissionPackage?.type.name);
+
   const handleApproveSubmissionClick = () => {
     setOpenModal(
       <ApproveSubmissionModal
-        onConfirm={() => {
+        wording={decisionActions.wording}
+        onConfirm={(data) => {
           updatePackageState({
             packageId: submissionPackageId,
             data: {
-              status: PACKAGE_STATUS.APPROVED.value,
+              status: decisionActions.positiveStatus,
+              decision_date: data.decisionDate,
             },
           });
         }}
@@ -153,6 +186,7 @@ export default function SubmissionPage() {
   const handleNotApprovedClick = () => {
     setOpenModal(
       <RefuseSubmissionModal
+        wording={decisionActions.wording}
         onConfirm={(data) => {
           refusePackage({
             packageId: submissionPackageId,
@@ -176,7 +210,7 @@ export default function SubmissionPage() {
   return (
     <PageGrid>
       <SubmitLoaderBackdrop isOpen={isFetching} />
-      <Grid item xs={12}>
+      <Grid size={12}>
         <ContentBox
           mainLabel={accountProject?.project?.name}
           topLabel={accountProject?.project?.proponent?.name || ""}
@@ -222,12 +256,17 @@ export default function SubmissionPage() {
                 }}
               >
                 <BarTitle title={managementPlanName} />
-                <Box flexDirection={"row"} sx={{ display: "flex" }}>
+                <Box
+                  sx={{
+                    flexDirection: "row",
+                    display: "flex"
+                  }}>
                   <Typography
                     color={BCDesignTokens.themeGray70}
-                    fontWeight={900}
-                    sx={{ mr: BCDesignTokens.layoutMarginMedium }}
-                  >
+                    sx={{
+                      fontWeight: 900,
+                      mr: BCDesignTokens.layoutMarginMedium
+                    }}>
                     Submission Status:
                   </Typography>
                   <PackageStatusChipStack
@@ -271,13 +310,14 @@ export default function SubmissionPage() {
                   previousRequests={previousUpdateRequests}
                   onRemoveFlag={handleRemoveRequest}
                   onUpdateNote={handleUpdateNote}
-                  onSendRequests={handleSendRequests}
-                  onAcceptUpdate={handleAcceptUpdate}
+                  onSendRequests={handleSendRequestsClick}
+                  onAcceptUpdate={handleAcceptUpdateClick}
                   onWithdrawUpdate={
                     canWithdrawUpdate ? handleWithdrawUpdate : undefined
                   }
                   packageId={Number(submissionPackageId)}
                   isLoading={isSendingRequests}
+                  canGis={canGis}
                 />
               </Box>
               <Box
@@ -299,6 +339,9 @@ export default function SubmissionPage() {
                 >
                   Save & Exit
                 </Button>
+                {isProvidedPlan(submissionPackage) && (
+                  <MarkAsProvidedButton submissionPackage={submissionPackage} />
+                )}
                 {showAcknowledgeButton && (
                   <Button
                     variant="outlined"
@@ -307,13 +350,12 @@ export default function SubmissionPage() {
                     disabled={!canAcknowledge || isLoading}
                     loading={isLoading}
                   >
-                    {submissionPackage?.type.name ===
-                    SubmissionPackageType.ADDITIONAL_INFORMATION ? (
+                    {isNamedSubmissionType(submissionPackage?.type) ? (
                       <>
-                        Acknowledge Submission <i>(optional)</i>
+                        Acknowledge Submission Receipt <i>(optional)</i>
                       </>
                     ) : (
-                      "Acknowledge Submission"
+                      "Acknowledge Submission Receipt"
                     )}
                   </Button>
                 )}
@@ -326,7 +368,7 @@ export default function SubmissionPage() {
                       disabled={isLoading}
                       loading={isLoading}
                     >
-                      Not Approved
+                      {decisionActions.negativeButtonLabel}
                     </Button>
                     <Button
                       variant="outlined"
@@ -335,7 +377,7 @@ export default function SubmissionPage() {
                       disabled={isLoading}
                       loading={isLoading}
                     >
-                      Approve Submission
+                      {decisionActions.positiveButtonLabel}
                     </Button>
                   </>
                 )}

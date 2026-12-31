@@ -10,6 +10,7 @@ import { FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import dayjs from "dayjs";
+import type { DecisionWording } from "./ApproveSubmissionModal";
 
 const RefuseSubmissionFormSchema = yup.object().shape({
   decisionDate: yup
@@ -17,7 +18,7 @@ const RefuseSubmissionFormSchema = yup.object().shape({
     .transform((value, original) =>
       dayjs.isDayjs(original) ? original.toDate() : value,
     )
-    .required("Please enter the decision date"),
+    .required("Decision Date is required"),
   reason: yup.string().optional().nullable(),
 });
 
@@ -28,6 +29,8 @@ type RefuseSubmissionModalProps = {
   onCancel: () => void;
   hasOpenUpdateRequests?: boolean;
   openRequestSectionNames?: string[];
+  /** "acceptance" words the modal for a package that is not accepted rather than not approved. */
+  wording?: DecisionWording;
 };
 
 const RefuseSubmissionModal = ({
@@ -35,10 +38,13 @@ const RefuseSubmissionModal = ({
   onCancel,
   hasOpenUpdateRequests = false,
   openRequestSectionNames = [],
+  wording = "approval",
 }: RefuseSubmissionModalProps) => {
+  const isAcceptance = wording === "acceptance";
+  const decision = isAcceptance ? "accepting" : "approving";
   const methods = useForm<RefuseSubmissionForm>({
     resolver: yupResolver(RefuseSubmissionFormSchema),
-    mode: "onSubmit",
+    mode: "onChange",
     defaultValues: {
       decisionDate: new Date(),
       reason: "",
@@ -58,14 +64,23 @@ const RefuseSubmissionModal = ({
   // Show confirmation modal when no blocking requests
   return (
     <ConfirmationModal
-      title="Submission package not approved"
+      title={
+        isAcceptance
+          ? "Submission package not accepted"
+          : "Submission package not approved"
+      }
       onConfirm={methods.handleSubmit((data) => {
         onConfirm(data);
       })}
-      confirmButtonColor="error"
+      confirmButtonColor={isAcceptance ? "primary" : "error"}
       onSecondaryAction={onCancel}
-      confirmText="Confirm Package is NOT Accepted"
+      confirmText={
+        isAcceptance
+          ? "Confirm Package is NOT Accepted"
+          : "Confirm Package is not Approved"
+      }
       secondaryActionText="Cancel"
+      confirmDisabled={!methods.formState.isValid}
       description={
         <Box
           sx={{
@@ -88,45 +103,50 @@ const RefuseSubmissionModal = ({
               />
               <Box>
                 <Typography variant="body2">
-                  Not approving this package will require the entity to submit a
-                  new package. Any open update requests will be cancelled.
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{ fontWeight: 700, mt: "10px" }}
-                >
-                  Please confirm this decision has been communicated to the
-                  proponent BEFORE clicking the "Confirm Package is NOT
-                  Accepted" button as an automated notification will be sent to
-                  the proponent when you confirm the decision.
+                  {isAcceptance ? "Not accepting" : "Not approving"} this package
+                  will automatically create a new package so the proponent can
+                  submit again. Any open update requests will be cancelled.
                 </Typography>
               </Box>
             </Box>
           </WarningBox>
+          <Typography variant="body1">
+            {isAcceptance
+              ? "This decision will be recorded internally. No further changes can be made to this package."
+              : "This decision will be recorded internally. No further changes can be made to this package after it has been approved."}
+          </Typography>
           <FormProvider {...methods}>
             <Grid container spacing={2}>
-              <Grid item xs={12}>
-                <Typography variant="body1" fontWeight={"bold"}>
+              <Grid size={12}>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
                   Decision Date
                 </Typography>
               </Grid>
-              <Grid item xs={12} sx={{ pt: "0px !important" }}>
-                <ControlledDatePicker name="decisionDate" sx={{ mb: 0 }} />
+              <Grid size={12} sx={{ pt: "0px !important" }}>
+                <ControlledDatePicker
+                  name="decisionDate"
+                  disableFuture
+                  sx={{ mb: 0 }}
+                />
               </Grid>
             </Grid>
             <Grid container spacing={2}>
-              <Grid item xs={12}>
-                <Typography variant="body1" fontWeight={"bold"}>
-                  Reason for not approving this package
+              <Grid size={12}>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
+                  {`Reason for not ${decision} this package`}
                 </Typography>
               </Grid>
-              <Grid item xs={12} sx={{ pt: "0px !important" }}>
+              <Grid sx={{ pt: "0px !important" }} size={12}>
                 <ControlledTextField
                   name="reason"
                   fullWidth
                   multiline
                   rows={4}
-                  placeholder="Provide a reason for not approving this package (optional)..."
+                  placeholder={`Provide a reason for not ${decision} this package (optional)...`}
                   helperText={
                     <Typography
                       variant="body2"
