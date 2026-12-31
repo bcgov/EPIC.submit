@@ -83,6 +83,7 @@ export default function StaffSubmissionItemTableRow({
       "PROVIDED",
       "REVIEW_REJECTED",
       "REVISION_REQUESTED",
+      "WITHDRAWN",
     ];
     return endStatuses.some((status) =>
       submissionPackage.status?.includes(status as PackageStatus),
@@ -96,6 +97,7 @@ export default function StaffSubmissionItemTableRow({
       "REJECTED",
       "NOT_APPROVED",
       "NOT_ACCEPTED",
+      "WITHDRAWN",
     ];
     return endStatuses.some((status) => submissionPackage.status?.includes(status));
   }, [submissionPackage.status]);

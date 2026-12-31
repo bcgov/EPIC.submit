@@ -3,6 +3,7 @@ import {
   PackageStatus,
   SubmissionPackageApprovalType,
   canRequestUpdate,
+  isPackageWithdrawn,
   locksOnAcknowledgement,
 } from "./Package";
 
@@ -29,7 +30,34 @@ describe("locksOnAcknowledgement", () => {
   });
 });
 
+describe("isPackageWithdrawn", () => {
+  it("is true when the status holds WITHDRAWN", () => {
+    expect(isPackageWithdrawn(pkg(["WITHDRAWN"], SubmissionPackageApprovalType.B))).toBe(true);
+  });
+
+  it.each([["SUBMITTED"], ["ACKNOWLEDGED"], ["APPROVED"]] as PackageStatus[][])(
+    "is false for %s",
+    (status) => {
+      expect(isPackageWithdrawn(pkg([status], SubmissionPackageApprovalType.B))).toBe(false);
+    },
+  );
+
+  it("is false when the package or its status is missing", () => {
+    expect(isPackageWithdrawn(undefined)).toBe(false);
+    expect(isPackageWithdrawn(null)).toBe(false);
+    expect(isPackageWithdrawn({} as Parameters<typeof isPackageWithdrawn>[0])).toBe(false);
+  });
+});
+
 describe("canRequestUpdate", () => {
+  it.each([
+    SubmissionPackageApprovalType.A,
+    SubmissionPackageApprovalType.B,
+    SubmissionPackageApprovalType.C,
+  ])("is false once a type %s package is withdrawn", (approvalType) => {
+    expect(canRequestUpdate(pkg(["WITHDRAWN"], approvalType))).toBe(false);
+  });
+
   it.each([SubmissionPackageApprovalType.A, SubmissionPackageApprovalType.B])(
     "is false once a type %s package is acknowledged",
     (approvalType) => {

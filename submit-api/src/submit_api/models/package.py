@@ -13,7 +13,7 @@ from sqlalchemy.orm import joinedload
 from submit_api.enums.management_plan import ManagementPlanSubmissionPurpose
 from submit_api.enums.package_type import (
     AWAITING_APPROVAL_STATUS_NAME, FINISHED_PACKAGE_STATUS_NAMES, PackageTypeEnum)
-from submit_api.exceptions import ResourceExistsError
+from submit_api.exceptions import BadRequestError, ResourceExistsError
 from .package_version import PackageVersion
 from .base_model import BaseModel
 from .db import db
@@ -181,6 +181,16 @@ class Package(BaseModel):
         """Raise a 409 when the package is archived, since archived packages accept no changes."""
         if self.is_archived:
             raise ResourceExistsError("This package is archived and can no longer be changed.")
+
+    @property
+    def is_withdrawn(self) -> bool:
+        """Return True once the proponent has withdrawn the package."""
+        return PackageStatus.WITHDRAWN in (self.status or [])
+
+    def ensure_not_withdrawn(self):
+        """Raise a 400 when the package is withdrawn, since a withdrawn package is closed to every action."""
+        if self.is_withdrawn:
+            raise BadRequestError("This package has been withdrawn and can no longer be changed.")
 
     @property
     def is_finished(self) -> bool:

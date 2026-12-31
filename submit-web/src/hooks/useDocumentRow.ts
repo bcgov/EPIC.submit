@@ -5,6 +5,7 @@ import {
   PackageType,
   SubmissionPackage,
   isNamedSubmissionType,
+  isPackageWithdrawn,
 } from "@/models/Package";
 import { Submission, SUBMISSION_STATUS } from "@/models/Submission";
 import { isAxiosError } from "axios";
@@ -42,7 +43,11 @@ export function useDocumentRow({
   // Named submissions (Additional Information and the other type A types) are reviewed the same way.
   const isAdditionalInfo = isNamedSubmissionType(packageType);
 
+  // A withdrawn package is closed: staff can no longer verify or undo a verification.
+  const isWithdrawn = isPackageWithdrawn(submissionPackage);
+
   const showUndoVerificationButton =
+    !isWithdrawn &&
     !isPackageAcknowledged &&
     documentSubmission.status === SUBMISSION_STATUS.VERIFIED;
 
@@ -108,6 +113,7 @@ export function useDocumentRow({
     setExpanded,
     isPackageReadyForAcknowledgement,
     isAdditionalInfo,
+    isWithdrawn,
     showUndoVerificationButton,
     showDefaultActionButton,
     isNewVersion,

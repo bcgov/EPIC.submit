@@ -300,6 +300,8 @@ class SubmissionService:
         """Update the status of the submission."""
         with session_scope() as session:
             submission = cls.get_submission_by_id(submission_id)
+            # A withdrawn package is closed: staff can no longer verify, acknowledge or undo a document.
+            submission.item.package.ensure_not_withdrawn()
             if submission.item.package.is_other_reports is True:
                 cls.validate_other_report_verification(submission, status)
             existing_status = submission.status

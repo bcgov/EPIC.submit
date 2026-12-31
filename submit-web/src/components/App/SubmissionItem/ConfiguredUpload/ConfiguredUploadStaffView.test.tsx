@@ -144,6 +144,21 @@ describe("ConfiguredUploadStaffView", () => {
     },
   );
 
+  it.each(["A", "B", "C"])(
+    "hides Request Update on a withdrawn type %s package",
+    (approvalType) => {
+      mocks.submissionPackage = {
+        id: 2,
+        status: ["WITHDRAWN"],
+        type: { approval_type: approvalType },
+      };
+      render(<ConfiguredUploadStaffView submissionItem={makeItem(config)} />);
+
+      expect(screen.queryByText("Request Update")).toBeNull();
+      expect(screen.getByText("plan.pdf")).toBeInTheDocument();
+    },
+  );
+
   it("keeps Request Update on an acknowledged type C package", () => {
     mocks.submissionPackage = {
       id: 2,

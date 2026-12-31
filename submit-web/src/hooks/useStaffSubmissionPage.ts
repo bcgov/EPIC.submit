@@ -14,6 +14,7 @@ import {
   PACKAGE_STATUS,
   SubmissionPackage,
   SubmissionPackageApprovalType,
+  isPackageWithdrawn,
 } from "@/models/Package";
 import { QUERY_KEY } from "./api/constants";
 import { useNavigate } from "@tanstack/react-router";
@@ -167,7 +168,11 @@ export function useStaffSubmissionPage({
     [submissionPackage],
   );
 
+  // A withdrawn package is closed: staff can take no action on it.
+  const isWithdrawn = isPackageWithdrawn(submissionPackage);
+
   const showAcknowledgeButton =
+    !isWithdrawn &&
     !isPackageAcknowledged &&
     !isPackagePastApproval &&
     Boolean(approval_type) &&
@@ -179,6 +184,7 @@ export function useStaffSubmissionPage({
 
   const canApprove = hasAcknowledgeOrApproveRole;
   const showApproveButtons =
+    !isWithdrawn &&
     isPackageAcknowledged &&
     approval_type == SubmissionPackageApprovalType.C &&
     canApprove;

@@ -1,4 +1,7 @@
 """Test Package model ORM methods."""
+import pytest
+
+from submit_api.exceptions import BadRequestError
 from submit_api.models.package import NonCanonicalPackageStatus, Package, PackageStatus
 from tests.utilities.factory_utils import factory_package_model
 
@@ -90,3 +93,30 @@ def test_is_finished_python_side(session):
     assert in_review.is_finished is False
     assert acknowledged_for_approval.is_finished is False
     assert empty.is_finished is False
+
+
+class TestWithdrawnPackage:
+    """A withdrawn package is closed to every action."""
+
+    def test_is_withdrawn_when_status_holds_withdrawn(self):
+        """The withdrawn status makes the package withdrawn."""
+        assert Package(status=[PackageStatus.WITHDRAWN]).is_withdrawn is True
+
+    @pytest.mark.parametrize("status", [
+        [PackageStatus.SUBMITTED],
+        [PackageStatus.ACKNOWLEDGED, PackageStatus.READY_FOR_APPROVAL],
+        [],
+        None,
+    ])
+    def test_is_not_withdrawn_for_other_statuses(self, status):
+        """Any other status, or none at all, is not withdrawn."""
+        assert Package(status=status).is_withdrawn is False
+
+    def test_ensure_not_withdrawn_raises_for_withdrawn_package(self):
+        """A withdrawn package refuses changes with a 400."""
+        with pytest.raises(BadRequestError, match="has been withdrawn"):
+            Package(status=[PackageStatus.WITHDRAWN]).ensure_not_withdrawn()
+
+    def test_ensure_not_withdrawn_allows_other_packages(self):
+        """A package that is not withdrawn is left alone."""
+        Package(status=[PackageStatus.SUBMITTED]).ensure_not_withdrawn()
