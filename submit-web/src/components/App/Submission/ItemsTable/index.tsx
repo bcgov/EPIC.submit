@@ -2,7 +2,7 @@ import { Box, Table, TableBody, TableContainer } from "@mui/material";
 import { useAccount } from "@/store/accountStore";
 import { USER_TYPE } from "@/models/User";
 import { When } from "react-if";
-import { SubmissionPackage, SubmissionPackageType } from "@/models/Package";
+import { SubmissionPackage, isNamedSubmissionType } from "@/models/Package";
 import { useFileStore } from "@/store/fileStore";
 import { SUBMISSION_TYPE } from "@/models/Submission";
 import { useEffect } from "react";
@@ -46,7 +46,7 @@ export default function ItemsTable({
         packageType={packageType}
         error={
           isValidating &&
-          (packageType.name === SubmissionPackageType.ADDITIONAL_INFORMATION
+          (isNamedSubmissionType(packageType)
             ? submissionPackage.items.reduce((acc, item) => {
                 const documentSubmissions = item.submissions.filter(
                   (s) => s.type === SUBMISSION_TYPE.DOCUMENT,

@@ -5,11 +5,13 @@ from urllib.parse import urljoin
 
 from flask import current_app
 
+from submit_api.auth import jwt
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.enums.non_work_item import NonWorkItemType
 from submit_api.enums.proponent_status import ProponentStatus
 from submit_api.enums.role import ProponentPermissionsEnum
-from submit_api.enums.work_type import WorkTypeName
-from submit_api.exceptions import BadRequestError, ResourceExistsError, ResourceNotFoundError
+from submit_api.exceptions import (
+    BadRequestError, PermissionDeniedError, ResourceExistsError, ResourceNotFoundError)
 from submit_api.models import AccountProject as AccountProjectModel
 from submit_api.models import User
 from submit_api.models.account import Account as AccountModel
@@ -19,7 +21,9 @@ from submit_api.models.account_terms_of_service import TermsOfService as TermsOf
 from submit_api.models.db import session_scope
 from submit_api.models.invitations import Invitations as InvitationsModel
 from submit_api.models.invitations import InvitationStatus
+from submit_api.models.package import Package as PackageModel
 from submit_api.models.package import PackageStatus
+from submit_api.models.package_type import PackageType as PackageTypeModel
 from submit_api.models.proponent import Proponent as ProponentModel
 from submit_api.models.role import Role as RoleModel
 from submit_api.models.track_work import TrackWork
@@ -28,7 +32,9 @@ from submit_api.models.user_role import UserRole as UserRoleModel
 from submit_api.services import authorization
 from submit_api.services.account_user_service import AccountUserService
 from submit_api.services.email_queue_service import SubmitEmailQueueService
+from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
 from submit_api.services.package_service import PackageService
+from submit_api.services.report_package_sync_service import ReportPackageSyncService
 from submit_api.services.user_service import UserService
 from submit_api.utils.token_info import TokenInfo
 
@@ -75,6 +81,12 @@ class InvitationService:
             account_project_ids = [ap.id for ap in account_projects]
         else:
             account_project_ids = [ap.id for ap in account_projects]
+
+        user = User.get_by_guid(TokenInfo.get_username())
+        if user and user.type == UserType.STAFF:
+            if not jwt.contains_role([EpicSubmitRole.EAO_CREATE.value, EpicSubmitRole.FULL_ACCESS.value]):
+                raise PermissionDeniedError("Invitation administration requires staff create access")
+            return
 
         # assume one project for now, can be extended for multiple projects
         authorization.check_has_permissions_on_project(
@@ -178,7 +190,8 @@ class InvitationService:
                                                                      token,
                                                                      session)
 
-            InvitationService._update_proponent_status_by_account(account.id, ProponentStatus.INVITE_GENERATED)
+            InvitationService._update_proponent_status_by_account(
+                account.id, ProponentStatus.INVITE_GENERATED, session=session)
 
             return {
                 'success': True,
@@ -195,6 +208,10 @@ class InvitationService:
     @staticmethod
     def accept_invitation(token, payload):  # pylint: disable=too-many-locals
         """Accept an invitation and assign access to an account."""
+        username = TokenInfo.get_username()
+        if not username:
+            raise PermissionDeniedError("Sign in before accepting an invitation.")
+        payload = {**payload, "auth_guid": username}
         invitation = InvitationsModel.validate_token(token)
         if not invitation:
             return {"error": "Invalid invitation token"}
@@ -251,15 +268,40 @@ class InvitationService:
 
             InvitationsModel.mark_used(token, account_user.user_id, session)
 
-            # Update proponent status
-            InvitationService._update_proponent_status_by_account(invitation.account_id, ProponentStatus.ONBOARDED)
+            # Update proponent status atomically with the onboarding transaction
+            InvitationService._update_proponent_status_by_account(
+                invitation.account_id, ProponentStatus.ONBOARDED, session=session)
 
-            return {
+            result = {
                 "message": "User access granted successfully",
                 "user_id": account_user.user_id,
                 "roles": roles,
                 "account_id": invitation.account_id,
             }
+
+        # After the account projects are committed, pull each project's approved
+        # report obligations and create their packages. A Condition API failure
+        # must not break onboarding, so each project is isolated.
+        InvitationService._sync_report_packages_for_projects(project_ids)
+
+        return result
+
+    @staticmethod
+    def _sync_report_packages_for_projects(project_ids):
+        """Reconcile report obligations/packages for each onboarded project.
+
+        Report-package sync is a non-critical side effect of onboarding: any
+        failure (Condition API down, missing config, missing epic_guid, etc.) is
+        logged and swallowed so invitation acceptance always succeeds.
+        """
+        for project_id in project_ids:
+            try:
+                ReportPackageSyncService.reconcile_project(project_id)
+            except Exception as err:  # noqa: B902 pylint: disable=broad-except
+                current_app.logger.warning(
+                    "Report package sync skipped for project %s during onboarding: %s",
+                    project_id, err,
+                )
 
     @staticmethod
     def _validate_fetch_role(role_name):
@@ -290,10 +332,10 @@ class InvitationService:
         if not user:
             raise ResourceNotFoundError("User not found")
 
-        if user.type == UserType.STAFF.value:
+        if user.type == UserType.STAFF:
             return True
 
-        if user.type == UserType.PROPONENT.value:
+        if user.type == UserType.PROPONENT:
             try:
                 if not user.account_user or not user.account_user.account:
                     raise ResourceNotFoundError("User account not found")
@@ -408,12 +450,10 @@ class InvitationService:
             "original_package_ids": invitation.original_package_ids
         }, session)
 
-        user_role = UserRoleModel.get_role_by_account_user_id(account_user_id)
-
         return {
             "role_id": role_data["role_id"],
             "role_name": role_data["role_name"],
-            "permissions": user_role.permissions,
+            "permissions": UserRoleModel.get_permissions_from_role(role_data["role_name"]),
             "account_project_id": role_data["account_project_id"],
             "package_ids": role_data["package_ids"],
             "original_package_ids": role_data["original_package_ids"]
@@ -457,16 +497,16 @@ class InvitationService:
     @staticmethod
     def _process_non_work_selections(account_project, project_selection, session):
         """Process non-work item selections for an account project."""
-        non_work_item_types = project_selection.get('non_work_item_types', [])
+        non_work_item_types = project_selection.get('non_work_package_map', [])
         for non_work_type_str in non_work_item_types:
             try:
                 non_work_type = NonWorkItemType[non_work_type_str]
-                if non_work_type == NonWorkItemType.MANAGEMENT_PLAN:
-                    project = account_project.project
-                    if project.has_approved_condition:
-                        AccountProjectNonWork.get_or_create(
-                            account_project.id, non_work_type, session
-                        )
+                if NonWorkPackageMapService.is_eligible(
+                    account_project.project, non_work_type, onboarding_only=True
+                ):
+                    AccountProjectNonWork.get_or_create(
+                        account_project.id, non_work_type, session
+                    )
             except (KeyError, AttributeError):
                 continue
 
@@ -485,25 +525,75 @@ class InvitationService:
 
     @staticmethod
     def _create_default_package_if_needed(account_project_works, account_project):
-        """Create default submission package if required by EAO."""
-        if any(
-            apw.work.is_in_specific_phase('Early Engagement', WorkTypeName.ASSESSMENT)
-            for apw in account_project_works
-        ):
-            PackageService.create_first_package(account_project.id, {
-                "type": "IPD",
-                "name": "Initial Project Description & Engagement Plan",
-                "status": [PackageStatus.NEW.value],
-                "metadata": {}
-            })
+        """Create mandatory default packages for each submit-enabled work phase.
+
+        For every account project work whose current phase has ``enable_submit``
+        turned on, any ``PackageType`` configured as ``mandatory`` for that phase
+        is created once. If the mandatory package already exists for the work it
+        is not created again, so this method is safe to invoke repeatedly for the
+        same work. This is fully data-driven: adding a mandatory package type for
+        a new phase requires no code change here.
+        """
+        for account_project_work in account_project_works:
+            InvitationService.ensure_mandatory_packages_for_work(account_project, account_project_work)
 
     @staticmethod
-    def _update_proponent_status_by_account(account_id, status):
-        """Update proponent status using account_id."""
+    def ensure_mandatory_packages_for_work(account_project, account_project_work):
+        """Create any missing mandatory packages for a work's current phase.
+
+        A package type applies when the work's current phase is the package type's start or end
+        phase. The method is idempotent, so it can be called again (for example after a phase
+        change) without creating duplicates. Returns the number of packages created.
+        """
+        work = account_project_work.work
+        current_phase = work.current_phase if work else None
+        if not current_phase or not current_phase.enable_submit:
+            return 0
+
+        mandatory_package_types = [
+            package_type
+            for package_type in PackageTypeModel.find_by_phase_id(current_phase.id)
+            if package_type.mandatory
+        ]
+
+        created = 0
+        for package_type in mandatory_package_types:
+            if PackageModel.exists_for_work_and_type(account_project_work.id, package_type.id):
+                continue
+            InvitationService._create_mandatory_package(
+                account_project, account_project_work, package_type
+            )
+            created += 1
+        return created
+
+    @staticmethod
+    def _create_mandatory_package(account_project, account_project_work, package_type):
+        """Create a single mandatory package for a work's phase."""
+        PackageService.create_first_package(account_project.id, {
+            "type": package_type.name,
+            "type_id": package_type.id,
+            "name": package_type.title or package_type.name,
+            "status": [PackageStatus.NEW.value],
+            "account_project_work_id": account_project_work.id,
+            "metadata": {}
+        })
+
+    @staticmethod
+    def _update_proponent_status_by_account(account_id, status, session=None):
+        """Update proponent status using account_id.
+
+        When a session is provided the status change is flushed within that
+        session so it participates in the caller's transaction (atomic with the
+        surrounding onboarding work). Without a session it commits on its own.
+        """
         account = InvitationService._get_account_by_id(account_id)
+        if not account:
+            raise ResourceNotFoundError(f"Account {account_id} not found")
         proponent = InvitationService._get_proponent_by_id(account.proponent_id)
+        if not proponent:
+            raise ResourceNotFoundError(f"Proponent for account {account_id} not found")
         proponent.status = status
-        proponent.save()
+        proponent.persist(session)
 
     @staticmethod
     def _generate_signup_url(token):

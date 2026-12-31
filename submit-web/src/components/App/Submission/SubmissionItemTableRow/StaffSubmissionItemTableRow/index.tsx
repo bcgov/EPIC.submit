@@ -19,18 +19,25 @@ import {
 } from "@/components/Shared/Table/common";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { SUBMISSION_TYPE, SUBMISSION_STATUS } from "@/models/Submission";
-import { NonCanonicalPackageStatus, PackageStatus } from "@/models/Package";
+import {
+  NonCanonicalPackageStatus,
+  PackageStatus,
+  canRequestUpdate,
+} from "@/models/Package";
 import EmptyRow from "@/components/App/Projects/ProjectTable/EmptyRow";
 import { SubmissionItemTableRowProps } from "..";
 import SubmissionItemReviewConfirmation from "@/components/App/Submission/SubmissionItemReviewConfirmation";
 import DocumentRow from "@/components/App/Submission/DocumentRow";
 import { useMemo } from "react";
 import { getSubmissionItemLabel } from "@/utils";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { GIS_ITEM_TYPE_NAME } from "@/utils/constants";
-import { useHasRole } from "@/hooks/common";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
+import { isProvidedPlan } from "@/utils/managementPlan";
 import { useContactInfoAlwaysEditable } from "@/hooks/useContactInfoAlwaysEditable";
+import {
+  getMissingMainDocumentMessage,
+  orderDocumentsBySortOrder,
+} from "@/components/App/Submission/utils";
 
 export default function StaffSubmissionItemTableRow({
   item,
@@ -72,8 +79,11 @@ export default function StaffSubmissionItemTableRow({
       "ACCEPTED",
       "REJECTED",
       "NOT_APPROVED",
+      "NOT_ACCEPTED",
+      "PROVIDED",
       "REVIEW_REJECTED",
       "REVISION_REQUESTED",
+      "WITHDRAWN",
     ];
     return endStatuses.some((status) =>
       submissionPackage.status?.includes(status as PackageStatus),
@@ -86,6 +96,8 @@ export default function StaffSubmissionItemTableRow({
       "ACCEPTED",
       "REJECTED",
       "NOT_APPROVED",
+      "NOT_ACCEPTED",
+      "WITHDRAWN",
     ];
     return endStatuses.some((status) => submissionPackage.status?.includes(status));
   }, [submissionPackage.status]);
@@ -93,15 +105,16 @@ export default function StaffSubmissionItemTableRow({
   // Check if this submission item is GIS (Geospatial Information)
   const isGISItem = item.type.name === GIS_ITEM_TYPE_NAME;
 
-  // Get the appropriate roles for this package type
-  const packageRoles = usePackageRoles(submissionPackage, packageType);
-  
-  // Check if user has the appropriate create role for this package type (includes full_access check)
-  const hasPackageCreateRole = useHasRole(packageRoles.create);
+  // What the user may do on this package. Work roles need an active assignment on the
+  // package's work; GIS items need gis_extended_edit, or gis_default on an assigned work.
+  const {
+    canCreate: hasPackageCreateRole,
+    canEdit: hasPackageEditRole,
+    canGis: hasGISPermissions,
+  } = usePackagePermissions(submissionPackage, packageType);
 
   // Staff can edit contact information on the latest version of a package, in
   // any status, provided they have edit permission for the package type.
-  const hasPackageEditRole = useHasRole(packageRoles.edit);
   const isContactInfoAlwaysEditable = useContactInfoAlwaysEditable({
     item,
     submissionPackage,
@@ -117,9 +130,6 @@ export default function StaffSubmissionItemTableRow({
   const shouldShowContactInfoViewLink =
     isContactInfoItem && !canStaffEditContactInfo && Boolean(submitted_on);
   
-  // Check if user has GIS permissions (includes full_access check)
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
-
   // Determine if Request Update should be shown
   // For GIS items: show if user has GIS permissions
   // For non-GIS items: show if user has the appropriate package create role (mp_create, w_create, etc.)
@@ -152,10 +162,13 @@ export default function StaffSubmissionItemTableRow({
           >
             <Typography
               variant="h6"
-              color="inherit"
-              fontWeight={700}
-              sx={{ mx: 0.5, fontSize: "1rem", lineHeight: "1.688rem" }}
-            >
+              sx={{
+                color: "inherit",
+                fontWeight: 700,
+                mx: 0.5,
+                fontSize: "1rem",
+                lineHeight: "1.688rem"
+              }}>
               {name}
             </Typography>
           </MuiLink>
@@ -163,7 +176,12 @@ export default function StaffSubmissionItemTableRow({
         <SubmitPrimaryRowTableCell align="left" width={"10%"} />
         <SubmitPrimaryRowTableCell align="right" width={"10%"} />
         <SubmitPrimaryRowTableCell align="center" width={"20%"}>
-          <Box ml={1} display={"flex"} justifyContent={"flex-start"}>
+          <Box
+            sx={{
+              ml: 1,
+              display: "flex",
+              justifyContent: "flex-start"
+            }}>
             <SubmissionStatusChipStack
               status={item.status}
               isFlaggedForUpdate={hasPendingRequest}
@@ -176,11 +194,12 @@ export default function StaffSubmissionItemTableRow({
           width={hasAccountProjectWork ? "30%" : "10%"}
         >
           <Box
-            display="flex"
-            flexDirection="column"
-            gap={0.5}
-            alignItems={"flex-end"}
-          >
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 0.5,
+              alignItems: "flex-end"
+            }}>
             <When condition={canStaffEditContactInfo}>
               <Typography
                 variant="body2"
@@ -216,6 +235,7 @@ export default function StaffSubmissionItemTableRow({
             <When condition={!isContactInfoItem && !canStaffEditContactInfo && submitted_on && !hasAccountProjectWork && !isPackageInEndStatusExcludingReviewRejected}>
               <SubmissionItemReviewConfirmation
                 submissionItem={item}
+                skipReview={isProvidedPlan(submissionPackage)}
                 onClick={handleClick}
               >
                 <Typography
@@ -234,7 +254,12 @@ export default function StaffSubmissionItemTableRow({
             </When>
             <When
               condition={Boolean(
-                hasDocument && submitted_on && onRequestUpdate && !isPackageInEndStatus && shouldShowRequestUpdate,
+                hasDocument &&
+                  submitted_on &&
+                  onRequestUpdate &&
+                  !isPackageInEndStatus &&
+                  canRequestUpdate(submissionPackage) &&
+                  shouldShowRequestUpdate,
               )}
             >
               {isRequestUpdateDisabled ? (
@@ -290,11 +315,13 @@ export default function StaffSubmissionItemTableRow({
         </SubmitPrimaryRowTableCell>
       </SubmitTablePrimaryRow>
       <When condition={submitted_on}>
-        {submissions
-          ?.filter((submission) =>
-            submission.type === SUBMISSION_TYPE.DOCUMENT &&
-            submission.status !== SUBMISSION_STATUS.PENDING
-          )
+        {orderDocumentsBySortOrder(
+          submissions?.filter(
+            (submission) =>
+              submission.type === SUBMISSION_TYPE.DOCUMENT &&
+              submission.status !== SUBMISSION_STATUS.PENDING,
+          ) ?? [],
+        )
           .map((submission) => (
             <DocumentRow
               submissionItem={item}
@@ -322,7 +349,8 @@ export default function StaffSubmissionItemTableRow({
                 color: BCDesignTokens.typographyColorDanger,
               }}
             >
-              Please complete the {name} section.
+              {getMissingMainDocumentMessage(item) ??
+                `Please complete the ${name} section.`}
             </Typography>
           </TableCell>
         </TableRow>

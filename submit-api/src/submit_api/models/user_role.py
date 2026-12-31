@@ -49,7 +49,7 @@ class UserRole(BaseModel):
                 ProponentPermissionsEnum.INVITE_USERS.value,
                 ProponentPermissionsEnum.VIEW_ALL_DOCUMENTS.value
             ],
-            RoleEnum.SUBMISSION_ADMIN.value: [],
+            RoleEnum.SUBMISSION_ADMIN.value: [ProponentPermissionsEnum.CREATE_PACKAGE.value],
             RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR.value: []
         }
         if role in permissions_map:
@@ -111,15 +111,3 @@ class UserRole(BaseModel):
         return cls.query.filter(
             cls.account_user_id == account_user_id
         ).order_by(cls.access_start.desc()).all()
-
-    @classmethod
-    def delete_all_by_account_user_id(cls, account_user_id):
-        """Soft-delete all active user roles: set access_end and mark inactive."""
-        now = datetime.now(UTC)
-        active_roles = cls.query.filter(
-            cls.account_user_id == account_user_id,
-            cls.active.is_(True)
-        ).all()
-        for role in active_roles:
-            role.active = False
-            role.access_end = now

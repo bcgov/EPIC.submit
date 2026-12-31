@@ -18,6 +18,7 @@ Test Utility for creating model factory.
 """
 
 from datetime import datetime, timedelta, timezone
+import itertools
 import random
 import string
 
@@ -53,6 +54,7 @@ from tests.utilities.factory_scenarios import TestJwtClaims
 
 CONFIG = get_named_config("testing")
 fake = Faker()
+_PHASE_SORT_ORDER = itertools.count(1)
 
 JWT_HEADER = {
     "alg": CONFIG.JWT_OIDC_TEST_ALGORITHMS,
@@ -236,6 +238,36 @@ def factory_item_model(package=None, item_type_id=1, status="NEW", submitted_by=
     return item
 
 
+def factory_document_submission_model(
+    item, created_by, folder="reports", name=None, sort_order=0, status=None
+):
+    """Create a DOCUMENT submission with a submitted document in the given folder."""
+    from submit_api.models.submission import Submission, SubmissionType
+    from submit_api.models.submitted_document import SubmittedDocument
+
+    submitted_document = SubmittedDocument(
+        name=name or fake.file_name(extension="pdf"),
+        url=f"{folder}/{fake.uuid4()}.pdf",
+        folder=folder,
+    )
+    db.session.add(submitted_document)
+    db.session.flush()
+
+    submission = Submission(
+        item_id=item.id,
+        type=SubmissionType.DOCUMENT,
+        submitted_document_id=submitted_document.id,
+        created_by=created_by,
+        active=True,
+        deleted=False,
+        sort_order=sort_order,
+        **({"status": status} if status is not None else {}),
+    )
+    db.session.add(submission)
+    db.session.commit()
+    return submission
+
+
 def factory_package_model(
     account_project=None,
     name=None,
@@ -270,6 +302,99 @@ def factory_package_model(
         package.id, submitted_to_eao_for=submitted_to_eao_for
     )
 
+    db.session.flush()
+    db.session.commit()
+    return package
+
+
+def factory_package_of_type(
+    account_project, name=None, approval_type=None, original_package_id=None, version=1, **package_fields
+):
+    """Create a package on a phase-less package type with this name and approval type (default Type A).
+
+    The package type is created when no phase-less type has the name; an existing one gets the approval type.
+    Extra keyword arguments are set on the package (for example submitted_on or archived_on).
+    """
+    from submit_api.enums.package_type import PackageApprovalType
+    from submit_api.models.package_type import PackageType
+
+    name = name or f"Additional Information {fake.uuid4()}"
+    approval_type = approval_type or PackageApprovalType.A
+    package_type = PackageType.find_by_name_and_phase_ids(name, [])
+    if package_type is None:
+        package_type = PackageType(name=name, approval_type=approval_type)
+        db.session.add(package_type)
+        db.session.flush()
+    else:
+        package_type.approval_type = approval_type
+    package = factory_package_model(
+        account_project=account_project, package_type_id=package_type.id,
+        original_package_id=original_package_id, version=version)
+    for field, value in package_fields.items():
+        setattr(package, field, value)
+    db.session.add(package)
+    db.session.commit()
+    return package
+
+
+def factory_project_report_model(
+    project_id,
+    report_id=None,
+    condition_number="7",
+    condition_subsection="2",
+    report_type="Annual Report",
+    report_sub_type=None,
+    report_name=None,
+    phase="Construction",
+    frequency="Annually",
+    timing="Within 30 days of the anniversary",
+    display_name="Annual Report",
+):
+    """Create a ProjectReport obligation model for tests."""
+    from submit_api.models.project_report import ProjectReport
+
+    project_report = ProjectReport(
+        project_id=project_id,
+        report_id=report_id or fake.random_int(min=1, max=999999),
+        condition_number=condition_number,
+        condition_subsection=condition_subsection,
+        report_type=report_type,
+        report_sub_type=report_sub_type,
+        report_name=report_name,
+        phase=phase,
+        frequency=frequency,
+        timing=timing,
+        display_name=display_name,
+    )
+    db.session.add(project_report)
+    db.session.commit()
+    return project_report
+
+
+def factory_report_package_model(
+    account_project, project_report, name=None, package_type_id=None
+):
+    """Create a package linked to a report obligation (project_report_id set).
+
+    Defaults to the seeded 'Report' package type so ``package.type.name`` is
+    'Report'; pass ``package_type_id`` to override.
+    """
+    from submit_api.models.package import Package, PackageStatus
+    from submit_api.models.package_type import PackageType
+    from submit_api.enums.package_type import PackageTypeEnum
+
+    if package_type_id is None:
+        report_type = PackageType.find_by_name(PackageTypeEnum.REPORT.value)
+        package_type_id = report_type.id if report_type else 1
+
+    package = Package(
+        account_project_id=account_project.id,
+        name=name or (project_report.display_name or "Report"),
+        type_id=package_type_id,
+        project_report_id=project_report.id,
+        status=[PackageStatus.NEW.value],
+    )
+    db.session.add(package)
     db.session.flush()
     db.session.commit()
     return package
@@ -436,15 +561,21 @@ def factory_track_phase(
     display_name=None,
     is_active=True,
     is_deleted=False,
-    enable_submit=True
+    enable_submit=True,
+    sort_order=None
 ):
-    """Create and persist a TrackPhase for use in tests."""
+    """Create and persist a TrackPhase for use in tests.
+
+    Phases are created in workflow order unless a sort_order is given, so the first phase created is the
+    earliest phase of a package type.
+    """
     phase = TrackPhase(
         id=fake.random_int(min=10000, max=99999),
         name=name or fake.word().capitalize(),
         ea_act_name=ea_act_name,
         work_type_id=work_type_id or fake.random_int(min=1, max=100),
         work_type_name=work_type_name,
+        sort_order=next(_PHASE_SORT_ORDER) if sort_order is None else sort_order,
         display_name=display_name,
         is_active=is_active,
         is_deleted=is_deleted,
@@ -453,6 +584,22 @@ def factory_track_phase(
     session.add(phase)
     session.flush()
     return phase
+
+
+def factory_package_type(session=None, name=None, title=None, phases=(), **fields):
+    """Create a PackageType mapped to the given phases and persist it when a session is given.
+
+    The earliest phase by sort order becomes the start and the latest the end. No phases makes the
+    package type phase-less.
+    """
+    from submit_api.models.package_type import PackageType
+    name = name or f"PT {fake.uuid4()}"
+    package_type = PackageType(name=name, title=title or name, **fields)
+    package_type.set_phases([phase for phase in phases if phase is not None])
+    if session is not None:
+        session.add(package_type)
+        session.flush()
+    return package_type
 
 
 def factory_track_work(

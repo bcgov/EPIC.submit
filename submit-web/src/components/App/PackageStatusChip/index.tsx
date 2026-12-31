@@ -1,10 +1,22 @@
-import { StatusChip, StatusChipTheme } from "@/components/Shared/StatusChip";
+import {
+  StatusChip,
+  StatusChipProps,
+  StatusChipTheme,
+} from "@/components/Shared/StatusChip";
 import { NonCanonicalPackageStatus, PackageStatus } from "@/models/Package";
 
 // Map statuses to labels and themes
 type StyleProps = {
   label: string;
   theme: StatusChipTheme;
+  // Overrides the theme colors for statuses with their own specified palette.
+  customColors?: StatusChipProps["customColors"];
+};
+
+// Ready for Acknowledgement uses its own purple palette.
+const READY_FOR_ACKNOWLEDGEMENT_COLORS = {
+  border: "#6a54a3",
+  background: "#DAD4E8",
 };
 
 const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
@@ -13,6 +25,7 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
     ACCEPTED: { label: "Accepted", theme: "success" },
     SATISFIED: { label: "Satisfied", theme: "success" },
     REVIEWED: { label: "Reviewed", theme: "success" },
+    PROVIDED: { label: "Provided", theme: "success" },
     COMPLETED: { label: "Completed", theme: "success" },
     REVIEW_COMPLETED: { label: "Review Completed", theme: "success" },
     PASSED_CONSULTATION_CHECK: {
@@ -34,7 +47,7 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
       theme: "info",
     },
     SUBMITTED: { label: "Submitted", theme: "info" },
-    RESUBMITTED: { label: "Resubmitted", theme: "info" },
+    RESUBMITTED: { label: "Resubmitted", theme: "purple" },
 
     REVIEW_REJECTED: {
       label: "Review Rejected",
@@ -49,6 +62,7 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
       theme: "danger",
     },
     NOT_APPROVED: { label: "Not Approved", theme: "danger" },
+    NOT_ACCEPTED: { label: "Not Accepted", theme: "danger" },
 
     REVIEW_NOT_COMPLETED: {
       label: "Review Not Completed",
@@ -83,17 +97,15 @@ const statusMap: Record<PackageStatus | NonCanonicalPackageStatus, StyleProps> =
     },
 
     UPDATED: { label: "Updated", theme: "purple" },
-    PENDING_ACKNOWLEDGEMENT: {
-      label: "Pending Acknowledgement",
-      theme: "purple",
-    },
     READY_FOR_ACKNOWLEDGEMENT: {
       label: "Ready for Acknowledgement",
       theme: "purple",
+      customColors: READY_FOR_ACKNOWLEDGEMENT_COLORS,
     },
-    READY_FOR_APPROVAL: { label: "Ready for Approval", theme: "purple" },
+    READY_FOR_APPROVAL: { label: "Ready for Decision", theme: "purple" },
 
     CREATED: { label: "Created", theme: "neutral" },
+    UPLOADED_BY_EAO: { label: "Uploaded by EAO", theme: "neutral" },
   };
 
 type PackageStatusChipProps = Readonly<{
@@ -112,6 +124,10 @@ export default function PackageStatusChip({
   }
 
   return (
-    <StatusChip label={label ? label : config.label} theme={config.theme} />
+    <StatusChip
+      label={label ? label : config.label}
+      theme={config.theme}
+      customColors={config.customColors}
+    />
   );
 }

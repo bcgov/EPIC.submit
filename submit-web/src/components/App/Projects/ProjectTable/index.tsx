@@ -3,6 +3,7 @@ import { SubmissionPackage } from "@/models/Package";
 import ProjectTableHead from "./TableHead";
 import ProjectTableRow from "./ProjectTableRow";
 import LayoutTableHead from "./LayoutTableHead";
+import { separatedRowsTableSx } from "@/components/Shared/Table/separatedRowsTableSx";
 
 type ProjectTableProps = Readonly<{
   submissionPackages: Array<SubmissionPackage>;
@@ -16,7 +17,18 @@ export default function ProjectTable({
 }: ProjectTableProps) {
   return (
     <TableContainer component={Box} sx={{ height: "100%" }}>
-      <Table sx={{ borderCollapse: "separate", borderSpacing: "0 8px" }}>
+      <Table
+        sx={{
+          ...separatedRowsTableSx,
+          ...(isManagementPlan && {
+            "& > thead > tr > th:first-child": {
+              boxSizing: "border-box",
+              minWidth: "96px",
+              whiteSpace: "nowrap",
+            },
+          }),
+        }}
+      >
         {!headless ? (
           <ProjectTableHead isManagementPlan={isManagementPlan} />
         ) : (

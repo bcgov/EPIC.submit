@@ -1,3 +1,4 @@
+import { formatReportPageTitle } from "@/components/App/Projects/ReportDetail/reportTitle";
 import { ContentBoxSkeleton } from "@/components/Shared/Layouts/ContentBox/ContentBoxSkeleton";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import { getStaffSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
@@ -17,7 +18,7 @@ import { isAxiosError } from "axios";
 const PendingComponent = () => {
   return (
     <PageGrid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <ContentBoxSkeleton />
       </Grid>
     </PageGrid>
@@ -45,8 +46,15 @@ export const Route = createFileRoute(
   },
   pendingComponent: PendingComponent,
   pendingMs: 0,
-  head: ({ loaderData: submissionPackage }) => ({
-    meta: [{ title: submissionPackage?.name }],
+  head: ({ loaderData: submissionPackage, params }) => ({
+    meta: [
+      {
+        title:
+          formatReportPageTitle(submissionPackage?.project_report) ||
+          submissionPackage?.name,
+        path: `/staff/projects/${params.projectId}/submission-packages/${params.submissionPackageId}`,
+      },
+    ],
   }),
 });
 

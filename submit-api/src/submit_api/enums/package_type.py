@@ -2,8 +2,6 @@
 
 Manages the package types
 """
-from __future__ import annotations
-
 import enum
 
 
@@ -13,6 +11,8 @@ class PackageTypeEnum(enum.Enum):
     MANAGEMENT_PLAN = 'Management Plan'
     IEM = 'IEM'
     ADDITIONAL_INFORMATION = 'Additional Information'
+    REPORT = 'Report'
+    REVISED_APPLICATION = 'EA Revised Application'
 
 
 class PackageTypeId(enum.Enum):
@@ -30,6 +30,19 @@ class PackageApprovalType(enum.Enum):
     C = 'C'
 
 
+# Package statuses that mean a package is done. A package with one of these (and not still awaiting
+# approval) can be archived once its work has moved past the package type's phase range.
+FINISHED_PACKAGE_STATUS_NAMES = frozenset({
+    'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'NOT_APPROVED', 'NOT_ACCEPTED',
+    'ACKNOWLEDGED', 'PROVIDED', 'WITHDRAWN', 'COMPLETED',
+})
+
+# A Type C package is ACKNOWLEDGED while still awaiting approval, so it is not finished yet.
+AWAITING_APPROVAL_STATUS_NAME = 'READY_FOR_APPROVAL'
+
 MANAGEMENT_PLAN_RELATED_TYPES = frozenset(
     {PackageTypeEnum.MANAGEMENT_PLAN.value, PackageTypeEnum.IEM.value}
 )
+
+# Report-style package types: they share the report submission flow.
+REPORT_RELATED_TYPES = frozenset({PackageTypeEnum.REPORT.value})

@@ -29,7 +29,7 @@ export const SectionUpdateRequestPanel: React.FC<
 > = ({
   pendingRequests, // STAFF: Draft requests not yet sent | PROPONENT: Always empty []
   sentRequests, // STAFF: Sent requests awaiting response | PROPONENT: Open requests from EAO
-  previousRequests, // BOTH: Accepted/closed requests for reference
+  previousRequests = [], // BOTH: Accepted/closed requests for reference
   onRemoveFlag, // STAFF: Remove draft request | PROPONENT: No-op
   onSendRequests, // STAFF: Send pending requests | PROPONENT: No-op
   onUpdateNote, // STAFF: Update draft note | PROPONENT: Add response note
@@ -37,6 +37,7 @@ export const SectionUpdateRequestPanel: React.FC<
   onWithdrawUpdate, // STAFF: Withdraw request | PROPONENT: Not used
   isLoading = false,
   packageId,
+  canGis,
 }) => {
   const [expandedPending, setExpandedPending] = useState<Set<number>>(
     new Set(pendingRequests.map((r) => r.itemTypeId)),
@@ -289,6 +290,7 @@ export const SectionUpdateRequestPanel: React.FC<
               packageId={packageId}
               isProponentView={isProponentView}
               isGISRequest={request.itemTypeName === GIS_ITEM_TYPE_NAME}
+              canGis={canGis}
             />
           ))}
         </Box>

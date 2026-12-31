@@ -1,52 +1,69 @@
 """Service for package management."""
 # pylint: disable=too-many-lines
 from collections import defaultdict
-from datetime import datetime, UTC
+from datetime import date, datetime, timedelta, UTC
 
 from flask import current_app
 from sqlalchemy import func
 
-from submit_api.enums.activity_type import ActorTypeEnum, ActivityActionType
+from submit_api.enums.activity_type import ActorTypeEnum, ActivityActionType, VisibilityTypeEnum
 from submit_api.enums.item_status import ItemStatus
 from submit_api.enums.package_type import (
     MANAGEMENT_PLAN_RELATED_TYPES,
+    REPORT_RELATED_TYPES,
     PackageApprovalType,
     PackageTypeEnum,
 )
 from submit_api.enums.role import ProponentPermissionsEnum
-from submit_api.exceptions import BadRequestError, ResourceNotFoundError
+from submit_api.exceptions import (
+    BadRequestError, ResourceExistsError, ResourceNotFoundError, UnprocessableEntityError)
 from submit_api.models import Item as ItemModel, Submission, User
 from submit_api.models import Package as PackageModel
 from submit_api.models import PackageType as PackageTypeModel
 from submit_api.models import PackageVersion as PackageVersionModel
 from submit_api.models import UpdateRequest as UpdateRequestModel
+from submit_api.models.account_project import AccountProject
 from submit_api.models.account_project_work import AccountProjectWork as AccountProjectWorkModel
-from submit_api.models.db import session_scope
+from submit_api.models.db import db, session_scope
 from submit_api.models.package import PackageStatus, NonCanonicalPackageStatus
 from submit_api.models.package_item_type import PackageItemType as PackageItemTypeModel
 from submit_api.models.package_metadata import PackageMetadata as PackageMetadataModel
 from submit_api.models.package_metadata import PackageMetadataFields
 from submit_api.models.queries.package import PackageItemQueries
 from submit_api.models.queries.package import PackageSubmissionQueries
-from submit_api.models.submission import SubmissionType, SubmissionStatus
+from submit_api.models.submission import (
+    MAIN_DOCUMENT_SORT_ORDER, SubmissionType, SubmissionStatus, effective_submission_date, is_virus_rejected
+)
 from submit_api.models.item_type import SubmissionItemType, SubmissionMethod
 from submit_api.models.submission_review import SubmissionReviewStatus
 from submit_api.models.update_request import UpdateRequestType, UpdateRequestStatus
 from submit_api.models.user import UserType
 from submit_api.services import authorization
-from submit_api.services.authorization import has_gis_extended_edit_role
 from submit_api.services.activity_log_service import ActivityLogService
 from submit_api.services.geo import GeoService
 from submit_api.services.email_queue_service import SubmitEmailQueueService
 from submit_api.utils.constants import (
     GIS_ITEM_TYPE_NAME,
+    REPORTS_FOLDER,
     MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE,
     MANAGEMENT_PLAN_UPDATE_REQUEST_CREATED_EMAIL_TEMPLATE,
     SUBMISSION_ACKNOWLEDGED_CONFIRMATION_EMAIL_TEMPLATE,
     SUBMISSION_WITHDRAWN_CONFIRMATION_EMAIL_TEMPLATE,
 )
+from submit_api.utils.submission_validation import (
+    MISSING_PACKAGE_FILE_MESSAGE,
+    MISSING_SECTION_FILE_MESSAGE,
+)
 from submit_api.utils.token_info import TokenInfo
+from submit_api.services.management_plan_requirements import PlanKey, prepare_package
 from submit_api.services.package_version_service import PackageVersionService
+
+# A decision date can be a day ahead of the server's UTC clock for a user in the far east, so a date
+# up to the largest UTC offset ahead is not treated as being in the future.
+MAX_UTC_OFFSET = timedelta(hours=14)
+
+# Package statuses that mean an EA Revised Application has already been decided.
+REVISED_APPLICATION_DECIDED_STATUSES = (PackageStatus.ACCEPTED, PackageStatus.NOT_ACCEPTED)
 
 # Canonical chip display order (D9).
 # Primary status first, then review stream, then overlays last.
@@ -55,20 +72,19 @@ CANONICAL_STATUS_ORDER = (
     # Primary / base statuses
     'NEW', 'CREATED', 'IN_PROGRESS', 'SUBMITTED', 'NEW_SUBMISSION', 'RESUBMITTED',
     # Terminal outcomes
-    'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'NO_REVISION_REQUIRED',
-    'VERIFIED', 'ACKNOWLEDGED', 'NOT_APPROVED', 'REVIEW_REJECTED', 'WITHDRAWN',
+    'APPROVED', 'ACCEPTED', 'SATISFIED', 'REVIEWED', 'PROVIDED', 'NO_REVISION_REQUIRED',
+    'VERIFIED', 'ACKNOWLEDGED', 'UPLOADED_BY_EAO', 'NOT_APPROVED', 'NOT_ACCEPTED', 'REVIEW_REJECTED', 'WITHDRAWN',
     # Review stream statuses
     'UNDER_CONSULTATION_CHECK', 'PASSED_CONSULTATION_CHECK',
     'UNDER_REVIEW', 'AWAITING_MANAGER_APPROVAL',
     # Acknowledgement stream
-    'INTERNAL_VERIFICATION', 'PENDING_ACKNOWLEDGEMENT',
-    'READY_FOR_ACKNOWLEDGEMENT', 'READY_FOR_APPROVAL',
+    'INTERNAL_VERIFICATION', 'READY_FOR_ACKNOWLEDGEMENT', 'READY_FOR_APPROVAL',
     # Overlays (always last)
     'UPDATE_REQUESTED', 'REVISION_REQUIRED', 'REVISION_REQUESTED', 'UPDATED',
 )
 
 
-class PackageService:
+class PackageService:  # pylint: disable=too-many-public-methods
     """Package management service."""
 
     @staticmethod
@@ -101,10 +117,6 @@ class PackageService:
                 UserType.PROPONENT: PackageStatus.SUBMITTED.value,
                 UserType.STAFF: PackageStatus.VERIFIED.value
             },
-            PackageStatus.PENDING_ACKNOWLEDGEMENT.value: {
-                UserType.PROPONENT: PackageStatus.SUBMITTED.value,
-                UserType.STAFF: PackageStatus.PENDING_ACKNOWLEDGEMENT.value
-            },
             PackageStatus.READY_FOR_ACKNOWLEDGEMENT.value: {
                 UserType.PROPONENT: PackageStatus.SUBMITTED.value,
                 UserType.STAFF: PackageStatus.READY_FOR_ACKNOWLEDGEMENT.value
@@ -124,6 +136,10 @@ class PackageService:
             PackageStatus.NOT_APPROVED.value: {
                 UserType.PROPONENT: PackageStatus.NOT_APPROVED.value,
                 UserType.STAFF: PackageStatus.NOT_APPROVED.value
+            },
+            PackageStatus.NOT_ACCEPTED.value: {
+                UserType.PROPONENT: PackageStatus.NOT_ACCEPTED.value,
+                UserType.STAFF: PackageStatus.NOT_ACCEPTED.value
             },
             # end work related package statuses
             PackageStatus.PARTIALLY_COMPLETED.value: {
@@ -170,6 +186,10 @@ class PackageService:
                 UserType.PROPONENT: PackageStatus.REVIEWED.value,
                 UserType.STAFF: PackageStatus.REVIEWED.value
             },
+            PackageStatus.PROVIDED.value: {
+                UserType.PROPONENT: PackageStatus.PROVIDED.value,
+                UserType.STAFF: PackageStatus.PROVIDED.value
+            },
             PackageStatus.WITHDRAWN.value: {
                 UserType.PROPONENT: PackageStatus.WITHDRAWN.value,
                 UserType.STAFF: PackageStatus.WITHDRAWN.value
@@ -180,7 +200,10 @@ class PackageService:
     def _map_canonical_statuses(package, user_type, package_status_mapping):
         """Map canonical statuses based on user type."""
         new_status = []
-        for status in package.status:
+        # A package only a virus-rejected document holds back is shown as already released.
+        # Its stored status is not rewritten; the next document status change recalculates it.
+        statuses = PackageService._statuses_once_virus_rejections_are_ignored(package) or package.status
+        for status in statuses:
             status_value = status.value if hasattr(status, 'value') else status
             if status_value in package_status_mapping:
                 mapped_status = package_status_mapping[status_value][user_type]
@@ -201,7 +224,7 @@ class PackageService:
                 has_revision_required = True
 
             for submission in item.submissions:
-                if submission.is_updated and submission.status.value == 'SUBMITTED':
+                if PackageService._is_unverified_change(submission):
                     has_updated_submission = True
                     break
 
@@ -209,6 +232,40 @@ class PackageService:
                 break
 
         return has_revision_required, has_updated_submission
+
+    @staticmethod
+    def _is_unverified_change(submission):
+        """Return True when a submission is a changed document that staff have not verified yet.
+
+        Replaced (inactive), deleted and virus-rejected documents cannot be verified, so
+        they never hold the "Updated" overlay.
+        """
+        if not (submission.is_updated and submission.status.value == 'SUBMITTED'):
+            return False
+        if submission.active is False or submission.deleted is True:
+            return False
+        return not is_virus_rejected(submission)
+
+    @staticmethod
+    def _resolve_updated_overlay(package, has_updated_submission, has_open_update_request):
+        """Decide whether the "Updated" overlay applies once update requests are considered.
+
+        Work-related packages (EA workflows):
+        - An open update request takes priority, so "Update Requested" shows instead of "Updated".
+        - A request the proponent has answered (pending review) keeps "Updated" showing until
+          staff accept it, even when every changed document is already verified.
+        Other packages (Management Plans, IEM) keep the original behaviour.
+        """
+        if not package.account_project_work_id:
+            return has_updated_submission
+        if has_open_update_request:
+            return False
+        has_pending_review_request = any(
+            ur.active and ur.status == UpdateRequestStatus.PENDING_REVIEW.value
+            and ur.type == UpdateRequestType.UPDATE
+            for ur in package.update_requests
+        )
+        return has_updated_submission or has_pending_review_request
 
     @staticmethod
     def _add_noncanonical_statuses(new_status, has_open_update_request, has_updated_submission,
@@ -252,6 +309,115 @@ class PackageService:
         )
 
     @staticmethod
+    def _get_newest_main_report_submission(package):
+        """Return the newest main (reports-folder) document submission, or None.
+
+        Supporting documents never drive the Regulated Party card status, so only
+        documents in the primary REPORTS_FOLDER are considered. The newest one by
+        submission date wins.
+        """
+        main_documents = [
+            submission
+            for item in package.items
+            for submission in item.submissions
+            if submission.type == SubmissionType.DOCUMENT
+            and submission.active and not submission.deleted
+            and submission.submitted_document
+            and submission.submitted_document.folder == REPORTS_FOLDER
+        ]
+        if not main_documents:
+            return None
+        # EAO-uploaded documents count from the date the EAO received them, so a
+        # document received earlier never overtakes a newer one.
+        return max(
+            main_documents,
+            key=lambda s: (effective_submission_date(s) or date.min, s.created_date),
+        )
+
+    @staticmethod
+    def _map_report_document_status_for_proponent(submission):
+        """Map a main report document's status to its Regulated Party card badge.
+
+        - EAO-uploaded (SUBMIT-1041) wins and shows UPLOADED_BY_EAO.
+        - A verified document shows VERIFIED, an acknowledged one ACKNOWLEDGED.
+        - Ready for Acknowledgement is never surfaced to the Regulated Party.
+        """
+        if getattr(submission, "is_eao_uploaded", False):
+            return PackageStatus.UPLOADED_BY_EAO.value
+
+        status = submission.status.value \
+            if isinstance(submission.status, SubmissionStatus) else submission.status
+
+        if status == SubmissionStatus.ACKNOWLEDGED.value:
+            return PackageStatus.ACKNOWLEDGED.value
+        if status == SubmissionStatus.VERIFIED.value:
+            return PackageStatus.VERIFIED.value
+        # SUBMITTED/PENDING.
+        return PackageStatus.SUBMITTED.value
+
+    @staticmethod
+    def _calculate_report_card_statuses(package):
+        """Derive the Regulated Party report card status from the newest main document.
+
+        Returns an empty list when no main report document has been submitted, so
+        the card renders the "None" placeholder.
+        """
+        newest_main = PackageService._get_newest_main_report_submission(package)
+        if newest_main is None:
+            return []
+
+        return [PackageService._map_report_document_status_for_proponent(newest_main)]
+
+    @staticmethod
+    def _calculate_report_staff_card_statuses(package):
+        """Derive the EAO report card status.
+
+        Returns:
+            [NEW_SUBMISSION] for any unverified holder filing in Other Reports.
+            [UPLOADED_BY_EAO] for listed reports when EAO uploaded the newest main document, matching the
+            Regulated Party card, even if an older document is still unverified,
+            [] when no document has been submitted (card shows "-"),
+            [NEW_SUBMISSION] while any Regulated Party document is still unverified,
+            None when every Regulated Party document is processed, so the caller keeps
+            the package-level verified/acknowledged mapping.
+        """
+        # Other Reports can contain independent filings waiting for staff review.
+        if getattr(package, "is_other_reports", False) is True and any(
+            doc.report_group_id and not doc.is_eao_uploaded and doc.status == SubmissionStatus.SUBMITTED
+            and not is_virus_rejected(doc)
+            for item in package.items for doc in item.submissions
+        ):
+            return [PackageStatus.NEW_SUBMISSION.value]
+
+        newest_main = PackageService._get_newest_main_report_submission(package)
+        if getattr(newest_main, "is_eao_uploaded", False):
+            return [PackageStatus.UPLOADED_BY_EAO.value]
+
+        documents = [
+            submission
+            for item in package.items
+            for submission in item.submissions
+            if submission.type == SubmissionType.DOCUMENT
+            and submission.active and not submission.deleted
+        ]
+        submitted = [s for s in documents if not getattr(s, "is_eao_uploaded", False)]
+        # Virus-rejected documents cannot be verified, so they never count as unverified.
+        statuses = [
+            s.status.value if isinstance(s.status, SubmissionStatus) else s.status
+            for s in submitted
+            if not is_virus_rejected(s)
+        ]
+        statuses = [status for status in statuses if status != SubmissionStatus.PENDING.value]
+        if not statuses:
+            # Only EAO-uploaded documents: the card reads "Uploaded by EAO".
+            if len(submitted) < len(documents):
+                return [PackageStatus.UPLOADED_BY_EAO.value]
+            return []
+        if SubmissionStatus.SUBMITTED.value in statuses:
+            return [PackageStatus.NEW_SUBMISSION.value]
+        return None
+
+    @staticmethod
     def calculate_package_statuses(package, user_type):
         """Calculate complete package status list including noncanonical statuses.
 
@@ -267,6 +433,22 @@ class PackageService:
         """
         if user_type not in [UserType.PROPONENT, UserType.STAFF]:
             return [status.value if hasattr(status, 'value') else status for status in package.status]
+
+        # Regulated Party report/notification cards show the badge of the newest
+        # main document only (SUBMIT-1027), which differs from the whole-package
+        # aggregation used elsewhere.
+        is_report_package = bool(package.type and package.type.name in REPORT_RELATED_TYPES)
+        if user_type == UserType.PROPONENT and is_report_package:
+            return PackageService._calculate_report_card_statuses(package)
+
+        # The EAO report card shows Uploaded by EAO when EAO uploaded the newest main
+        # document, else New Submission while any Regulated Party document is unverified.
+        # That follows the documents, not the package aggregate, which
+        # becomes INTERNAL_VERIFICATION (shown as "-") once only some are verified.
+        if user_type == UserType.STAFF and is_report_package:
+            staff_statuses = PackageService._calculate_report_staff_card_statuses(package)
+            if staff_statuses is not None:
+                return staff_statuses
 
         version = package.version.version if package.version else 1
         package_status_mapping = PackageService._get_status_mapping(version)
@@ -285,6 +467,10 @@ class PackageService:
         if has_open_review_request:
             has_revision_required = True
 
+        has_updated_submission = PackageService._resolve_updated_overlay(
+            package, has_updated_submission, has_open_update_request
+        )
+
         PackageService._add_noncanonical_statuses(
             new_status, has_open_update_request, has_updated_submission,
             has_revision_required, user_type
@@ -299,6 +485,37 @@ class PackageService:
         package = PackageModel.get_package_by_id_with_items(package_id)
         return package
 
+    @staticmethod
+    def _statuses_once_virus_rejections_are_ignored(package):
+        """Return the status a package is shown with when only a virus-rejected document holds it back.
+
+        The scan result is written outside the API, so nothing recalculates the stored
+        status when a document is rejected after the others were verified. The stored
+        status is left as it is and the displayed one is worked out here instead.
+
+        Returns None when the package is not held in internal verification by a
+        rejected document, so the stored status stands.
+        """
+        if not package:
+            return None
+        stored_statuses = [
+            status.value if isinstance(status, PackageStatus) else status for status in package.status or []
+        ]
+        if stored_statuses != [PackageStatus.INTERNAL_VERIFICATION.value]:
+            return None
+        has_rejected_document = any(
+            submission.active and not submission.deleted
+            and submission.type == SubmissionType.DOCUMENT and is_virus_rejected(submission)
+            for item in package.items
+            for submission in item.submissions
+        )
+        if not has_rejected_document:
+            return None
+        new_statuses = PackageSubmissionQueries.aggregate_submission_statuses(package)
+        if not new_statuses or new_statuses == [PackageStatus.INTERNAL_VERIFICATION.value]:
+            return None
+        return new_statuses
+
     @classmethod
     def create_new_package_from_original(cls, current_package_id, session):
         """Create a new package version."""
@@ -306,31 +523,139 @@ class PackageService:
 
     @classmethod
     def create_first_package(cls, account_project_id, request_data):
-        """Create a new package."""
+        """Create a package for a configured submission type."""
+        package_type = cls._resolve_package_type(request_data)
+        if not package_type:
+            raise BadRequestError("Invalid package type.")
+        if package_type.is_named_submission and not (request_data.get("name") or "").strip():
+            raise UnprocessableEntityError("Enter the name of your submission.")
         with session_scope() as session:
-            package_type = PackageTypeModel.find_by_name(
-                request_data.get("type"))
+            return cls._create_first_version(session, account_project_id, request_data, package_type)
 
-            if not package_type:
-                raise BadRequestError(f"Invalid package type: {package_type}")
+    @staticmethod
+    def _resolve_package_type(request_data):
+        """Find the package type a create request refers to.
 
-            package = cls._create_package(
-                session, account_project_id, request_data, package_type)
+        Package type names are not unique, so the type is identified by name plus a phase. Same-name types never
+        share a phase, so the phase picks one row:
+        1. ``type_id`` (internal callers that already hold the row),
+        2. the name with the ``phase_id`` sent by the client, which must be one of the type's mapped phases,
+        3. the name with the current phase of the work the package belongs to,
+        4. the name alone, which must match exactly one package type.
+        Raises BadRequestError when the phase is not mapped or the name is ambiguous, so no package is created
+        on an arbitrary type.
+        """
+        if request_data.get("type_id"):
+            return PackageTypeModel.find_by_id(request_data["type_id"])
+        name = request_data.get("type")
+        requested_phase_id = request_data.get("phase_id")
+        phase_id = requested_phase_id
+        if phase_id is None:
+            work_id = request_data.get("account_project_work_id")
+            account_project_work = AccountProjectWorkModel.find_by_id(work_id) if work_id else None
+            work = account_project_work.work if account_project_work else None
+            phase_id = work.current_phase_id if work else None
 
-            # Create package version only if versioning is enabled for this package type
-            # Some package types (e.g., Additional Information) don't require versioning
-            # as they are simple document uploads that don't follow the review/approval workflow
-            if package_type.versioning_enabled:
-                package_version = cls._create_package_version(
-                    session, original_package_id=package.id, version=1)
-                package.version_id = package_version.id
-                session.add(package)
+        matches = PackageTypeModel.find_for_work_phase(name, phase_id)
+        if len(matches) > 1:
+            raise BadRequestError(f"Package type '{name}' is ambiguous for this phase. Contact support.")
+        if matches:
+            return matches[0]
+        if requested_phase_id is not None:
+            raise BadRequestError(f"Package type '{name}' is not available in this phase.")
+        return PackageTypeModel.find_unique_by_name(name)
 
-            cls._create_package_metadata(
-                session, package.id, request_data.get("metadata"))
-            cls._create_items(session, package.id, package_type)
-            session.commit()
-        return PackageModel.find_by_id(package.id)
+    @classmethod
+    def _create_first_version(cls, session, account_project_id, payload, package_type):
+        """Create the package, metadata and items together."""
+        package = cls._create_package(session, account_project_id, payload, package_type)
+        if package_type.versioning_enabled:
+            version = cls._create_package_version(session, original_package_id=package.id, version=1)
+            package.version_id = version.id
+        cls._create_package_metadata(session, package.id, payload.get("metadata"))
+        cls._create_items(session, package.id, package_type)
+        return package
+
+    @classmethod
+    def start_management_plan(cls, account_project_id, selection):
+        """Open a started plan locally, or create it using the current Conditions record."""
+        key = PlanKey.from_condition(selection["type"], selection)
+        if key is None:
+            raise BadRequestError("Select a condition number and plan name.")
+        package_type = PackageTypeModel.find_by_name_and_phase_ids(key.package_type, set())
+        if not package_type:
+            raise BadRequestError("Invalid management plan type.")
+        project = AccountProject.find_by_id(account_project_id)
+        if not project:
+            raise ResourceNotFoundError("Account project not found.")
+
+        existing = cls._find_started_plan(project.id, package_type.id, key)
+        if existing:
+            return existing, False
+        payload = prepare_package(project.project, key, selection["supporting_condition_numbers"])
+
+        with session_scope() as session:
+            # The Conditions request runs outside the lock. Another administrator may
+            # have started this plan while it was in flight, so check again under lock.
+            session.query(AccountProject.id).filter_by(id=project.id).with_for_update().one()
+            existing = cls._find_started_plan(project.id, package_type.id, key, allow_name_fallback=True)
+            if existing:
+                return existing, False
+            return cls._create_first_version(session, project.id, payload, package_type), True
+
+    @staticmethod
+    def _find_started_plan(account_project_id, type_id, key, allow_name_fallback=False):
+        """Match the original package's main condition, then open its latest version."""
+        snapshots = (
+            db.session.query(PackageModel.id, PackageModel.name, PackageMetadataModel.json)
+            .filter(PackageModel.account_project_id == account_project_id, PackageModel.type_id == type_id,
+                    PackageModel.is_deleted.is_(False))
+            .join(PackageMetadataModel, PackageMetadataModel.package_id == PackageModel.id)
+            .outerjoin(PackageVersionModel, PackageModel.version_id == PackageVersionModel.id)
+            .filter(PackageModel.version_id.is_(None) | (PackageVersionModel.version == 1))
+        )
+        matches = []
+        for package_id, name, metadata in snapshots:
+            main = (metadata or {}).get("main_condition")
+            if PlanKey.from_condition(key.package_type, main, name) == key:
+                matches.append((package_id, bool(main.get("plan_name"))))
+        if not matches:
+            return None
+        if len(matches) > 1:
+            raise ResourceExistsError("Multiple existing packages match this requirement. Contact the EAO.")
+        original_id, has_snapshot_name = matches[0]
+        # Always count historical matches, but only open a name-only match after certificate validation.
+        if not has_snapshot_name and not allow_name_fallback:
+            return None
+        latest = PackageModel.get_all_latest_packages_by_original_package_ids([original_id])
+        return latest[0] if latest else PackageModel.find_by_id(original_id)
+
+    @classmethod
+    def create_report_package(cls, session, account_project_id, obligation=None):
+        """Create a Report package for a synced obligation or the project's Other Reports collection."""
+        name = (obligation.display_name or obligation.report_type or "Report") if obligation else (
+            "Other Reports & Recurring Submissions"
+        )
+        package_type = PackageTypeModel.find_unique_by_name(PackageTypeEnum.REPORT.value)
+        if not package_type:
+            raise BadRequestError(
+                f"Package type '{PackageTypeEnum.REPORT.value}' is not configured."
+            )
+
+        package = PackageModel(
+            account_project_id=account_project_id,
+            name=name,
+            type_id=package_type.id,
+            project_report_id=obligation.id if obligation else None,
+            is_other_reports=obligation is None,
+            status=[PackageStatus.NEW.value],
+        )
+        session.add(package)
+        session.flush()
+
+        cls._create_package_metadata(session, package.id, None)
+        cls._create_items(session, package.id, package_type)
+        return package
 
     @staticmethod
     def _create_package(session, account_project_id, request_data, package_type):
@@ -359,14 +684,15 @@ class PackageService:
                 f"Using account_project_work_id from request: {request_data.get('account_project_work_id')}"
             )
         # Otherwise, try to find it automatically if package type has a phase
-        elif package_type.phase_id:
-            # Find the account_project_work that matches this phase
+        elif package_type.has_phase:
+            # Find the account_project_work whose current phase is the package type's start or end phase
             account_project_works = AccountProjectWorkModel.find_by_account_project_id(account_project_id)
             for apw in account_project_works:
-                if apw.work and apw.work.current_phase_id == package_type.phase_id:
+                phase = apw.work.current_phase if apw.work else None
+                if phase and phase.enable_submit and package_type.matches_phase(phase.id):
                     package_data["account_project_work_id"] = apw.id
                     current_app.logger.info(
-                        f"Auto-associating package with work {apw.work_id} (phase: {package_type.phase_id})"
+                        f"Auto-associating package with work {apw.work_id} (phase: {apw.work.current_phase_id})"
                     )
                     break
 
@@ -385,6 +711,7 @@ class PackageService:
             original_package = PackageModel.find_by_id(package_id)
             if not original_package:
                 raise ResourceNotFoundError(f"Package {package_id} not found")
+            original_package.ensure_not_archived()
 
             new_package = cls.create_new_package_from_original(package_id, session)
 
@@ -392,11 +719,15 @@ class PackageService:
 
             PackageVersionService.deactivate_update_requests(original_package.id, session, original_package)
 
-            PackageVersionService.create_email_queue(
-                new_package.id,
-                MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE,
-                session=session
-            )
+            # Only invite the holder to resubmit when EAO staff create the new version;
+            # a holder creating their own new version must not trigger the email.
+            creator = User.get_by_guid(TokenInfo.get_username())
+            if creator and creator.type == UserType.STAFF:
+                PackageVersionService.create_email_queue(
+                    new_package.id,
+                    MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE,
+                    session=session
+                )
             # Set up the submitter information from the original package
             if original_package.submitted_by:
                 # Get the user by auth_guid
@@ -404,10 +735,12 @@ class PackageService:
                 if user:
                     new_package.submitted_by = user.auth_guid
 
-            # Update item and package statuses
-            items_to_update = cls._get_items_to_mark_review_not_completed(original_package.items)
-            cls._update_items_status(items_to_update, ItemStatus.REVIEW_NOT_COMPLETED.value, session)
-            cls._update_package_status(original_package.id, session, original_package)
+            # Update item and package statuses. A withdrawn package keeps its status: it is only the
+            # latest version again because the draft its withdrawal created was deleted.
+            if PackageStatus.WITHDRAWN not in original_package.status:
+                items_to_update = cls._get_items_to_mark_review_not_completed(original_package.items)
+                cls._update_items_status(items_to_update, ItemStatus.REVIEW_NOT_COMPLETED.value, session)
+                cls._update_package_status(original_package.id, session, original_package)
 
             ActivityLogService.log_activity(
                 entity_id=(
@@ -424,14 +757,6 @@ class PackageService:
 
             current_app.logger.info(f"New package version created for {new_package.name}")
             return new_package
-
-    @classmethod
-    def _create_resubmission_email_queue(cls, package_id):
-        """Create an email queue record for resubmission request."""
-        SubmitEmailQueueService.queue_package_email(
-            package_id,
-            MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE,
-        )
 
     @staticmethod
     def _create_package_metadata(session, package_id, metadata):
@@ -475,8 +800,7 @@ class PackageService:
     @classmethod
     def get_all_package_versions_by_original_package_id(cls, original_package_id):
         """Get all package versions by original package id."""
-        all_package_versions = PackageVersionModel.get_all_by_original_package_id(original_package_id)
-        return all_package_versions
+        return PackageVersionModel.get_live_by_original_package_id(original_package_id)
 
     @staticmethod
     def _create_items(session, package_id, package_type):
@@ -517,6 +841,22 @@ class PackageService:
     def _get_and_validate_complete_package(cls, package_id) -> PackageModel:
         """Retrieve and validate that all required items in the package are completed."""
         package = PackageModel.find_by_id(package_id)
+        if not package or package.is_deleted:
+            raise ResourceNotFoundError("Package not found")
+        package.ensure_not_archived()
+
+        if package.is_other_reports is True:
+            raise BadRequestError("File each Other Reports submission using its upload form.")
+
+        # Report obligations reuse one package for every submission of a recurring
+        # report/phase, so each submit (first or subsequent) is validated the same
+        # way: it must include a main report/notification document. The
+        # update-request-gated resubmit rules do not apply.
+        if package.type.name in REPORT_RELATED_TYPES:
+            cls._validate_report_submission(package)
+            current_app.logger.info(f"Report package {package_id} is ready to submit")
+            return package
+
         if package.submitted_on:
             return cls._validate_package_for_resubmit(package)
 
@@ -525,40 +865,89 @@ class PackageService:
         return package
 
     @classmethod
+    def _validate_report_submission(cls, package):
+        """Validate a report obligation submission has a main document."""
+        has_main_document = any(
+            submission.sort_order == MAIN_DOCUMENT_SORT_ORDER
+            for submission in cls._get_document_submissions_from_package(package)
+        )
+        if not has_main_document:
+            current_app.logger.info(
+                f"Report package {package.id} has no main document"
+            )
+            raise BadRequestError("Please upload a document.")
+
+    @classmethod
     def _validate_completeness(cls, package):
-        """Validate that required items have at least one document submission.
+        """Validate required main files and ensure the package contains documents.
 
         Shared validation used for first submission and work-package
-        pre-acknowledgement resubmission. Checks that each required item
-        has at least one document submission rather than relying on item
+        pre-acknowledgement resubmission. Checks that each required document item
+        has a main file rather than relying on item
         status, which can be in many valid states (ACKNOWLEDGED, VERIFIED, etc.)
         during resubmission.
         """
+        cls._validate_required_main_documents(package)
+
         document_submissions = cls._get_document_submissions_from_package(package)
         if not document_submissions:
             current_app.logger.info(f"Package {package.id} has no documents")
+            raise BadRequestError(MISSING_PACKAGE_FILE_MESSAGE)
+
+    @classmethod
+    def _validate_required_main_documents(cls, package):
+        """Require a main document for each required document-upload item."""
+        for item in cls._get_required_items(package):
+            if item.type.submission_method != SubmissionMethod.DOCUMENT_UPLOAD:
+                continue
+
+            has_main_document = any(
+                # Only the first-priority document satisfies the required main-file check.
+                submission.type == SubmissionType.DOCUMENT
+                and submission.sort_order == MAIN_DOCUMENT_SORT_ORDER
+                and not submission.deleted
+                for submission in item.submissions
+            )
+            if not has_main_document:
+                raise BadRequestError(MISSING_SECTION_FILE_MESSAGE)
+
+    @staticmethod
+    def _validate_has_new_documents(package):
+        """Require at least one new (not yet submitted) document when resubmitting."""
+        has_new_document = any(
+            submission.type == SubmissionType.DOCUMENT
+            and submission.status == SubmissionStatus.PENDING
+            and submission.submitted_document_id
+            and not submission.deleted
+            for item in package.items
+            for submission in item.submissions
+        )
+        if not has_new_document:
             raise BadRequestError(
-                "You must have at least one file uploaded to be able to submit your package."
+                "You must have at least one new file added to your package to resubmit your submission package."
             )
 
-        required_items = cls._get_required_items(package)
-        items_missing_documents = [
-            item for item in required_items
-            if item.type.submission_method == SubmissionMethod.DOCUMENT_UPLOAD
-            and not any(
-                sub.type == SubmissionType.DOCUMENT
-                and not sub.deleted
-                for sub in item.submissions
-            )
-        ]
+    @classmethod
+    def _validate_resubmit_not_blocked(cls, package):
+        """Refuse a resubmission when the package is decided, withdrawn, completed or locked.
 
-        if items_missing_documents:
-            current_app.logger.info(
-                f"Package {package.id} has required items without documents: "
-                f"{[item.type.name for item in items_missing_documents]}"
-            )
+        Types A and B are locked once acknowledged, even if an update request is still open.
+        """
+        if PackageStatus.APPROVED in package.status:
+            raise BadRequestError("Cannot resubmit a package that has been approved")
+        if PackageStatus.REJECTED in package.status:
+            raise BadRequestError("Cannot resubmit a package that has been rejected")
+        if PackageStatus.NOT_APPROVED in package.status:
+            raise BadRequestError("Cannot resubmit a package that has not been approved")
+        if cls.is_revised_application(package) and cls._is_revised_application_decided(package):
+            raise BadRequestError("Cannot resubmit a package that has been accepted or not accepted")
+        if PackageStatus.WITHDRAWN in package.status:
+            raise BadRequestError("Cannot resubmit a package that has been withdrawn")
+        if package.completed_on:
+            raise BadRequestError("Cannot resubmit a package that has been completed")
+        if PackageStatus.ACKNOWLEDGED in package.status and package.type.locks_on_acknowledgement:
             raise BadRequestError(
-                "All required items must have at least one document before submitting the package"
+                "This package has been acknowledged by the EAO and is locked. It can no longer be resubmitted"
             )
 
     @classmethod
@@ -566,8 +955,9 @@ class PackageService:
         """Validate resubmission eligibility using the five-rule model (D17).
 
         Rules:
+        0. Types A and B are locked once acknowledged: no resubmission, even with an open update request.
         1. Work packages before acknowledgement: free resubmit with completeness validation.
-        2. Work packages after acknowledgement: requires open update request.
+        2. Work packages after acknowledgement (type C): requires open update request.
         3. MP/IEM packages: always requires open update request.
         4. After failed consultation check: existing update request satisfies rule 3.
         5. After failed MP review / IPD Not Approved: new version goes through
@@ -577,16 +967,10 @@ class PackageService:
         if not package.submitted_on:
             raise BadRequestError("Cannot resubmit a package that has not been submitted")
 
-        # Terminal state guards
-        if PackageStatus.APPROVED.value in package.status:
-            raise BadRequestError("Cannot resubmit a package that has been approved")
-        if PackageStatus.REJECTED.value in package.status:
-            raise BadRequestError("Cannot resubmit a package that has been rejected")
-        if PackageStatus.NOT_APPROVED.value in package.status:
-            raise BadRequestError("Cannot resubmit a package that has not been approved")
+        cls._validate_resubmit_not_blocked(package)
 
         is_work_package = bool(package.account_project_work_id)
-        is_acknowledged = PackageStatus.ACKNOWLEDGED.value in package.status
+        is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
 
         # Collect non-closed update requests
         open_update_requests = [
@@ -596,26 +980,30 @@ class PackageService:
         ]
 
         if is_work_package:
-            # Rule 1: work package pre-acknowledgement — free resubmit with completeness
+            # Rule 1: work package pre-acknowledgement - free resubmit with completeness
             if not is_acknowledged:
                 cls._validate_completeness(package)
+                cls._validate_has_new_documents(package)
                 current_app.logger.info(
                     f"Work package {package.id} passes pre-ack resubmission"
                 )
                 return package
 
-            # Rule 2: work package post-acknowledgement — requires update request
+            # Rule 2: work package post-acknowledgement - requires update request
             if not open_update_requests:
                 raise BadRequestError(
-                    "Cannot resubmit an acknowledged package without an open update request"
+                    "This package has already been acknowledged by the EAO. Cannot resubmit an "
+                    "acknowledged package without an open update request"
                 )
+            cls._validate_required_main_documents(package)
             cls._validate_no_empty_submissions(package)
         else:
-            # Rule 3: MP/IEM packages — always require update request
+            # Rule 3: MP/IEM packages - always require update request
             if not open_update_requests:
                 raise BadRequestError(
                     "Cannot resubmit a package without an open update request"
                 )
+            cls._validate_required_main_documents(package)
             cls._validate_no_empty_submissions(package)
 
         current_app.logger.info(f"Package {package.id} is ready to resubmit")
@@ -628,19 +1016,25 @@ class PackageService:
 
     @staticmethod
     def _get_items_to_mark_review_not_completed(items):
-        active_review_statuses = (ItemStatus.UNDER_REVIEW, ItemStatus.UNDER_CONSULTATION_CHECK)
-        items_to_update = [i for i in items if i.status in active_review_statuses]
-
-        is_under_consultation_check = any(
-            i.status == ItemStatus.UNDER_CONSULTATION_CHECK for i in items
+        # When a new package version is created, any reviewable section on the original package
+        # that has not reached a terminal review outcome is considered abandoned and must be
+        # flagged REVIEW_NOT_COMPLETED. This covers two cases:
+        #   - the section is actively being reviewed (UNDER_REVIEW / UNDER_CONSULTATION_CHECK), or
+        #   - the section was (re)submitted but review had not started yet (SUBMITTED).
+        # so old submissions no longer linger with a stale "Submitted" badge.
+        open_review_statuses = (
+            ItemStatus.UNDER_REVIEW,
+            ItemStatus.UNDER_CONSULTATION_CHECK,
         )
-        if is_under_consultation_check:
-            items_to_update.extend(
-                i for i in items
-                if i.status == ItemStatus.SUBMITTED and
-                i.type.name == SubmissionItemType.MANAGEMENT_PLAN_FORM.value
-            )
-        return items_to_update
+        reviewable_types = (
+            SubmissionItemType.CONSULTATION_RECORD.value,
+            SubmissionItemType.MANAGEMENT_PLAN_FORM.value,
+        )
+        return [
+            i for i in items
+            if i.status in open_review_statuses
+            or (i.status == ItemStatus.SUBMITTED and i.type.name in reviewable_types)
+        ]
 
     @staticmethod
     def _update_items_status(items, status, session):
@@ -779,7 +1173,11 @@ class PackageService:
                     "All geospatial files must be reviewed and approved before "
                     "submitting the package to the EAO."
                 )
-            if package.submitted_on:
+            # Report obligations reuse one package across submissions, so every
+            # report submit follows the first-submission path (append documents,
+            # set SUBMITTED) rather than the update-request-gated resubmit path.
+            is_report = package.type.name in REPORT_RELATED_TYPES
+            if package.submitted_on and not is_report:
                 submitted_package: PackageModel = cls._resubmit_package(package, session)
             else:
                 submitted_package: PackageModel = cls._submit_package(package, session)
@@ -790,7 +1188,7 @@ class PackageService:
     def _submit_package(cls, package, session):
         """Submit the package by updating its status and items."""
         # For work-related packages with IN_PROGRESS status, explicitly set to SUBMITTED
-        if package.account_project_work_id and PackageStatus.IN_PROGRESS.value in package.status:
+        if package.account_project_work_id and PackageStatus.IN_PROGRESS in package.status:
             package.status = [PackageStatus.SUBMITTED.value]
             session.add(package)
             current_app.logger.info(
@@ -799,7 +1197,13 @@ class PackageService:
 
         cls._update_items_status(
             package.items, ItemStatus.SUBMITTED.value, session)
-        cls._update_submission_status(package, SubmissionStatus.SUBMITTED.value, session)
+        if package.type.name in REPORT_RELATED_TYPES:
+            # A report package is reused for every submission of the obligation, so
+            # documents staff already verified/acknowledged must keep their status.
+            # Only the newly added (PENDING) documents move to SUBMITTED.
+            cls._update_submission_status_on_resubmit(package, session)
+        else:
+            cls._update_submission_status(package, SubmissionStatus.SUBMITTED.value, session)
         cls._update_package_submission_details(package, session)
         cls._close_carried_review_requests(package, session)
         cls._create_email_queue_record(package, session)
@@ -837,8 +1241,12 @@ class PackageService:
         return package
 
     @classmethod
-    def accept_update_request(cls, package_id, update_request_id):
-        """Submit the package by updating its status and items."""
+    def accept_update_request(cls, package_id, update_request_id, verify_documents=False):
+        """Accept an update request the proponent has answered.
+
+        On work-related packages, verify_documents also verifies every unverified new or
+        replaced document in the package, in any section (SUBMIT-881).
+        """
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             update_request = UpdateRequestModel.find_by_id(update_request_id)
@@ -852,9 +1260,40 @@ class PackageService:
             update_request.active = False
             session.add(update_request)
             cls._reset_is_updated_for_accepted_request(package, update_request, session)
+
+            verified_count = 0
+            if verify_documents and package.account_project_work_id:
+                verified_count = cls._verify_changed_documents(package, session)
             session.flush()
+            if verified_count and PackageStatus.ACKNOWLEDGED not in package.status:
+                PackageSubmissionQueries.update_package_status_from_submissions(package.id, session, package)
+            current_app.logger.info(
+                f"Update request {update_request_id} accepted on package {package_id}; "
+                f"{verified_count} documents verified.")
 
             return package
+
+    @classmethod
+    def _verify_changed_documents(cls, package, session):
+        """Verify every unverified new or replaced document in the package.
+
+        Matches clicking "Verify" on each document: the status becomes VERIFIED and the
+        New Document / New Version badge is cleared. Geospatial files are left for the GIS team
+        unless the staff member holds the GIS role. Returns how many documents were verified.
+        """
+        can_verify_geospatial = authorization.has_gis_access(package)
+        verified_count = 0
+        for item in package.items:
+            if item.type.name == GIS_ITEM_TYPE_NAME and not can_verify_geospatial:
+                continue
+            for submission in item.submissions:
+                if submission.type != SubmissionType.DOCUMENT or not cls._is_unverified_change(submission):
+                    continue
+                submission.status = SubmissionStatus.VERIFIED
+                submission.is_updated = False
+                session.add(submission)
+                verified_count += 1
+        return verified_count
 
     @classmethod
     def withdraw_update_request(cls, package_id, update_request_id):
@@ -879,6 +1318,7 @@ class PackageService:
         """Validate the accept update request."""
         if not package:
             raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
 
         if not update_request:
             raise BadRequestError("Update request not found")
@@ -892,6 +1332,7 @@ class PackageService:
         """Validate the withdraw update request."""
         if not package:
             raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
 
         if not update_request:
             raise BadRequestError("Update request not found")
@@ -925,11 +1366,17 @@ class PackageService:
 
     @classmethod
     def acknowledge_package(cls, package_id):
-        """Acknowledge the package."""
+        """Acknowledge the package.
+
+        Only users with w_extended_edit or full_access can acknowledge packages. On a work package,
+        w_edit (Team Member) is enough too.
+        """
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            authorization.require_acknowledge_access(bool(package.account_project_work_id), package_id)
+            package.ensure_not_withdrawn()
 
             # Acknowledgement only applies to package types that follow the staged
             # approval workflow (approval types A/B/C).
@@ -943,18 +1390,31 @@ class PackageService:
             for item in package.items:
                 item.status = ItemStatus.ACKNOWLEDGED
                 session.add(item)
-                # For non-versioned packages, we acknowledge all documents
+                # For non-versioned packages, we acknowledge all submitted documents
                 if not package.type.versioning_enabled:
                     for submission in item.submissions:
-                        if submission.type == SubmissionType.DOCUMENT:
+                        # Unsubmitted and virus-rejected documents are left out of the acknowledgement.
+                        if (submission.type == SubmissionType.DOCUMENT
+                                and submission.status != SubmissionStatus.PENDING
+                                and not is_virus_rejected(submission)):
                             submission.status = SubmissionStatus.ACKNOWLEDGED
                             session.add(submission)
+
+            cls._clear_updated_on_acknowledge(package, session)
+            if package.type.locks_on_acknowledgement:
+                cls._resolve_update_requests_on_acknowledge(package, session)
 
             if package.type.approval_type == PackageApprovalType.C:
                 package.status = [PackageStatus.ACKNOWLEDGED.value, PackageStatus.READY_FOR_APPROVAL.value]
             else:
                 package.status = [PackageStatus.ACKNOWLEDGED.value]
             session.add(package)
+            ActivityLogService.log_activity(
+                entity_id=package.version.original_package_id if package.version else package.id,
+                action=ActivityActionType.ACKNOWLEDGED.value,
+                entity_version=package.version.version if package.version else 1,
+                session=session
+            )
             if package.type.name != PackageTypeEnum.MANAGEMENT_PLAN.value:
                 SubmitEmailQueueService.queue_package_email(
                     package.id,
@@ -962,6 +1422,46 @@ class PackageService:
                     session=session,
                     package=package
                 )
+            session.flush()
+            return package
+
+    @classmethod
+    def _mark_as_provided(cls, package_id):
+        """Complete a management plan or IEM ToE without a review decision."""
+        with session_scope() as session:
+            package = cls.get_package_by_id(package_id)
+            if not package:
+                raise ResourceNotFoundError("Package not found")
+            if not package.is_provided_plan:
+                raise BadRequestError("Only submissions with the 'Provide' purpose can be marked as provided")
+            if not package.submitted_on or package.completed_on or PackageStatus.WITHDRAWN in package.status:
+                raise BadRequestError("Package must be submitted and not already completed or withdrawn")
+
+            completed_on = datetime.now(UTC)
+            for item in package.items:
+                if item.type.name in (
+                    SubmissionItemType.MANAGEMENT_PLAN_FORM.value,
+                    SubmissionItemType.IEM.value,
+                    SubmissionItemType.CONSULTATION_RECORD.value,
+                ):
+                    item.status = ItemStatus.PROVIDED
+                    item.reviewed_on = completed_on
+                    session.add(item)
+
+            package.completed_on = completed_on
+            package.status = [PackageStatus.PROVIDED.value]
+            for version in PackageVersionModel.get_all_by_original_package_id(package.version.original_package_id):
+                version.package.enforceable = version.package.id == package.id
+                session.add(version.package)
+            PackageVersionService.deactivate_update_requests(package.id, session, package)
+            ActivityLogService.log_activity(
+                entity_id=package.version.original_package_id,
+                entity_version=package.version.version,
+                action=(ActivityActionType.IEM_PROVIDED.value if package.type.name == PackageTypeEnum.IEM.value
+                        else ActivityActionType.MP_PROVIDED.value),
+                session=session,
+            )
+            session.add(package)
             session.flush()
             return package
 
@@ -978,7 +1478,21 @@ class PackageService:
 
     @staticmethod
     def _reset_is_updated_for_accepted_request(package, accepted_request, session):
-        """Reset is_updated on submissions whose item types have no remaining OPEN update requests."""
+        """Reset is_updated on the sections an accepted update request applies to.
+
+        Work-related packages clear only forms in the request's sections: changed documents keep
+        New Document / New Version until staff verify them, either one by one or while accepting
+        (SUBMIT-881), and forms have no Verify action. Other packages (Management Plans, IEM) have
+        no document verification, so they clear the request's sections and every section that has
+        no remaining open update request.
+        """
+        if package.account_project_work_id:
+            PackageService._reset_is_updated_for_item_types(
+                package, set(accepted_request.submission_item_types or []), session,
+                submission_types={SubmissionType.FORM},
+            )
+            return
+
         # Subquery: item type IDs that have an OPEN update request for this package
         open_item_type_subquery = (
             session.query(func.unnest(UpdateRequestModel.submission_item_types).label('type_id'))
@@ -1009,32 +1523,82 @@ class PackageService:
         # Combine: items without open request + the accepted request's item types
         types_to_reset = {row[0] for row in items_without_open_request}
         types_to_reset.update(accepted_request.submission_item_types or [])
+        PackageService._reset_is_updated_for_item_types(package, types_to_reset, session)
 
-        if not types_to_reset:
+    @staticmethod
+    def _reset_is_updated_for_item_types(package, item_type_ids, session, submission_types=None):
+        """Reset is_updated to False for the package's submissions in the given item types.
+
+        When submission_types is given, only submissions of those types are reset.
+        """
+        if not item_type_ids:
             return
 
-        # Reset is_updated to False for all matching submissions
-        session.query(Submission).filter(
+        filters = [
             Submission.item_id == ItemModel.id,
             ItemModel.package_id == package.id,
-            ItemModel.type_id.in_(types_to_reset),
+            ItemModel.type_id.in_(item_type_ids),
             Submission.is_updated.is_(True),
-        ).update({Submission.is_updated: False}, synchronize_session='fetch')
+        ]
+        if submission_types:
+            filters.append(Submission.type.in_(submission_types))
+        session.query(Submission).filter(*filters).update(
+            {Submission.is_updated: False}, synchronize_session='fetch')
+
+    @staticmethod
+    def _clear_updated_on_acknowledge(package, session):
+        """Clear the "Updated" state once a work-related package is acknowledged.
+
+        Staff acknowledging the package have reviewed every change, so the changed-document
+        flags are cleared and any answered (pending review) update request is accepted.
+        """
+        if not package.account_project_work_id:
+            return
+        for item in package.items:
+            for submission in item.submissions:
+                if submission.is_updated:
+                    submission.is_updated = False
+                    session.add(submission)
+        for update_request in package.update_requests:
+            if (update_request.active and update_request.type == UpdateRequestType.UPDATE
+                    and update_request.status == UpdateRequestStatus.PENDING_REVIEW.value):
+                update_request.status = UpdateRequestStatus.ACCEPTED.value
+                update_request.active = False
+                session.add(update_request)
+
+    @staticmethod
+    def _resolve_update_requests_on_acknowledge(package, session):
+        """Close every active update request when a Type A or B package is acknowledged.
+
+        Open requests are withdrawn (CLOSED), as if staff withdrew each one, and answered
+        (pending review) requests are accepted. Either way the request leaves the package, so
+        the "Update Requested" badge goes and the proponent can no longer submit documents.
+        """
+        for update_request in package.update_requests:
+            if update_request.status == UpdateRequestStatus.OPEN.value:
+                update_request.status = UpdateRequestStatus.CLOSED.value
+            elif update_request.status == UpdateRequestStatus.PENDING_REVIEW.value:
+                update_request.status = UpdateRequestStatus.ACCEPTED.value
+            else:
+                continue
+            update_request.active = False
+            session.add(update_request)
 
     @classmethod
-    def approve_package(cls, package_id):
+    def approve_package(cls, package_id, decision_date=None):
         """Approve the package.
 
         Only Team Leads and users with full_access role can approve packages.
         Team Members can view, verify, acknowledge, and request updates.
         """
         # Require Team Lead or full_access role for approval
-        authorization.require_team_lead_access()
+        authorization.require_team_lead_access(package_id)
 
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            package.ensure_not_withdrawn()
 
             # Approval only applies to Type C packages.
             if package.type.approval_type != PackageApprovalType.C:
@@ -1048,26 +1612,106 @@ class PackageService:
                 )
 
             # Approve all documents
-            for item in package.items:
-                item.status = ItemStatus.APPROVED
-                session.add(item)
-                for submission in item.submissions:
-                    if submission.type == SubmissionType.DOCUMENT:
-                        submission.status = SubmissionStatus.APPROVED
-                        session.add(submission)
+            cls._set_decided_statuses(package, ItemStatus.APPROVED, SubmissionStatus.APPROVED, session)
 
             package.status = [PackageStatus.APPROVED.value]
+            if decision_date is not None:
+                package.decision_date = decision_date
             session.add(package)
             session.flush()
             return package
 
+    @staticmethod
+    def _set_decided_statuses(package, item_status, submission_status, session):
+        """Set the status of every item, and of every document when a document status is given."""
+        for item in package.items:
+            item.status = item_status
+            session.add(item)
+            if submission_status is None:
+                continue
+            for submission in item.submissions:
+                if submission.type == SubmissionType.DOCUMENT:
+                    submission.status = submission_status
+                    session.add(submission)
+
+    @staticmethod
+    def _is_revised_application_decided(package):
+        """Return True when an accepted or not accepted decision is already recorded on the package."""
+        current = {getattr(status, "value", status) for status in package.status}
+        return any(status.value in current for status in REVISED_APPLICATION_DECIDED_STATUSES)
+
+    @staticmethod
+    def is_revised_application(package):
+        """Return True when the package is an EA Revised Application."""
+        return bool(package.type) and package.type.name == PackageTypeEnum.REVISED_APPLICATION.value
+
+    @staticmethod
+    def _validate_decision_date(decision_date):
+        """Require a decision date that is not in the future."""
+        if decision_date is None:
+            raise BadRequestError("Decision Date is required")
+        decided_at = decision_date if decision_date.tzinfo else decision_date.replace(tzinfo=UTC)
+        if decided_at > datetime.now(UTC) + MAX_UTC_OFFSET:
+            raise BadRequestError("Decision Date cannot be in the future")
+
     @classmethod
-    def refuse_package(cls, package_id, decision_date):
-        """Do not approve the package."""
+    def _validate_revised_application_decision(cls, package, decision_date):
+        """Check that an EA Revised Application can be accepted or not accepted."""
+        if not package:
+            raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
+        if not cls.is_revised_application(package):
+            raise BadRequestError("This package type does not support acceptance.")
+        if cls._is_revised_application_decided(package):
+            raise BadRequestError("A decision has already been recorded for this package.")
+        cls._validate_decision_date(decision_date)
+        if cls._has_open_update_requests(package):
+            raise BadRequestError(
+                "Package cannot be decided while there are open update requests. "
+                "Please accept or withdraw all update requests first."
+            )
+
+    @classmethod
+    def accept_package(cls, package_id, decision_date=None):
+        """Accept an EA Revised Application, lock it and record the decision date in the history.
+
+        Only Team Leads and users with full_access role can accept packages.
+        """
+        authorization.require_team_lead_access(package_id)
+
+        with session_scope() as session:
+            package = cls.get_package_by_id(package_id)
+            cls._validate_revised_application_decision(package, decision_date)
+
+            cls._set_decided_statuses(package, ItemStatus.ACCEPTED, None, session)
+
+            package.status = [PackageStatus.ACCEPTED.value]
+            package.decision_date = decision_date
+            session.add(package)
+
+            ActivityLogService.log_activity(
+                entity_id=package.version.original_package_id if package.version else package.id,
+                action=ActivityActionType.ACCEPTED.value,
+                entity_version=package.version.version if package.version else 1,
+                visibility=VisibilityTypeEnum.PUBLIC.value,
+                decision_date=decision_date,
+                session=session
+            )
+            session.flush()
+            return package
+
+    @classmethod
+    def refuse_package(cls, package_id, decision_date, reason=None):
+        """Do not approve the package (not accepted, for an EA Revised Application)."""
         with session_scope() as session:
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            package.ensure_not_withdrawn()
+
+            is_revised_application = cls.is_revised_application(package)
+            if is_revised_application:
+                cls._validate_revised_application_decision(package, decision_date)
 
             # Check for open update requests
             if cls._has_open_update_requests(package):
@@ -1085,7 +1729,8 @@ class PackageService:
                         submission.status = None
                         session.add(submission)
 
-            package.status = [PackageStatus.NOT_APPROVED.value]
+            package.status = [(PackageStatus.NOT_ACCEPTED if is_revised_application
+                               else PackageStatus.NOT_APPROVED).value]
             package.decision_date = decision_date
             session.add(package)
 
@@ -1101,10 +1746,24 @@ class PackageService:
                 user = User.get_by_guid(package.submitted_by)
                 if user:
                     new_package.submitted_by = user.auth_guid
-            new_package.status = [PackageStatus.REVISION_REQUIRED]
 
             # Add works
             new_package.account_project_work = package.account_project_work
+
+            # Log activity. The Revised Application decision is visible to both sides; the schema
+            # keeps the reason for staff only.
+            decision_action = ActivityActionType.NOT_ACCEPTED if is_revised_application \
+                else ActivityActionType.NOT_APPROVED
+            ActivityLogService.log_activity(
+                entity_id=package.version.original_package_id if package.version else package.id,
+                action=decision_action.value,
+                entity_version=package.version.version if package.version else 1,
+                note=reason,
+                decision_date=decision_date,
+                visibility=(VisibilityTypeEnum.PUBLIC if is_revised_application
+                            else VisibilityTypeEnum.STAFF).value,
+                session=session
+            )
 
             session.flush()
             return new_package
@@ -1126,7 +1785,7 @@ class PackageService:
             session.add(package)
 
             # Log withdrawal activity
-            cls._log_activity_submission(package, ActivityActionType.SUBMITTED_TO_EAO.value, session)
+            cls._log_activity_submission(package, ActivityActionType.WITHDRAWN.value, session)
 
             # Create new package version (Package 2)
             new_package = PackageVersionService.create_new_package_version(package_id, session)
@@ -1145,43 +1804,107 @@ class PackageService:
         if not package:
             raise ResourceNotFoundError("Package not found")
 
-        if not package.type.versioning_enabled:
-            raise BadRequestError("Cannot withdraw a package that does not have versioning enabled")
+        reason = cls.get_withdraw_blocker(package)
+        if reason:
+            raise BadRequestError(reason)
 
-        if not package.submitted_on:
-            raise BadRequestError("Cannot withdraw a package that has not been submitted")
+    @classmethod
+    def can_withdraw(cls, package):
+        """Return True when the package can be withdrawn (same rules as the withdraw endpoint)."""
+        return cls.get_withdraw_blocker(package) is None
+
+    @classmethod
+    def get_withdraw_blocker(cls, package):
+        """Return why a package cannot be withdrawn, or None when it can.
+
+        Single source of truth for the withdraw endpoint validation and the ``can_withdraw``
+        flag the proponent UI uses to enable the Withdraw button.
+        """
+        package_type = getattr(package, "type", None)
+        if not package_type or not package_type.versioning_enabled:
+            return "Cannot withdraw a package that does not have versioning enabled"
+
+        if not getattr(package, "submitted_on", None):
+            return "Cannot withdraw a package that has not been submitted"
 
         # Check if package is in a withdrawable status
         # Proponents see SUBMITTED for: SUBMITTED, INTERNAL_VERIFICATION, VERIFIED,
-        # PENDING_ACKNOWLEDGEMENT, READY_FOR_ACKNOWLEDGEMENT
+        # READY_FOR_ACKNOWLEDGEMENT
         # Proponents see ACKNOWLEDGED for: ACKNOWLEDGED, READY_FOR_APPROVAL
         withdrawable_statuses = [
             PackageStatus.SUBMITTED,
             PackageStatus.INTERNAL_VERIFICATION,
             PackageStatus.VERIFIED,
-            PackageStatus.PENDING_ACKNOWLEDGEMENT,
             PackageStatus.READY_FOR_ACKNOWLEDGEMENT,
             PackageStatus.ACKNOWLEDGED,
             PackageStatus.READY_FOR_APPROVAL
         ]
 
+        terminal_reasons = (
+            (PackageStatus.APPROVED, "Cannot withdraw an approved package"),
+            (PackageStatus.NOT_APPROVED, "Cannot withdraw a package that has not been approved"),
+            (PackageStatus.NOT_ACCEPTED, "Cannot withdraw a package that has not been accepted"),
+            (PackageStatus.ACCEPTED, "Cannot withdraw an accepted package"),
+            (PackageStatus.WITHDRAWN, "Package has already been withdrawn"),
+        )
+        for terminal_status, reason in terminal_reasons:
+            if terminal_status in package.status:
+                return reason
+
         if not any(status in package.status for status in withdrawable_statuses):
-            raise BadRequestError(
-                "Package can only be withdrawn when it is in Submitted or Acknowledged status"
-            )
+            return "Package can only be withdrawn when it is in Submitted or Acknowledged status"
 
-        # Cannot withdraw if already in terminal states
-        if PackageStatus.APPROVED in package.status:
-            raise BadRequestError("Cannot withdraw an approved package")
+        return None
 
-        if PackageStatus.NOT_APPROVED in package.status:
-            raise BadRequestError("Cannot withdraw a package that has not been approved")
+    @classmethod
+    def delete_package(cls, package_id):
+        """Soft delete an unsubmitted Type A package for a user who can start submissions in its project.
 
-        if PackageStatus.ACCEPTED in package.status:
-            raise BadRequestError("Cannot withdraw an accepted package")
+        The package and its documents stay in the database; the package is hidden from every read path.
+        Only Regulated Party users can delete: the project permission check lets every staff user through.
+        """
+        cls._validate_account_user()
+        package = PackageModel.find_by_id(package_id)
+        if not package or package.is_deleted:
+            raise ResourceNotFoundError("Package not found")
+        authorization.check_has_permissions_on_project(
+            permissions=[ProponentPermissionsEnum.CREATE_PACKAGE.value],
+            account_project_ids=[package.account_project_id]
+        )
+        package.ensure_not_archived()
+        reason = cls.get_delete_blocker(package)
+        if reason:
+            raise BadRequestError(reason)
 
-        if PackageStatus.WITHDRAWN in package.status:
-            raise BadRequestError("Package has already been withdrawn")
+        with session_scope() as session:
+            package.is_deleted = True
+            session.add(package)
+            cls._log_activity_submission(package, ActivityActionType.DELETED.value, session)
+            current_app.logger.info(f"Package {package_id} deleted")
+
+    @classmethod
+    def can_delete(cls, package):
+        """Return True when the package can be deleted (same rules as the delete endpoint)."""
+        return cls.get_delete_blocker(package) is None
+
+    @staticmethod
+    def get_delete_blocker(package):
+        """Return why a package cannot be deleted, or None when it can.
+
+        Every Type A package can be deleted until it is submitted, except report packages, which have
+        their own screen and are created empty by the report sync. Single source of truth for the delete
+        endpoint validation and the ``can_delete`` flag the proponent UI uses to show the Delete button.
+        """
+        package_type = package.type
+        if package_type.approval_type != PackageApprovalType.A:
+            return "Only Type A packages can be deleted"
+        if package_type.name in REPORT_RELATED_TYPES or package.project_report_id is not None:
+            return "Report packages cannot be deleted"
+        if package.submitted_on:
+            return "Cannot delete a package that has been submitted"
+        if package.is_deleted:
+            return "Package has already been deleted"
+        return None
 
     @classmethod
     def start_review(cls, package_id, _session=None):
@@ -1299,6 +2022,7 @@ class PackageService:
                 PackageStatus.UNDER_REVIEW.value: cls.start_review,
                 PackageStatus.UNDER_CONSULTATION_CHECK.value: cls.start_cr_check,
                 PackageStatus.ACKNOWLEDGED.value: cls.acknowledge_package,
+                PackageStatus.PROVIDED.value: cls._mark_as_provided,
                 PackageStatus.APPROVED.value: cls.approve_package,
             }
         )
@@ -1308,6 +2032,10 @@ class PackageService:
     def update_package_state(cls, package_id, request_data):
         """Update the state of the package based on the provided status."""
         status = request_data.get("status")
+        if status == PackageStatus.APPROVED.value:
+            return cls.approve_package(package_id, decision_date=request_data.get("decision_date"))
+        if status == PackageStatus.ACCEPTED.value:
+            return cls.accept_package(package_id, decision_date=request_data.get("decision_date"))
         state_updater = cls._get_state_updater(status)
         return state_updater(package_id)
 
@@ -1359,6 +2087,7 @@ class PackageService:
         package = cls.get_package_by_id(package_id)
         if not package:
             raise ResourceNotFoundError("Package not found")
+        package.ensure_not_archived()
         if not package.submitted_on:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been submitted")
@@ -1374,6 +2103,14 @@ class PackageService:
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been approved")
+        package.ensure_not_withdrawn()
+        if PackageStatus.NOT_ACCEPTED in package.status:
+            raise BadRequestError(
+                "Cannot create an update request for a package that has not been accepted")
+        # Acknowledgement is final for types A and B: the package is locked and cannot be reopened.
+        if PackageStatus.ACKNOWLEDGED in package.status and package.type.locks_on_acknowledgement:
+            raise BadRequestError(
+                "Cannot create an update request for a package that has been acknowledged")
         return package
 
     @classmethod
@@ -1382,10 +2119,14 @@ class PackageService:
         package = cls.get_package_by_id(package_id)
         if not package:
             raise ResourceNotFoundError("Package not found")
+        package.ensure_not_archived()
+        package.ensure_not_withdrawn()
+        if package.is_provided_plan:
+            raise BadRequestError("Provided submissions do not require a review")
         if package.completed_on:
             raise BadRequestError(
                 "Cannot create a review for a package that has been completed")
-        if PackageStatus.REJECTED.value in package.status:
+        if PackageStatus.REJECTED in package.status:
             raise BadRequestError(
                 "Cannot create a review for a package that has been rejected")
         return package
@@ -1399,9 +2140,9 @@ class PackageService:
         is_gis_update_request = cls._is_gis_update_request(package, submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def _is_gis_update_request(cls, package, submission_item_types):
@@ -1424,14 +2165,17 @@ class PackageService:
         is_gis_update_request = cls._is_gis_update_request(package, update_request.submission_item_types)
 
         if is_gis_update_request:
-            # For GIS documents, user must have GIS extended edit role or full access
-            if not has_gis_extended_edit_role():
-                raise BadRequestError("GIS extended edit role required for GIS document update requests")
+            # GIS documents need gis_extended_edit, full_access, or gis_default on an assigned work
+            if not authorization.has_gis_access(package):
+                raise BadRequestError("GIS role required for GIS document update requests")
 
     @classmethod
     def create_update_request_note(cls, package_id, update_request_id, request_data):
         """Create a note for an update request."""
         authorization.has_access_to_package(package_id)
+        package = cls.get_package_by_id(package_id)
+        if package:
+            package.ensure_not_withdrawn()
         update_request = UpdateRequestModel.find_by_id(update_request_id)
         cls._validate_create_update_request_note(package_id, update_request)
         auth_guid = TokenInfo.get_username()
@@ -1439,13 +2183,15 @@ class PackageService:
         update_request.note_updated_by = auth_guid
         update_request.note_updated_at = datetime.now(UTC)
         update_request.save()
-        package = cls.get_package_by_id(package_id)
-        return package
+        return cls.get_package_by_id(package_id)
 
     @classmethod
     def update_update_request_note(cls, package_id, update_request_id, request_data):
         """Update an existing note for an update request."""
         authorization.has_access_to_package(package_id)
+        package = cls.get_package_by_id(package_id)
+        if package:
+            package.ensure_not_withdrawn()
         update_request = UpdateRequestModel.find_by_id(update_request_id)
         cls._validate_update_update_request_note(package_id, update_request)
         auth_guid = TokenInfo.get_username()
@@ -1453,8 +2199,7 @@ class PackageService:
         update_request.note_updated_by = auth_guid
         update_request.note_updated_at = datetime.now(UTC)
         update_request.save()
-        package = cls.get_package_by_id(package_id)
-        return package
+        return cls.get_package_by_id(package_id)
 
     @classmethod
     def _validate_account_user(cls):

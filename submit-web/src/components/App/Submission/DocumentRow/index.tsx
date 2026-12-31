@@ -1,4 +1,4 @@
-import { Box, IconButton, TableRow, Typography, Tooltip } from "@mui/material";
+import { Box, Button, IconButton, TableRow, Typography, Tooltip } from "@mui/material";
 import { Submission, SUBMISSION_STATUS } from "@/models/Submission";
 import { SubmissionItem } from "@/models/SubmissionItem";
 import {
@@ -10,27 +10,19 @@ import SubmissionItemReviewConfirmation from "@/components/App/Submission/Submis
 import DocumentsSubTable from "@/components/App/Submission/ItemsTable/DocumentsSubTable";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import CheckIcon from "@mui/icons-material/Check";
-import DoneAllIcon from "@mui/icons-material/DoneAll";
-import UndoIcon from "@mui/icons-material/Undo";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { ActionButton } from "./ActionButton";
-import PermissionsGate from "@/components/Shared/PermissionGate";
 import { SubmissionPackage, PackageType } from "@/models/Package";
 import { DocumentLink } from "@/components/Shared/DocumentLink";
 import { GeoApprovedBadge } from "@/components/Shared/GeoApprovedBadge";
-import ActionSplitButton, {
-  SplitButtonAction,
-} from "@/components/Shared/ActionSplitButton/ActionSplitButton";
 import { BCDesignTokens } from "epic.theme";
 import { useDocumentRow } from "@/hooks/useDocumentRow";
-import { usePackageRoles } from "@/hooks/usePackageRoles";
+import { usePackagePermissions } from "@/hooks/usePackagePermissions";
 import { useState } from "react";
 import { lazy, Suspense } from "react";
 import { GIS_ITEM_TYPE_NAME } from "@/utils/constants";
 import { useGetGeoUploads } from "@/hooks/api/useGeo";
-import { useHasRole } from "@/hooks/common";
-import { EPIC_SUBMIT_ROLE } from "@/models/Role";
 
 const MapPreviewModal = lazy(() =>
   import("@/components/App/Map/MapPreviewModal").then((m) => ({
@@ -57,15 +49,18 @@ export default function DocumentRow({
     documentSubmission;
   const packageType = propsPackageType || submissionPackage?.type;
   const name = submitted_document?.name || "";
+  const isVirusRejected = submitted_document?.is_virus_rejected ?? false;
 
   // Check if this is a GIS document (item type name "Geospatial Information")
   const isGISDocument = submissionItem.type.name === GIS_ITEM_TYPE_NAME;
 
-  // Get the correct package-specific roles (include document folder for GIS handling)
-  const packageRoles = usePackageRoles(submissionPackage, packageType, submitted_document?.folder);
-
-  // Check if user has GIS permissions (includes full_access check)
-  const hasGISPermissions = useHasRole(EPIC_SUBMIT_ROLE.gis_extended_edit);
+  // What the user may do on this package (work roles need an active assignment on the work;
+  // GIS documents need gis_extended_edit, or gis_default on an assigned work)
+  const { canEdit, canGis } = usePackagePermissions(
+    submissionPackage,
+    packageType,
+    submitted_document?.folder,
+  );
 
   // State for GIS preview modal
   const [showPreviewModal, setShowPreviewModal] = useState(false);
@@ -82,6 +77,7 @@ export default function DocumentRow({
   );
 
   const onPreviewClick = () => {
+    if (isVirusRejected) return;
     if (!previewUpload) {
       notify.error("Preview is not available for this file.");
       return;
@@ -99,14 +95,12 @@ export default function DocumentRow({
     setExpanded,
     isPackageReadyForAcknowledgement,
     isAdditionalInfo,
+    isWithdrawn,
     isNewVersion,
     showUndoVerificationButton,
-    showUndoAcknowledgementButton,
     showDefaultActionButton,
     handleVerify,
-    handleAcknowledge,
     handleUndoVerification,
-    handleUndoAcknowledge,
     openDocument,
   } = useDocumentRow({
     documentSubmission,
@@ -114,73 +108,17 @@ export default function DocumentRow({
     packageType,
   });
 
-  const getVerifyModeSplitButton = (): {
-    primary: SplitButtonAction;
-    secondary: SplitButtonAction[];
-  } | null => {
-    const status = documentSubmission.status;
-    const smallIcon = { width: 16, height: 16 };
-
-    if (
-      status === SUBMISSION_STATUS.SUBMITTED ||
-      (status === SUBMISSION_STATUS.PENDING && isNewVersion)
-    ) {
-      const secondary: SplitButtonAction[] = [];
-      if (!isAdditionalInfo) {
-        secondary.push({
-          label: "Verify & Acknowledge",
-          icon: (
-            <DoneAllIcon
-              fontSize="small"
-              sx={{ color: BCDesignTokens.themeGray70 }}
-            />
-          ),
-          onClick: handleAcknowledge,
-        });
-      }
-
-      return {
-        primary: {
-          label: "Verify",
-          icon: <CheckIcon sx={smallIcon} />,
-          onClick: handleVerify,
-        },
-        secondary: isAdditionalInfo ? [] : secondary,
-      };
-    }
-
-    if (status === SUBMISSION_STATUS.VERIFIED) {
-      if (isAdditionalInfo) return null;
-      return {
-        primary: {
-          label: "Acknowledge",
-          icon: <CheckIcon sx={smallIcon} />,
-          onClick: handleAcknowledge,
-        },
-        secondary: isAdditionalInfo
-          ? [] // Link will be shown next to it instead of dropdown
-          : [
-            {
-              label: "Undo Verification",
-              icon: (
-                <UndoIcon
-                  fontSize="small"
-                  sx={{ color: BCDesignTokens.themeGray70 }}
-                />
-              ),
-              onClick: handleUndoVerification,
-            },
-          ],
-      };
-    }
-
-    return null;
-  };
-
-  const splitButtonConfig =
-    staff && (submissionPackage?.account_project_work || isAdditionalInfo)
-      ? getVerifyModeSplitButton()
-      : null;
+  // A virus-rejected document is never verified (SUBMIT-1086). Documents in
+  // optional sections (e.g. the Early Engagement Checklist) are verified like
+  // any other: the package only reaches Ready for Acknowledgement once every
+  // submitted document is verified.
+  const showVerifyButton =
+    staff &&
+    !isWithdrawn &&
+    !isVirusRejected &&
+    (submissionPackage?.account_project_work || isAdditionalInfo) &&
+    (documentSubmission.status === SUBMISSION_STATUS.SUBMITTED ||
+      (documentSubmission.status === SUBMISSION_STATUS.PENDING && isNewVersion));
 
   return (
     <>
@@ -206,26 +144,30 @@ export default function DocumentRow({
           >
             <Typography
               variant="body1"
-              color="inherit"
               component="div"
               sx={{
+                color: "inherit",
                 overflow: "clip",
                 textOverflow: "ellipsis",
                 cursor: "pointer",
               }}
             >
-              {staff ? (
+              {staff && !isVirusRejected ? (
                 <SubmissionItemReviewConfirmation
                   submissionItem={submissionItem}
                   onClick={openDocument}
                 >
-                  <DocumentLink name={name} loading={pendingGetObject} />
+                  <DocumentLink
+                    name={name}
+                    loading={pendingGetObject}
+                  />
                 </SubmissionItemReviewConfirmation>
               ) : (
                 <DocumentLink
                   name={name}
                   loading={pendingGetObject}
                   onClick={openDocument}
+                  disabled={isVirusRejected}
                 />
               )}
             </Typography>
@@ -257,7 +199,9 @@ export default function DocumentRow({
           )}
         </SubmitTableCell>
         <SubmitTableCell align="left" width={"18%"}>
-          <Box ml={1}>
+          <Box sx={{
+            ml: 1
+          }}>
             <StatusCell
               submittedDocument={documentSubmission}
             />
@@ -278,14 +222,15 @@ export default function DocumentRow({
                   onClick={onPreviewClick}
                   aria-label="Preview geospatial file"
                   size="small"
+                  disabled={isVirusRejected}
                   sx={{ color: BCDesignTokens.typographyColorLink }}
                 >
                   <VisibilityOutlinedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
             )}
-            {showUndoVerificationButton && (
-              isGISDocument && !hasGISPermissions ? (
+            {staff && showUndoVerificationButton && (
+              isGISDocument && !canGis ? (
                 <Tooltip title="Your current role does not allow you to perform this action">
                   <Typography
                     variant="body2"
@@ -299,7 +244,7 @@ export default function DocumentRow({
                   </Typography>
                 </Tooltip>
               ) : (
-                <PermissionsGate scopes={[packageRoles.edit]}>
+                canEdit && (
                   <Typography
                     variant="body2"
                     onClick={handleUndoVerification}
@@ -311,68 +256,39 @@ export default function DocumentRow({
                   >
                     Undo Verification
                   </Typography>
-                </PermissionsGate>
+                )
               )
             )}
-            {showUndoAcknowledgementButton && (
-              isGISDocument && !hasGISPermissions ? (
-                <Tooltip title="Your current role does not allow you to perform this action">
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      cursor: "not-allowed",
-                      color: BCDesignTokens.typographyColorPlaceholder,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Undo Acknowledgement
-                  </Typography>
-                </Tooltip>
-              ) : (
-                <PermissionsGate scopes={[packageRoles.edit]}>
-                  <Typography
-                    variant="body2"
-                    onClick={handleUndoAcknowledge}
-                    sx={{
-                      cursor: "pointer",
-                      color: BCDesignTokens.typographyColorLink,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Undo Acknowledgement
-                  </Typography>
-                </PermissionsGate>
-              )
-            )}
-            {splitButtonConfig ? (
-              isGISDocument && !hasGISPermissions ? (
+            {showVerifyButton ? (
+              isGISDocument && !canGis ? (
                 <Tooltip title="Your current role does not allow you to perform this action">
                   <Box>
-                    <ActionSplitButton
-                      primaryAction={{
-                        ...splitButtonConfig.primary,
-                        onClick: () => { } // Disabled click
-                      }}
-                      secondaryActions={splitButtonConfig.secondary.map(action => ({
-                        ...action,
-                        onClick: () => { } // Disabled click
-                      }))}
+                    <Button
+                      variant="outlined"
+                      color="primary"
+                      size="small"
+                      startIcon={<CheckIcon fontSize="small" />}
                       disabled
-                    />
+                    >
+                      Verify
+                    </Button>
                   </Box>
                 </Tooltip>
               ) : (
-                <PermissionsGate scopes={[packageRoles.edit]}>
-                  <ActionSplitButton
-                    primaryAction={splitButtonConfig.primary}
-                    secondaryActions={splitButtonConfig.secondary}
-                  />
-                </PermissionsGate>
+                canEdit && (
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    size="small"
+                    startIcon={<CheckIcon fontSize="small" />}
+                    onClick={handleVerify}
+                  >
+                    Verify
+                  </Button>
+                )
               )
             ) : showDefaultActionButton ? (
-              <PermissionsGate scopes={[packageRoles.edit]}>
-                <ActionButton submission={documentSubmission} />
-              </PermissionsGate>
+              canEdit && <ActionButton submission={documentSubmission} />
             ) : null}
           </Box>
         </SubmitTableCell>

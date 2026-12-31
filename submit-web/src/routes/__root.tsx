@@ -1,9 +1,9 @@
+import { CatchBoundary } from "@/components/Shared/CatchBoundary";
 import EAOAppBar from "@/components/Shared/Layouts/Header/EAOAppBar";
 import Footer from "@/components/Shared/Layouts/Footer";
 import PageNotFound from "@/components/Shared/PageNotFound";
 import { Box } from "@mui/system";
 import {
-  CatchBoundary,
   createRootRouteWithContext,
   Outlet,
   useNavigate,
@@ -41,7 +41,9 @@ function Layout() {
       <ScrollToTop />
       <EAOAppBar />
       <DrawerProvider />
-      <Box minHeight={"calc(100vh - 88px)"}>
+      <Box sx={{
+        minHeight: "calc(100vh - 88px)"
+      }}>
         <Outlet />
       </Box>
       <Footer />

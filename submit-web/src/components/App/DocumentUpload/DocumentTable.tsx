@@ -1,3 +1,4 @@
+import { UploadDestination } from "@/models/documentUploadConfig";
 import {
   Box,
   Table,
@@ -25,6 +26,7 @@ type DocumentTableProps = Readonly<{
   formFieldName?: string;
   onDocumentClick?: (documentItem: Submission) => void;
   onUploadComplete?: (submission: Submission) => void;
+  destination: UploadDestination;
 }>;
 
 export default function DocumentTable({
@@ -36,13 +38,18 @@ export default function DocumentTable({
   isGeoSpatial,
   onDocumentClick,
   onUploadComplete,
+  destination,
 }: DocumentTableProps) {
   if (documents.length === 0 && pendingDocuments.length === 0) {
     return null;
   }
   return (
     <TableContainer component={Box} sx={{ height: "100%", overflow: "visible" }}>
-      <Table sx={{ tableLayout: "fixed" }}>
+      <Table sx={{
+        tableLayout: "fixed",
+        // Row content adds a 4px margin to the 12px cell inset.
+        "& > tbody > tr > td:first-of-type": { pl: "12px !important" },
+      }}>
         <TableHead
           sx={{
             ".MuiTableCell-root": {
@@ -52,17 +59,7 @@ export default function DocumentTable({
         >
           <TableRow>
             <SubmitTableHeadCell colSpan={2}>
-              <Typography
-                variant="body2"
-                sx={{
-                  color: BCDesignTokens.themeGray70,
-                  "&:hover": {
-                    color: "#EDEBE9",
-                  },
-                }}
-              >
-                Form/Document
-              </Typography>
+              Form/Document
             </SubmitTableHeadCell>
             <SubmitTableHeadCell align="left">Uploaded by</SubmitTableHeadCell>
             <SubmitTableHeadCell align="right">Version</SubmitTableHeadCell>
@@ -73,11 +70,13 @@ export default function DocumentTable({
           <DocumentHeadTableRow>
             <StyledHeadTableCell colSpan={5}>
               <Typography
-                variant="h6"
-                color="inherit"
-                fontWeight={900}
-                sx={{ mx: 0.5 }}
-              >
+                variant="body1"
+                sx={{
+                  color: "inherit",
+                  fontSize: "1rem",
+                  fontWeight: 700,
+                  mx: 0.5
+                }}>
                 {header}
               </Typography>
             </StyledHeadTableCell>
@@ -98,6 +97,7 @@ export default function DocumentTable({
               folder={s3Folder}
               isGeoSpatial={isGeoSpatial}
               onUploadComplete={onUploadComplete}
+              destination={destination}
             />
           ))}
         </TableBody>

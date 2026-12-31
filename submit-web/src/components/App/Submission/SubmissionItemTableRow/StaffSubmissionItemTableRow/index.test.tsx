@@ -11,14 +11,11 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ projectId: "1", submissionPackageId: "10" }),
 }));
 
-const mockUseHasRole = vi.fn();
-vi.mock("@/hooks/common", () => ({
-  useHasRole: (...args: unknown[]) => mockUseHasRole(...args),
-}));
-
-const mockUsePackageRoles = vi.fn();
-vi.mock("@/hooks/usePackageRoles", () => ({
-  usePackageRoles: (...args: unknown[]) => mockUsePackageRoles(...args),
+// Whether the user may act on the package (role plus, on work packages, an active assignment)
+const mockCanAct = vi.fn();
+const mockUsePackagePermissions = vi.fn();
+vi.mock("@/hooks/usePackagePermissions", () => ({
+  usePackagePermissions: (...args: unknown[]) => mockUsePackagePermissions(...args),
 }));
 
 const mockUseContactInfoAlwaysEditable = vi.fn();
@@ -109,8 +106,11 @@ describe("StaffSubmissionItemTableRow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Default: user has the package create role
-    mockUseHasRole.mockReturnValue(true);
-    mockUsePackageRoles.mockReturnValue({ create: "mp_create", edit: "mp_edit" });
+    mockCanAct.mockReturnValue(true);
+    mockUsePackagePermissions.mockImplementation(() => {
+      const allowed = mockCanAct();
+      return { canCreate: allowed, canEdit: allowed, canGis: allowed };
+    });
     // Default: item is not the always-editable contact information item
     mockUseContactInfoAlwaysEditable.mockReturnValue(false);
   });
@@ -131,6 +131,24 @@ describe("StaffSubmissionItemTableRow", () => {
       );
 
       expect(screen.getByText("Request Update")).toBeInTheDocument();
+    });
+
+    it("hides Request Update when the user may not create on the package (e.g. not assigned)", () => {
+      mockCanAct.mockReturnValue(false);
+      mockUseSuspenseQuery.mockReturnValue({
+        data: makePackage(["IN_REVIEW"]),
+        isPending: false,
+      });
+
+      renderInTable(
+        <StaffSubmissionItemTableRow
+          item={makeItem()}
+          packageType={defaultPackageType}
+          onRequestUpdate={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByText("Request Update")).toBeNull();
     });
 
     it("hides Request Update when package status is REVIEW_REJECTED", () => {
@@ -336,7 +354,7 @@ describe("StaffSubmissionItemTableRow", () => {
 
     it("shows Edit link for contact info on latest version when staff has edit role", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(true);
-      mockUseHasRole.mockReturnValue(true);
+      mockCanAct.mockReturnValue(true);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["APPROVED"]),
         isPending: false,
@@ -355,7 +373,7 @@ describe("StaffSubmissionItemTableRow", () => {
 
     it("hides Edit link when staff lacks the edit role", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(true);
-      mockUseHasRole.mockReturnValue(false);
+      mockCanAct.mockReturnValue(false);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["APPROVED"]),
         isPending: false,
@@ -374,7 +392,7 @@ describe("StaffSubmissionItemTableRow", () => {
 
     it("does not show Edit link when the item is not always-editable contact info", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(false);
-      mockUseHasRole.mockReturnValue(true);
+      mockCanAct.mockReturnValue(true);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["IN_REVIEW"]),
         isPending: false,
@@ -394,7 +412,7 @@ describe("StaffSubmissionItemTableRow", () => {
     it("shows View link for contact info on a previous version (end status package)", () => {
       // Previous versions are not the latest version, so contact info is not editable
       mockUseContactInfoAlwaysEditable.mockReturnValue(false);
-      mockUseHasRole.mockReturnValue(true);
+      mockCanAct.mockReturnValue(true);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["APPROVED"]),
         isPending: false,
@@ -415,7 +433,7 @@ describe("StaffSubmissionItemTableRow", () => {
     it("shows View link (not Edit) when contact info is latest version but user lacks edit role", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(true);
       // User lacks edit role -> canStaffEditContactInfo is false
-      mockUseHasRole.mockReturnValue(false);
+      mockCanAct.mockReturnValue(false);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["APPROVED"]),
         isPending: false,
@@ -435,7 +453,7 @@ describe("StaffSubmissionItemTableRow", () => {
 
     it("does not show a duplicate View link when contact info is editable (View/Edit only)", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(true);
-      mockUseHasRole.mockReturnValue(true);
+      mockCanAct.mockReturnValue(true);
       mockUseSuspenseQuery.mockReturnValue({
         data: makePackage(["APPROVED"]),
         isPending: false,
@@ -455,7 +473,7 @@ describe("StaffSubmissionItemTableRow", () => {
 
     it("does not show View link for contact info before the package is submitted", () => {
       mockUseContactInfoAlwaysEditable.mockReturnValue(false);
-      mockUseHasRole.mockReturnValue(true);
+      mockCanAct.mockReturnValue(true);
       mockUseSuspenseQuery.mockReturnValue({
         data: { ...makePackage(["IN_REVIEW"]), submitted_on: null },
         isPending: false,

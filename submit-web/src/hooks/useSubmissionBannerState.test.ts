@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSubmissionBannerState } from "./useSubmissionBannerState";
-import { SubmissionPackage } from "@/models/Package";
+import { SubmissionPackage, SubmissionPackageType } from "@/models/Package";
 
 vi.mock("@/utils/config", () => ({
   AppConfig: {
@@ -27,7 +27,7 @@ const basePackage: SubmissionPackage = {
   account_project_id: 1,
   update_requests: [],
   all_update_requests: [],
-  version: { id: 1, package_id: 1, version: 1, original_package_id: 1, is_approved: false, is_latest: true },
+  version: { id: 1, package_id: 1, version: 1, original_package_id: 1, is_approved: false, is_latest: true, is_enforceable: false, },
 };
 
 describe("useSubmissionBannerState", () => {
@@ -105,6 +105,23 @@ describe("useSubmissionBannerState", () => {
 
     expect(result.current.showRevisionRequiredBanner).toBe(true);
     expect(result.current.showSubmissionConfirmation).toBe(false);
+  });
+
+  it("returns showRevisionRequiredBanner false for an IPD package", () => {
+    const ipdPackage: SubmissionPackage = {
+      ...basePackage,
+      type: { ...basePackage.type, name: SubmissionPackageType.IPD },
+    };
+
+    const { result } = renderHook(() =>
+      useSubmissionBannerState({
+        submissionPackage: ipdPackage,
+        hasUpdatedItems: false,
+        isRevisionRequired: true,
+      }),
+    );
+
+    expect(result.current.showRevisionRequiredBanner).toBe(false);
   });
 
   it("returns showRevisionRequiredBanner false when approved (terminal takes precedence)", () => {
@@ -203,5 +220,75 @@ describe("useSubmissionBannerState", () => {
     expect(result.current.contactEmail).toBe(
       "EAO.ManagementPlanSupport@gov.bc.ca",
     );
+  });
+  it("keeps the Provided confirmation on a completed previous version", () => {
+    const { result } = renderHook(() => useSubmissionBannerState({
+      submissionPackage: { ...basePackage, status: ["PROVIDED"] },
+      packageVersions: [{ ...basePackage.version!, is_latest: false, is_enforceable: true }],
+      hasUpdatedItems: false,
+      isRevisionRequired: false,
+    }));
+    expect(result.current.showSubmissionConfirmation).toBe(true);
+    expect(result.current.showApprovalBanner).toBe(false);
+  });
+
+
+  describe("EA Revised Application", () => {
+    const revisedApplication: SubmissionPackage = {
+      ...basePackage,
+      type: {
+        ...basePackage.type,
+        name: SubmissionPackageType.REVISED_APPLICATION,
+      },
+    };
+
+    it("never shows the revision required banner", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: revisedApplication,
+          hasUpdatedItems: false,
+          isRevisionRequired: true,
+        }),
+      );
+
+      expect(result.current.showRevisionRequiredBanner).toBe(false);
+    });
+
+    it("shows the not approved banner when the package is Not Accepted", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: { ...revisedApplication, status: ["NOT_ACCEPTED"] },
+          hasUpdatedItems: false,
+          isRevisionRequired: false,
+        }),
+      );
+
+      expect(result.current.showNotApprovedBanner).toBe(true);
+      expect(result.current.showSubmissionConfirmation).toBe(false);
+    });
+
+    it("shows the approval banner when the package is Accepted", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: { ...revisedApplication, status: ["ACCEPTED"] },
+          hasUpdatedItems: false,
+          isRevisionRequired: false,
+        }),
+      );
+
+      expect(result.current.showApprovalBanner).toBe(true);
+    });
+
+    it("keeps the revision required banner on a Management Plan", () => {
+      const { result } = renderHook(() =>
+        useSubmissionBannerState({
+          submissionPackage: basePackage,
+          hasUpdatedItems: false,
+          isRevisionRequired: true,
+        }),
+      );
+
+      expect(result.current.showRevisionRequiredBanner).toBe(true);
+    });
   });
 });

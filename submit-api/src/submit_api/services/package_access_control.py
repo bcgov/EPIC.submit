@@ -28,8 +28,25 @@ from submit_api.models import Package as PackageModel
 from submit_api.models import User as UserModel
 from submit_api.models.user import UserType
 from submit_api.utils.constants import MP_VIEW_PACKAGE_TYPES, MP_ROLE_OPERATIONS, W_ROLE_OPERATIONS
-from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.roles import EpicSubmitRole, work_role_allows
 from submit_api.utils.token_info import TokenInfo
+
+# Roles allowed to add report/notification documents received outside EPIC.submit.
+EAO_REPORT_UPLOAD_ROLES = (
+    EpicSubmitRole.MP_EDIT,
+    EpicSubmitRole.MP_EXTENDED_EDIT,
+    EpicSubmitRole.FULL_ACCESS,
+)
+
+# Staff roles that can pass a package CREATE check (full_access is added by the decorator).
+# Used to keep proponents off staff-only CREATE endpoints (review decisions, staff notes).
+STAFF_CREATE_ROLES = [
+    EpicSubmitRole.MP_CREATE.value,
+    EpicSubmitRole.W_CREATE.value,
+    EpicSubmitRole.EAO_CREATE.value,
+    EpicSubmitRole.GIS_EXTENDED_EDIT.value,
+    EpicSubmitRole.GIS_DEFAULT.value,
+]
 
 
 class PackageAccessControl:
@@ -77,7 +94,7 @@ class PackageAccessControl:
             return None, None
 
         package = PackageModel.find_by_id(package_id)
-        if not package:
+        if not package or package.is_deleted:
             if abort_on_failure:
                 abort(HTTPStatus.NOT_FOUND, "Package not found")
             return None, None
@@ -236,8 +253,9 @@ class PackageAccessControl:
 
         work_id = account_project_work.work_id
 
-        # Users with gis_extended_edit can bypass work assignment check
-        if jwt.contains_role([EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
+        # GIS admins (gis_extended_edit) work across all works for GIS tasks, so they skip the
+        # assignment check. Approval is not a GIS task and stays with an assigned Team Lead.
+        if operation != PackageOperation.APPROVE and jwt.contains_role([EpicSubmitRole.GIS_EXTENDED_EDIT.value]):
             return True
 
         # Check if staff user has active assignment to this work
@@ -250,10 +268,26 @@ class PackageAccessControl:
         if not staff_user_work:
             return False
 
-        # Check W_* role permissions
+        return PackageAccessControl._assigned_role_allows(staff_user_work.role, operation)
+
+    @staticmethod
+    def _assigned_role_allows(work_role, operation: PackageOperation) -> bool:
+        """Return True if the user's Keycloak roles allow the operation on a work they are assigned to.
+
+        Args:
+            work_role: The user's role on the work (TEAM_LEAD, TEAM_MEMBER, or None if not synced)
+            operation: Operation to check
+        """
+        # gis_default users may open the packages of works they are assigned to
+        if operation == PackageOperation.READ and jwt.contains_role([EpicSubmitRole.GIS_DEFAULT.value]):
+            return True
+
+        # Check W_* role permissions. The Keycloak roles are global, so the role on this work
+        # decides whether a Team Lead only role (w_extended_edit) applies here.
         operation_value = operation.value
         for role_name, allowed_operations in W_ROLE_OPERATIONS.items():
-            if jwt.contains_role([role_name]) and operation_value in allowed_operations:
+            if (jwt.contains_role([role_name]) and operation_value in allowed_operations
+                    and work_role_allows(role_name, work_role)):
                 return True
 
         return False
@@ -280,6 +314,14 @@ class PackageAccessControl:
             return False
 
         return False
+
+    @staticmethod
+    def has_report_eao_upload_role() -> bool:
+        """Return True if the user may add documents on behalf of the Regulated Party.
+
+        Limited to MPT Staff (mp_edit) and MPT Manager (mp_extended_edit); full_access bypasses.
+        """
+        return jwt.contains_role([role.value for role in EAO_REPORT_UPLOAD_ROLES])
 
     @staticmethod
     def _has_proponent_create_permission(package: PackageModel) -> bool:

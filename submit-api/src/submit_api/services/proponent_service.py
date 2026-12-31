@@ -1,4 +1,8 @@
 """Service for proponent management."""
+from flask import current_app
+
+from submit_api.auth import jwt
+from submit_api.utils.roles import EpicSubmitRole
 from submit_api.exceptions import BadRequestError, ResourceNotFoundError
 from submit_api.enums.proponent_status import NonCanonicalProponentStatus, ProponentStatus
 from submit_api.enums.role import RoleEnum
@@ -15,6 +19,8 @@ from submit_api.models.proponent import Proponent
 from submit_api.models.track_work import TrackWork
 from submit_api.services.invitation_service import InvitationService
 from submit_api.services.account_user_service import AccountUserService
+from submit_api.services.non_work_package_map_service import NonWorkPackageMapService
+from submit_api.services.report_package_sync_service import ReportPackageSyncService
 
 
 class ProponentService:
@@ -64,10 +70,31 @@ class ProponentService:
         return proponent_dict
 
     @classmethod
+    def get_invitation_proponent(cls, token):
+        """Return only registration details selected by a valid bearer invitation."""
+        invitation = Invitations.validate_token(token)
+        if not invitation or invitation.is_deleted:
+            raise ResourceNotFoundError("Invitation not found or expired")
+        proponent_id = invitation.account.proponent_id
+        proponent = Proponent.get_by_id(proponent_id)
+        if not proponent:
+            raise ResourceNotFoundError("Proponent not found")
+        selections = {s["project_id"]: s for s in (invitation.eligible_entries or [])}
+        entries = cls._get_eligibility_entries(proponent_id, [invitation.account_id])["eligibility_entries"]
+        selected = []
+        for entry in entries:
+            selection = selections.get(entry["project_id"], {})
+            if (entry["work_id"] in (selection.get("work_ids") or []) or
+                    entry["non_work_item_type"] in (selection.get("non_work_item_types") or [])):
+                selected.append(entry)
+        return {"id": proponent.id, "name": proponent.name, "eligibility_entries": selected}
+
+    @classmethod
     def _get_invitations(cls, account_ids) -> list:
         """Fetch pending and used invitations for the given account IDs."""
         invitations = Invitations.get_all_in_account_ids(account_ids)
-        return [invitation.to_dict() for invitation in invitations]
+        include_token = jwt.contains_role([EpicSubmitRole.EAO_CREATE.value, EpicSubmitRole.FULL_ACCESS.value])
+        return [invitation.to_dict(include_token=include_token) for invitation in invitations]
 
     @classmethod
     def _get_projects(cls, proponent_id, account_ids) -> dict:
@@ -86,27 +113,29 @@ class ProponentService:
             ],
         }
 
+    @staticmethod
+    def _get_onboarded_items(account_ids) -> tuple[set, set]:
+        """Return the (project_id, work_id) and (project_id, non-work code) pairs already onboarded."""
+        onboarded_works = set()
+        onboarded_non_work_items = set()
+
+        for ap in AccountProject.get_all_in_account_ids(account_ids):
+            for apw in AccountProjectWork.find_by_account_project_id(ap.id):
+                if apw.is_active:
+                    onboarded_works.add((ap.project_id, apw.work_id))
+
+            for apnw in AccountProjectNonWork.find_by_account_project_id(ap.id):
+                if apnw.is_active:
+                    onboarded_non_work_items.add((ap.project_id, apnw.non_work_item_type.value))
+
+        return onboarded_works, onboarded_non_work_items
+
     @classmethod
     def _get_eligibility_entries(cls, proponent_id, account_ids) -> dict:
         """Build eligibility entries from works and non-work items."""
         projects = Project.get_all_by_proponent_id(proponent_id)
-        account_projects = AccountProject.get_all_in_account_ids(account_ids)
-        # Get onboarded works and non-work items (those in account relations)
-        onboarded_works = set()
-        onboarded_non_work_items = set()
-
-        for ap in account_projects:
-            # Get onboarded works
-            apw_list = AccountProjectWork.find_by_account_project_id(ap.id)
-            for apw in apw_list:
-                if apw.is_active:
-                    onboarded_works.add((ap.project_id, apw.work_id))
-
-            # Get onboarded non-work items
-            apnw_list = AccountProjectNonWork.find_by_account_project_id(ap.id)
-            for apnw in apnw_list:
-                if apnw.is_active:
-                    onboarded_non_work_items.add((ap.project_id, apnw.non_work_item_type.value))
+        # Onboarded works and non-work items (those in account relations)
+        onboarded_works, onboarded_non_work_items = cls._get_onboarded_items(account_ids)
 
         eligibility_entries = []
 
@@ -127,17 +156,17 @@ class ProponentService:
                         "is_onboarded": (project.id, work.id) in onboarded_works
                     })
 
-            # Add management plan entry (if has_approved_condition)
-            if project.has_approved_condition:
+            # Add an entry per non-work package map offered at onboarding (e.g. Management Plan)
+            for package_map in NonWorkPackageMapService.get_eligible_for_project(project, onboarding_only=True):
                 eligibility_entries.append({
                     "project_id": project.id,
                     "project_name": project.name,
                     "work_id": None,
-                    "non_work_item_type": NonWorkItemType.MANAGEMENT_PLAN.value,
-                    "current_work": "Management Plan & Related Documents",
-                    "current_phase": "Post Decision",
-                    "is_enabled": project.has_approved_condition,
-                    "is_onboarded": (project.id, NonWorkItemType.MANAGEMENT_PLAN.value) in onboarded_non_work_items
+                    "non_work_item_type": package_map.code,
+                    "current_work": package_map.work_label,
+                    "current_phase": package_map.phase_label,
+                    "is_enabled": True,
+                    "is_onboarded": (project.id, package_map.code) in onboarded_non_work_items
                 })
 
         return {"eligibility_entries": eligibility_entries}
@@ -241,22 +270,50 @@ class ProponentService:
 
         return project_ids, work_selections, non_work_selections
 
+    ADMIN_ROLE_NAMES = [
+        RoleEnum.ACCOUNT_PRIMARY_ADMIN.value,
+        RoleEnum.PROJECT_ADMIN.value,
+    ]
+
     @classmethod
     def _assign_admin_roles(cls, account_users, account_project, session):
-        """Assign admin roles to account users for an account project."""
+        """Assign admin roles to account users for an account project.
+
+        For every account user that currently holds an admin role (account
+        primary admin or project admin), create a matching active user_role for
+        the newly added account project so the project becomes visible to them.
+        """
         for account_user in account_users:
-            user_role = getattr(account_user, "role", None)
-            if not user_role or not user_role.active:
-                continue
-            if user_role.role.role_name in [
-                RoleEnum.ACCOUNT_PRIMARY_ADMIN.value,
-                RoleEnum.PROJECT_ADMIN.value
-            ]:
+            assigned_role_ids = set()
+            for user_role in account_user.roles:
+                if not user_role.active:
+                    continue
+                if user_role.role.role_name not in cls.ADMIN_ROLE_NAMES:
+                    continue
+                role_id = user_role.role.id
+                # Avoid duplicate work when a user holds the role more than once
+                if role_id in assigned_role_ids:
+                    continue
+                # Skip if an active role for this project already exists (idempotency)
+                if cls._has_active_role_for_project(account_user, account_project.id, role_id):
+                    assigned_role_ids.add(role_id)
+                    continue
                 AccountUserService.assign_role({
                     "account_user_id": account_user.id,
-                    "role_id": user_role.role.id,
+                    "role_id": role_id,
                     "account_project_id": account_project.id,
                 }, session)
+                assigned_role_ids.add(role_id)
+
+    @staticmethod
+    def _has_active_role_for_project(account_user, account_project_id, role_id):
+        """Return True if the user already has an active role for the project."""
+        return any(
+            existing.active
+            and existing.account_project_id == account_project_id
+            and existing.role_id == role_id
+            for existing in account_user.roles
+        )
 
     @classmethod
     def _create_work_associations(cls, account_project, work_selections, legacy_project_ids):
@@ -300,11 +357,37 @@ class ProponentService:
             InvitationService.get_or_create_account_projects(
                 account.id, list(project_ids), session
             )
-            account_projects = AccountProject.get_all_in_project_ids(list(project_ids))
+            account_projects = [
+                account_project
+                for account_project in AccountProject.get_all_in_project_ids(list(project_ids))
+                if account_project.account_id == account.id
+            ]
 
+            onboarded_project_ids = set()
             for account_project in account_projects:
                 cls._assign_admin_roles(account_users, account_project, session)
                 cls._create_work_associations(account_project, work_selections, legacy_project_ids)
                 cls._create_non_work_associations(account_project, non_work_selections)
+                onboarded_project_ids.add(account_project.project_id)
 
             session.flush()
+
+        # After the account projects are committed, pull each project's approved
+        # report obligations and create their packages. A Condition API failure
+        # must not break onboarding, so each project is isolated.
+        cls._sync_report_packages_for_projects(onboarded_project_ids)
+
+    @staticmethod
+    def _sync_report_packages_for_projects(project_ids):
+        """Reconcile report obligations/packages for each onboarded project.
+
+        Failures are logged and skipped so onboarding always succeeds.
+        """
+        for project_id in project_ids:
+            try:
+                ReportPackageSyncService.reconcile_project(project_id)
+            except Exception as err:  # noqa: B902 pylint: disable=broad-except
+                current_app.logger.warning(
+                    "Report package sync skipped for project %s during onboarding: %s",
+                    project_id, err,
+                )

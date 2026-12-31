@@ -1,8 +1,43 @@
 """Submission tests."""
 from http import HTTPStatus
+from unittest.mock import patch
 
+import pytest
+from sqlalchemy.orm import scoped_session, sessionmaker
+
+from submit_api.models.package_version import PackageVersion
+from submit_api.models.submission import (
+    MAIN_DOCUMENT_SORT_ORDER,
+    Submission,
+    SubmissionType,
+    SUPPORTING_DOCUMENT_SORT_ORDER,
+)
+from submit_api.models.submitted_form import SubmittedForm
+from submit_api.utils.submission_validation import MISSING_SECTION_FILE_MESSAGE
 from tests.utilities.factory_scenarios import TestPackageScenarios
 from tests.utilities.factory_utils import setup_authenticated_proponent
+
+pytestmark = pytest.mark.usefixtures("approved_package_scenarios")
+
+
+@pytest.fixture
+def rollback_safe_session(app, db):
+    """Keep setup rows isolated from a request rollback using SQLAlchemy 2 savepoints."""
+    with app.app_context():
+        connection = db.engine.connect()
+        transaction = connection.begin()
+        previous_session = db.session
+        session = scoped_session(sessionmaker(
+            bind=connection, join_transaction_mode="create_savepoint"
+        ))
+        db.session = session
+        try:
+            yield session
+        finally:
+            session.remove()
+            db.session = previous_session
+            transaction.rollback()
+            connection.close()
 
 
 def test_submit_contact_information_form(client, session, jwt):
@@ -132,12 +167,25 @@ def test_submit_management_plan_document(client, session, jwt):
     assert data["submitted_document"]["folder"] == doc_payload["data"]["folder"]
     assert data["submitted_document"]["name"]  # Just verify it's set
     assert data["version"] == "1.1"
+    assert data["sort_order"] == MAIN_DOCUMENT_SORT_ORDER
+
+    supporting_payload = TestPackageScenarios.get_fake_document_payload(
+        sort_order=SUPPORTING_DOCUMENT_SORT_ORDER
+    )
+    supporting_payload.pop("sort_order")
+    supporting_response = client.post(
+        f"/api/submissions/items/{item_id}",
+        json=supporting_payload,
+        headers=headers,
+    )
+    assert supporting_response.status_code == HTTPStatus.CREATED
+    assert supporting_response.json["sort_order"] == SUPPORTING_DOCUMENT_SORT_ORDER
 
 
-def test_submit_package_state(client, session, jwt):
-    """Full test for submitting package state after all 3 items are filled."""
+def test_submit_and_withdraw_package(client, rollback_safe_session, jwt):
+    """Verify submission and withdrawal record distinct actions on the same version."""
     # Step 1: Setup proponent and create package
-    headers, account_project = setup_authenticated_proponent(session, jwt)
+    headers, account_project = setup_authenticated_proponent(rollback_safe_session, jwt)
     payload = TestPackageScenarios.get_payload()
     package_response = client.post(
         f"/api/packages/account-projects/{account_project.id}",
@@ -163,7 +211,9 @@ def test_submit_package_state(client, session, jwt):
     assert contact_response.status_code == HTTPStatus.CREATED
 
     # Step 3.5: Upload Consultation Record Document (required before marking as COMPLETED)
-    consultation_doc_payload = TestPackageScenarios.get_fake_document_payload()
+    consultation_doc_payload = TestPackageScenarios.get_fake_document_payload(
+        sort_order=SUPPORTING_DOCUMENT_SORT_ORDER
+    )
     consultation_doc_response = client.post(
         f"/api/submissions/items/{consultation_item['id']}",
         json=consultation_doc_payload,
@@ -177,6 +227,26 @@ def test_submit_package_state(client, session, jwt):
     consultation_payload["version"] = "1.1"
     consultation_payload["data"] = consultation_payload.pop("submission_json")
 
+    form_count_before_rejection = SubmittedForm.query.count()
+    supporting_only_response = client.post(
+        f"/api/submissions/items/{consultation_item['id']}",
+        json=consultation_payload,
+        headers=headers,
+    )
+    assert supporting_only_response.status_code == HTTPStatus.BAD_REQUEST
+    assert SubmittedForm.query.count() == form_count_before_rejection
+    assert Submission.query.filter_by(
+        item_id=consultation_item["id"], type=SubmissionType.FORM
+    ).count() == 0
+    assert supporting_only_response.json["message"] == MISSING_SECTION_FILE_MESSAGE
+
+    consultation_main_doc_response = client.post(
+        f"/api/submissions/items/{consultation_item['id']}",
+        json=TestPackageScenarios.get_fake_document_payload(),
+        headers=headers,
+    )
+    assert consultation_main_doc_response.status_code == HTTPStatus.CREATED
+
     consultation_response = client.post(
         f"/api/submissions/items/{consultation_item['id']}",
         json=consultation_payload,
@@ -185,7 +255,9 @@ def test_submit_package_state(client, session, jwt):
     assert consultation_response.status_code == HTTPStatus.CREATED
 
     # Step 4.5: Upload Management Plan Document (required before marking as COMPLETED)
-    management_doc_payload = TestPackageScenarios.get_fake_document_payload()
+    management_doc_payload = TestPackageScenarios.get_fake_document_payload(
+        sort_order=SUPPORTING_DOCUMENT_SORT_ORDER
+    )
     management_doc_response = client.post(
         f"/api/submissions/items/{management_item['id']}",
         json=management_doc_payload,
@@ -198,6 +270,26 @@ def test_submit_package_state(client, session, jwt):
     management_payload["status"] = "COMPLETED"
     management_payload["version"] = "1.1"
     management_payload["data"] = management_payload.pop("submission_json")
+
+    form_count_before_rejection = SubmittedForm.query.count()
+    supporting_only_response = client.post(
+        f"/api/submissions/items/{management_item['id']}",
+        json=management_payload,
+        headers=headers,
+    )
+    assert supporting_only_response.status_code == HTTPStatus.BAD_REQUEST
+    assert SubmittedForm.query.count() == form_count_before_rejection
+    assert Submission.query.filter_by(
+        item_id=management_item["id"], type=SubmissionType.FORM
+    ).count() == 0
+    assert supporting_only_response.json["message"] == MISSING_SECTION_FILE_MESSAGE
+
+    management_main_doc_response = client.post(
+        f"/api/submissions/items/{management_item['id']}",
+        json=TestPackageScenarios.get_fake_document_payload(),
+        headers=headers,
+    )
+    assert management_main_doc_response.status_code == HTTPStatus.CREATED
 
     management_response = client.post(
         f"/api/submissions/items/{management_item['id']}",
@@ -255,8 +347,22 @@ def test_submit_package_state(client, session, jwt):
                     assert submission["submitted_document"]
                     assert "url" in submission["submitted_document"]
 
+    withdraw_response = client.post(f"/api/packages/{package_id}/withdraw", headers=headers)
+    assert withdraw_response.status_code == HTTPStatus.OK
+    assert withdraw_response.json["status"] == ["WITHDRAWN"]
 
-def test_acknowledge_rejected_for_review_based_package(client, session, jwt):
+    history_response = client.get(f"/api/activity-logs/PACKAGE/{package_id}", headers=headers)
+    assert history_response.status_code == HTTPStatus.OK
+    assert [(entry["action"], entry["entity_version"]) for entry in history_response.json] == [
+        ("Submitted to EAO", 1),
+        ("Package Withdrawn", 1),
+    ]
+    versions = PackageVersion.get_all_by_original_package_id(package_id)
+    assert {version.version for version in versions} == {1, 2}
+
+
+@patch("submit_api.services.package_service.authorization.require_acknowledge_access")
+def test_acknowledge_rejected_for_review_based_package(_mock_acknowledge_access, client, session, jwt):
     """ACKNOWLEDGED must be rejected for package types without an approval workflow.
 
     Management Plan packages follow the review-based ladder (no approval_type), so

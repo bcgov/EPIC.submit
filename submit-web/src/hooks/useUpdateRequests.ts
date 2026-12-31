@@ -21,6 +21,11 @@ interface UseUpdateRequestsOptions {
   queryClient: ReturnType<typeof useQueryClient>;
 }
 
+export type AcceptUpdateOptions = {
+  verifyDocuments?: boolean;
+  successMessage?: string;
+};
+
 export function useUpdateRequests({
   submissionPackageId,
   submissionPackage,
@@ -110,7 +115,6 @@ export function useUpdateRequests({
     accountProjectId,
     options: {
       onSuccess: () => {
-        notify.success("Update request accepted successfully");
         queryClient.invalidateQueries({
           queryKey: ["packages", submissionPackageId],
         });
@@ -222,13 +226,21 @@ export function useUpdateRequests({
   ]);
 
   const handleAcceptUpdate = useCallback(
-    async (updateRequestId: number) => {
+    async (
+      updateRequestId: number,
+      {
+        verifyDocuments = false,
+        successMessage = "Update request accepted successfully",
+      }: AcceptUpdateOptions = {},
+    ) => {
       try {
         await acceptUpdateRequestMutation.mutateAsync({
           packageId: submissionPackageId,
           updateRequestId,
+          verifyDocuments,
         });
-      } catch (error) {
+        notify.success(successMessage);
+      } catch {
         // Error handling is done in the mutation's onError callback
       }
     },
@@ -242,7 +254,7 @@ export function useUpdateRequests({
           packageId: submissionPackageId,
           updateRequestId,
         });
-      } catch (error) {
+      } catch {
         // Error handling is done in the mutation's onError callback
       }
     },

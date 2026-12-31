@@ -9,6 +9,18 @@ from submit_api.schemas.account import AccountSchema
 from submit_api.schemas.role import UserRoleSchema
 
 
+class EditAccountUserSchema(Schema):
+    """Writable profile fields; identifiers and consent use separate operations."""
+
+    first_name = fields.Str()
+    last_name = fields.Str()
+    position = fields.Str()
+    work_email_address = fields.Email()
+    work_contact_number = fields.Str()
+    company_name = fields.Str()
+    extension_number = fields.Str(allow_none=True)
+
+
 class AccountUserSchema(Schema):
     """Schema for representing an account user with roles."""
 
@@ -22,10 +34,12 @@ class AccountUserSchema(Schema):
     work_email_address = fields.Email()
     work_contact_number = fields.Str()
     company_name = fields.Str()
+    last_login_at = fields.DateTime(dump_only=True, data_key="last_login_at")
     user_id = fields.Int()
     role = fields.Nested(UserRoleSchema)
     roles = fields.List(fields.Nested(UserRoleSchema))
     status = fields.Str(required=False)
+    status_label = fields.Str(required=False, allow_none=True)
     account = fields.Nested(AccountSchema, data_key="account", dump_only=True)
     terms_of_service_version_id = fields.Int(data_key="terms_of_service_version_id")
     has_agreed_to_terms = fields.Bool(data_key="has_agreed_to_terms")

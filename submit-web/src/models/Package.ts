@@ -1,5 +1,6 @@
 import { AccountProjectWork } from "./AccountProjectWork";
 import { StatusEntry, buildRoleFilters } from "./Status";
+import { StaffWorkRole } from "./Role";
 import { InternalStaffDocument, SubmissionItem } from "./SubmissionItem";
 import { UpdateRequest } from "./UpdateRequest";
 
@@ -7,8 +8,32 @@ export enum SubmissionPackageType {
   MANAGEMENT_PLAN = "Management Plan",
   IEM = "IEM",
   IPD = "IPD",
+  REVISED_APPLICATION = "EA Revised Application",
   ADDITIONAL_INFORMATION = "Additional Information",
+  REPORT = "Report",
 }
+
+// Report-style package types, grouped as reports in the UI.
+export const REPORT_RELATED_TYPES: SubmissionPackageType[] = [
+  SubmissionPackageType.REPORT,
+];
+
+export type ProjectReport = {
+  id: number;
+  project_id: number;
+  report_id: number;
+  condition_number?: string | null;
+  condition_subsection?: string | null;
+  report_type?: string | null;
+  report_sub_type?: string | null;
+  report_name?: string | null;
+  phase?: string | null;
+  frequency?: string | null;
+  timing?: string | null;
+  management_plan?: string | null;
+  display_name?: string | null;
+  also_required_in_phases?: string[];
+};
 
 export const MANAGEMENT_PLAN_RELATED_TYPES: SubmissionPackageType[] =
   [SubmissionPackageType.MANAGEMENT_PLAN, SubmissionPackageType.IEM];
@@ -19,6 +44,16 @@ export enum SubmissionPackageApprovalType {
   C = "C",
 }
 
+/** A phase a package type can be submitted in. */
+export type PackageTypePhase = {
+  id: number;
+  name: string;
+  sort_order?: number | null;
+  enable_submit: boolean;
+  is_start: boolean;
+  is_end: boolean;
+};
+
 export type PackageType = {
   id: number;
   name: SubmissionPackageType;
@@ -27,7 +62,33 @@ export type PackageType = {
   mandatory: boolean;
   approval_type?: SubmissionPackageApprovalType;
   success_message?: string;
+  /** Phases the package type can be submitted in, in workflow order. Empty for phase-less types. */
+  phases?: PackageTypePhase[];
+  phase_label?: string | null;
 };
+
+/**
+ * Whether a package type is a "named submission": the proponent names it, adds a description and uploads
+ * documents, and EAO staff verify them with an optional acknowledgement (Additional Information and the
+ * types that work like it). Every approval type A type qualifies, versioned or not and mandatory or not,
+ * except the report types, which have their own flow.
+ */
+export const isNamedSubmissionType = (
+  type?: Partial<Pick<PackageType, "name" | "approval_type">> | null,
+): boolean =>
+  type?.approval_type === SubmissionPackageApprovalType.A &&
+  !(type.name && REPORT_RELATED_TYPES.includes(type.name));
+
+/**
+ * Whether acknowledging a package of this type locks it. Acknowledgement is the final review action
+ * for approval types A and B: open update requests are closed and staff can no longer send one. Type C
+ * keeps its requests until approval. Mirrors PackageType.locks_on_acknowledgement.
+ */
+export const locksOnAcknowledgement = (
+  type?: Partial<Pick<PackageType, "approval_type">> | null,
+): boolean =>
+  type?.approval_type === SubmissionPackageApprovalType.A ||
+  type?.approval_type === SubmissionPackageApprovalType.B;
 
 // These statuses are just for UI purposes, the actual canonical business statuses are PackageStatus
 export type NonCanonicalPackageStatus =
@@ -95,6 +156,7 @@ export type PackageStatus =
   | "REVIEW_REJECTED"
   | "REVIEW_NOT_COMPLETED"
   | "REVIEWED"
+  | "PROVIDED"
   | "COMPLETED"
   | "SUBMITTED"
   | "PARTIALLY_COMPLETED"
@@ -109,12 +171,13 @@ export type PackageStatus =
   | "REQUESTED_BY_EAO"
   | "INTERNAL_VERIFICATION"
   | "VERIFIED"
-  | "PENDING_ACKNOWLEDGEMENT"
   | "READY_FOR_ACKNOWLEDGEMENT"
   | "READY_FOR_APPROVAL"
   | "ACKNOWLEDGED"
   | "NOT_APPROVED"
-  | "WITHDRAWN";
+  | "NOT_ACCEPTED"
+  | "WITHDRAWN"
+  | "UPLOADED_BY_EAO";
 
 export const PACKAGE_STATUS: Record<
   PackageStatus,
@@ -216,6 +279,7 @@ export const PACKAGE_STATUS: Record<
     filter: ["eao"],
     sortOrder: 6,
   },
+  PROVIDED: { value: "PROVIDED", label: "Provided" },
   REVIEWED: {
     value: "REVIEWED",
     label: "Reviewed",
@@ -232,10 +296,6 @@ export const PACKAGE_STATUS: Record<
     value: "REQUESTED_BY_EAO",
     label: "Requested by EAO",
   },
-  PENDING_ACKNOWLEDGEMENT: {
-    value: "PENDING_ACKNOWLEDGEMENT",
-    label: "Pending Acknowledgement",
-  },
   READY_FOR_ACKNOWLEDGEMENT: {
     value: "READY_FOR_ACKNOWLEDGEMENT",
     label: "Ready for Acknowledgement",
@@ -246,15 +306,23 @@ export const PACKAGE_STATUS: Record<
   },
   READY_FOR_APPROVAL: {
     value: "READY_FOR_APPROVAL",
-    label: "Ready for Approval",
+    label: "Ready for Decision",
   },
   NOT_APPROVED: {
     value: "NOT_APPROVED",
     label: "Not Approved",
   },
+  NOT_ACCEPTED: {
+    value: "NOT_ACCEPTED",
+    label: "Not Accepted",
+  },
   WITHDRAWN: {
     value: "WITHDRAWN",
     label: "Withdrawn",
+  },
+  UPLOADED_BY_EAO: {
+    value: "UPLOADED_BY_EAO",
+    label: "Uploaded by EAO",
   },
 };
 
@@ -290,6 +358,7 @@ export type SubmissionPackage = {
   description?: string;
   status: PackageStatus[];
   submitted_on?: string;
+  last_submitted_on?: string | null;
   completed_on?: string;
   submitted_by?: string;
   type_id: number;
@@ -297,6 +366,27 @@ export type SubmissionPackage = {
   items: Array<SubmissionItem>;
   account_project_id: number;
   account_project_work?: AccountProjectWork;
+  // The current staff user's role on the package's work; null when not a work package or not synced yet.
+  staff_work_role?: StaffWorkRole | null;
+  // True when the current staff user has an active assignment on the package's work.
+  has_work_assignment?: boolean;
+  archived_on?: string | null;
+  is_other_reports?: boolean;
+  report_groups?: {
+    id: number;
+    report_name: string;
+    condition_reference: string;
+    phase: string;
+    frequency?: string | null;
+    submitted_on: string;
+  }[];
+  other_reports_summary?: {
+    report_name: string;
+    submitted_on: string;
+    status: "SUBMITTED" | "VERIFIED" | "UPLOADED_BY_EAO";
+    needs_verification: boolean;
+  } | null;
+  project_report?: ProjectReport | null;
   meta?: SubmissionPackageMeta;
   days_since_submission?: number;
   internal_staff_documents?: InternalStaffDocument[];
@@ -305,4 +395,31 @@ export type SubmissionPackage = {
   all_update_requests: Array<UpdateRequest>;
   version: PackageVersion;
   enforceable?: boolean;
+  // Computed by the backend with the same rules the withdraw endpoint enforces.
+  can_withdraw?: boolean;
+  can_delete?: boolean;
+};
+
+/**
+ * Whether the proponent has withdrawn the package. A withdrawn package is closed: staff can no longer
+ * verify, acknowledge, decide or send update requests on it. Mirrors Package.is_withdrawn in the API.
+ */
+export const isPackageWithdrawn = (
+  submissionPackage?: Pick<SubmissionPackage, "status"> | null,
+): boolean =>
+  Boolean(submissionPackage?.status?.includes(PACKAGE_STATUS.WITHDRAWN.value));
+
+/**
+ * Whether staff may still send an update request on the package. A withdrawn package is closed, and an
+ * acknowledged package of approval type A or B is locked, so Request Update is not offered. Mirrors the
+ * API check in PackageService._get_and_validate_package_for_update_request.
+ */
+export const canRequestUpdate = (
+  submissionPackage?: Pick<SubmissionPackage, "status" | "type"> | null,
+): boolean => {
+  if (isPackageWithdrawn(submissionPackage)) return false;
+  const isAcknowledged = Boolean(
+    submissionPackage?.status?.includes(PACKAGE_STATUS.ACKNOWLEDGED.value),
+  );
+  return !(isAcknowledged && locksOnAcknowledgement(submissionPackage?.type));
 };

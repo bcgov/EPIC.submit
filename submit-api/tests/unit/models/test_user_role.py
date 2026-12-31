@@ -32,7 +32,8 @@ def test_collaborator_roles_lack_view_all_documents_permission():
     for role in (RoleEnum.SUBMISSION_ADMIN, RoleEnum.SPECIFIC_SUBMISSION_CONTRIBUTOR):
         perms = UserRole.get_permissions_from_role(role.value)
         assert ProponentPermissionsEnum.VIEW_ALL_DOCUMENTS.value not in perms
-        assert perms == []
+        expected = [ProponentPermissionsEnum.CREATE_PACKAGE.value] if role == RoleEnum.SUBMISSION_ADMIN else []
+        assert perms == expected
 
 
 def test_get_permissions_from_role_unknown():

@@ -14,7 +14,7 @@ import EmptyRow from "@/components/App/Projects/ProjectTable/EmptyRow";
 import { SubmissionItemTableRowProps } from "@/components/App/Submission/SubmissionItemTableRow";
 import { useQueryClient } from "@tanstack/react-query";
 import { getSubmissionPackageQueryOptions } from "@/hooks/api/usePackages";
-import { SubmissionPackage, SubmissionPackageType } from "@/models/Package";
+import { SubmissionPackage, SubmissionPackageType, isNamedSubmissionType } from "@/models/Package";
 import {
   SubmitPrimaryRowTableCell,
   SubmitTablePrimaryRow,
@@ -25,6 +25,11 @@ import { getSubmissionItemLabel } from "@/utils";
 import { SUBMISSION_TYPE } from "@/models/Submission";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
 import { useContactInfoAlwaysEditable } from "@/hooks/useContactInfoAlwaysEditable";
+import {
+  getMissingMainDocumentMessage,
+  isOptionalSubmissionItem,
+  orderDocumentsBySortOrder,
+} from "@/components/App/Submission/utils";
 
 export default function ProponentSubmissionItemTableRow({
   item,
@@ -39,6 +44,7 @@ export default function ProponentSubmissionItemTableRow({
   const { id, submissions, status } = item;
 
   const isIPD = packageType.name === SubmissionPackageType.IPD;
+  const isOptional = isOptionalSubmissionItem(item);
 
   const name = useMemo(() => {
     return getSubmissionItemLabel(item.type.name);
@@ -91,18 +97,34 @@ export default function ProponentSubmissionItemTableRow({
           >
             <Typography
               variant="h6"
-              color="inherit"
-              fontWeight={900}
-              sx={{ mx: 0.5, fontSize: "1rem", lineHeight: "1.688rem" }}
+              sx={{ color: "inherit", fontWeight: 900, mx: 0.5, fontSize: "1rem", lineHeight: "1.688rem" }}
             >
-              {name}
-            </Typography>
+            {name}
+            {isOptional && (
+              <Typography
+                component="span"
+                sx={{
+                  fontStyle: "italic",
+                  color: BCDesignTokens.typographyColorDisabled,
+                  fontWeight: 400,
+                  fontSize: "inherit",
+                }}
+              >
+                {" "}(optional)
+              </Typography>
+            )}
+              </Typography>
           </MuiLink>
         </SubmitPrimaryRowTableCell>
         <SubmitPrimaryRowTableCell align="left" width={"10%"} />
         <SubmitPrimaryRowTableCell align="right" width={"10%"} />
         <SubmitPrimaryRowTableCell align="right" width={"20%"}>
-          <Box ml={1} display={"flex"} justifyContent={"flex-start"}>
+          <Box
+            sx={{
+              ml: 1,
+              display: "flex",
+              justifyContent: "flex-start"
+            }}>
             <SubmissionStatusChipStack
               status={status}
               packageStatus={submissionPackage?.status}
@@ -133,8 +155,11 @@ export default function ProponentSubmissionItemTableRow({
           </When>
         </SubmitPrimaryRowTableCell>
       </SubmitTablePrimaryRow>
-      {submissions
-        .filter((submission) => submission.type === SUBMISSION_TYPE.DOCUMENT)
+      {orderDocumentsBySortOrder(
+        submissions.filter(
+          (submission) => submission.type === SUBMISSION_TYPE.DOCUMENT,
+        ),
+      )
         .map((submission) => (
           <DocumentRow
             key={`doc-row-${submission.id}`}
@@ -147,7 +172,7 @@ export default function ProponentSubmissionItemTableRow({
       <When
         condition={
           error &&
-          packageType.name !== SubmissionPackageType.ADDITIONAL_INFORMATION
+          !isNamedSubmissionType(packageType)
         }
       >
         <TableRow key={`row-${name}-divider`}>
@@ -159,7 +184,8 @@ export default function ProponentSubmissionItemTableRow({
               variant="body2"
               sx={{ color: BCDesignTokens.typographyColorDanger }}
             >
-              Please complete the {name} section.
+              {getMissingMainDocumentMessage(item) ??
+                `Please complete the ${name} section.`}
             </Typography>
           </TableCell>
         </TableRow>

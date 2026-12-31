@@ -18,6 +18,7 @@ import { useFormContext } from "react-hook-form";
 import { getObjectFromS3 } from "@/components/Shared/Table/utils";
 import { DocumentLink } from "@/components/Shared/DocumentLink";
 import { GeoApprovedBadge } from "@/components/Shared/GeoApprovedBadge";
+import { SecurityRejectedBadge } from "@/components/Shared/SecurityRejectedBadge";
 
 export const StyledHeadTableCell = styled(TableCell, {
   shouldForwardProp: (prop) => prop !== "error",
@@ -106,9 +107,10 @@ export default function DocumentTableRow({
   onDocumentClick,
 }: DocumentTableRowProps) {
   const { submitted_by, version, submitted_document } = documentItem;
+  const isVirusRejected = submitted_document?.is_virus_rejected ?? false;
   const [pendingGetObject, setPendingGetObject] = useState(false);
   const [isRemovingDocument, setIsRemovingDocument] = useState(false);
-  const { setValue, trigger, getValues } = useFormContext(); // Get form context directly
+  const { setValue, getValues, formState } = useFormContext(); // Get form context directly
   const { removeFile } = useFileStore();
   const { mutateAsync: deleteSubmission } = useDeleteSubmission({
     submissionItemId: documentItem.item_id,
@@ -116,13 +118,14 @@ export default function DocumentTableRow({
 
   const downloadDocument = async () => {
     try {
+      if (isVirusRejected) return;
       if (pendingGetObject || !submitted_document) return;
       setPendingGetObject(true);
       await getObjectFromS3({
         name: submitted_document.name,
         url: submitted_document.url,
       });
-    } catch (e) {
+    } catch {
       notify.error("Failed to download submission");
     } finally {
       setPendingGetObject(false);
@@ -139,8 +142,9 @@ export default function DocumentTableRow({
         value !== submitted_document.name, // filter out filename for pending documents
     );
 
-    setValue(formFieldName, newValue, { shouldValidate: true });
-    await trigger(formFieldName);
+    // Only re-validate once the user has tried to submit; otherwise removing
+    // the last document would show "required" errors before Save Completed Form.
+    setValue(formFieldName, newValue, { shouldValidate: formState.isSubmitted });
   };
 
   const onRemoveClick = async () => {
@@ -152,7 +156,7 @@ export default function DocumentTableRow({
 
       // Update form if field name is provided
       await updateFormField();
-    } catch (e) {
+    } catch {
       notify.error("Failed to remove document");
     } finally {
       setIsRemovingDocument(false);
@@ -176,15 +180,14 @@ export default function DocumentTableRow({
         >
           <Typography
             variant="body1"
-            color="inherit"
             component="div"
             sx={{
+              color: "inherit",
               overflow: "clip",
               textOverflow: "ellipsis",
               cursor: "pointer",
-              textDecoration: "none",
-            }}
-          >
+              textDecoration: "none"
+            }}>
             <DocumentLink
               name={submitted_document?.name ?? ""}
               onClick={
@@ -193,6 +196,7 @@ export default function DocumentTableRow({
                   : downloadDocument
               }
               loading={pendingGetObject}
+              disabled={isVirusRejected}
             />
           </Typography>
           <GeoApprovedBadge
@@ -200,6 +204,7 @@ export default function DocumentTableRow({
             url={submitted_document?.url}
             folder={submitted_document?.folder}
           />
+          {isVirusRejected && <SecurityRejectedBadge />}
         </Box>
       </DocumentTableCell>
       <DocumentTableCell align="left">{submitted_by}</DocumentTableCell>

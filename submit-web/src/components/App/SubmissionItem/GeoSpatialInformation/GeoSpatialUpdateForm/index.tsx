@@ -1,18 +1,23 @@
+import { S3_FOLDER } from "@/models/documentUploadConfig";
+import { getGeoUploadLayout } from "../geoUploadLayout";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Box, Button, Typography, Grid } from "@mui/material";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { deleteDocument, S3_FOLDER } from "@/hooks/api/useObjectStorage";
+import { deleteDocument } from "@/hooks/api/useObjectStorage";
 import DocumentsTable from "@/components/App/SubmissionItem/DocumentsTable";
 import { UnfinishedUploadsCheck } from "@/components/Shared/UnfinishedUploadsCheck";
 import { BCDesignTokens } from "epic.theme";
 import { useGetGeoUploads, useApproveGeoUpload, GeoUpload } from "@/hooks/api/useGeo";
-import { Submission, SUBMISSION_TYPE } from "@/models/Submission";
+import {
+  Submission,
+  SUBMISSION_TYPE,
+} from "@/models/Submission";
 import { SubmissionItem } from "@/models/SubmissionItem";
 import { useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEY } from "@/hooks/api/constants";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
-import { GeoSpatialGuidelines } from "../GeoSpatialGuidelines";
+import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
 import { useDeleteSubmission } from "@/hooks/api/useSubmissions";
 
 const MapPreviewModal = lazy(() =>
@@ -49,6 +54,8 @@ export const GeoSpatialUpdateForm = () => {
   const documentSubmissions = submissionItem?.submissions?.filter(
     (submission) => submission.type === SUBMISSION_TYPE.DOCUMENT,
   );
+  const uploadConfig = submissionItem?.type?.upload_config;
+  const layout = useMemo(() => getGeoUploadLayout(uploadConfig), [uploadConfig]);
 
   // Advances to the next file awaiting review
   const openNextInQueue = useCallback((queue: Submission[]) => {
@@ -170,12 +177,20 @@ export const GeoSpatialUpdateForm = () => {
 
   return (
     <SubmissionFormContainer>
-      <Box width={"100%"} display="flex" flexDirection="column" gap={4}>
-        <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
-          <Grid item xs={12}>
-            <GeoSpatialGuidelines />
+      <Box
+        sx={{
+          width: "100%",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4
+        }}>
+        {layout.intro && (
+          <Grid container spacing={BCDesignTokens.layoutMarginMedium}>
+            <Grid size={12}>
+              <UploadIntro intro={layout.intro} />
+            </Grid>
           </Grid>
-        </Grid>
+        )}
 
         <Box>
           <Typography
@@ -186,11 +201,13 @@ export const GeoSpatialUpdateForm = () => {
               color: BCDesignTokens.typographyColorPrimary,
             }}
           >
-            Geospatial File(s)
+            {layout.updateHeading}
           </Typography>
           <DocumentsTable
-            folder={S3_FOLDER.GEOSPATIAL.value}
+            header={layout.tableHeader}
+            destination={S3_FOLDER.GEOSPATIAL}
             setIsPendingUpload={setIsPendingUpload}
+
             isGeoSpatial={true}
             onDocumentClick={handleDocumentClick}
             onUploadComplete={onUploadComplete}

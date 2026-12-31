@@ -6,9 +6,11 @@ export const defaultUseQueryOptions = {
 export const QUERY_KEY = Object.freeze({
   ACCOUNT_PROJECTS: "projects/accounts",
   USER_PROJECTS: "projects/account-users",
+  MANAGEMENT_PLANS: "management-plans",
   ACCOUNT_PROJECT: "account-project",
   SUBMISSION_PACKAGE: "package",
   ACCOUNT_USER: "user",
+  PROJECT_CONDITIONS: "project-conditions",
   SUBMISSION_ITEM: "item",
   PROJECTS: "projects",
   SUBMISSIONS: "submissions",
@@ -30,4 +32,10 @@ export const QUERY_KEY = Object.freeze({
   GEO_UPLOADS: "geo/uploads",
   BANNER_CONFIGURATIONS: "banner-configurations",
   ACTIVE_BANNER_CONFIGURATION: "banner-configurations/active",
+  NON_WORK_PACKAGE_MAPS: "non-work-package-maps",
+  DOCUMENT_WORK_PHASES: "document-work-phases",
+  ADMIN_PACKAGE_TYPES: "admin-package-types",
+  ADMIN_ITEM_TYPES: "admin-item-types",
+  PACKAGE_TYPE_LOOKUPS: "package-type-lookups",
+  ADMIN_PHASES: "admin-phases",
 });

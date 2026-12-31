@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { PACKAGE_STATUS, PackageVersion, SubmissionPackage } from "@/models/Package";
+import { PACKAGE_STATUS, PackageVersion, SubmissionPackage, SubmissionPackageType } from "@/models/Package";
 import { AppConfig } from "@/utils/config";
 
 interface SubmissionBannerStateInput {
@@ -49,7 +49,10 @@ export function useSubmissionBannerState({
     // Terminal state checks
     const acceptedStatuses = [PACKAGE_STATUS.APPROVED.value, PACKAGE_STATUS.REVIEWED.value, PACKAGE_STATUS.ACCEPTED.value];
     const isApproved = acceptedStatuses.some(s => status.includes(s));
-    const isNotApproved = status.includes(PACKAGE_STATUS.NOT_APPROVED.value);
+    const isNotApproved =
+      status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
+      status.includes(PACKAGE_STATUS.NOT_ACCEPTED.value);
+    const isProvided = status.includes(PACKAGE_STATUS.PROVIDED.value);
     const isWithdrawn = status.includes(PACKAGE_STATUS.WITHDRAWN.value);
     const isLatest = version ? version.is_latest : true;
 
@@ -57,11 +60,16 @@ export function useSubmissionBannerState({
     const showNotApprovedBanner = isNotApproved;
 
     // Approval banner shows on previous versions that are neither NotApproved nor Withdrawn
-    const showApprovalBanner = !showNotApprovedBanner && !isWithdrawn && (!isLatest || isApproved);
+    const showApprovalBanner = !showNotApprovedBanner && !isWithdrawn && !isProvided && (!isLatest || isApproved);
 
-    // Revision required only if not in a terminal state
+    // Revision required only if not in a terminal state. The IPD is approved or
+    // not, and the Revised Application is accepted or not, never revised, so
+    // neither shows this banner whatever its status or update requests.
+    const isDecisionPackage =
+      submissionPackage.type.name === SubmissionPackageType.IPD ||
+      submissionPackage.type.name === SubmissionPackageType.REVISED_APPLICATION;
     const showRevisionRequiredBanner =
-      isRevisionRequired && !showApprovalBanner;
+      isRevisionRequired && !showApprovalBanner && !isDecisionPackage;
 
     // Submission confirmation: shown when submitted, no pending doc changes,
     // and no terminal/revision banners apply

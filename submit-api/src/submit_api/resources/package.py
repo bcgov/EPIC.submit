@@ -15,21 +15,31 @@
 
 from http import HTTPStatus
 
+from flask import request
 from flask_cors import cross_origin
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, abort
+from marshmallow import ValidationError
 
 from submit_api.auth import auth, jwt
 from submit_api.enums.package_operation import PackageOperation
+from submit_api.enums.package_type import MANAGEMENT_PLAN_RELATED_TYPES
 from submit_api.enums.role import ProponentPermissionsEnum
+from submit_api.exceptions import UnprocessableEntityError
+from submit_api.models.user import User, UserType
 from submit_api.resources.apihelper import Api as ApiHelper
+from submit_api.schemas.project import StartManagementPlanSchema
 from submit_api.schemas.package import (
-    CreatePackageVersionSchema, CreateUpdateRequestNoteSchema, CreateUpdateRequestSchema, PackageSchema,
-    PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState, StaffPackageSchema,
-    RefusePackageSchema)
+    AcceptUpdateRequestSchema, CreatePackageVersionSchema, CreateUpdateRequestNoteSchema, CreateUpdateRequestSchema,
+    PackageSchema, PackageUpdateRequestSchema, PackageVersionSchema, PostPackageRequestSchema, PostPackageState,
+    StaffPackageSchema, RefusePackageSchema)
 from submit_api.services import authorization
+from submit_api.services.condition_api_client import ConditionApiClient
+from submit_api.services.other_report_service import (
+    OtherReportSchema, file_other_report, get_other_reports, move_other_report)
 from submit_api.services.package_access_control import PackageAccessControl
 from submit_api.services.package_service import PackageService
 from submit_api.utils.roles import EpicSubmitRole
+from submit_api.utils.token_info import TokenInfo
 from submit_api.utils.util import allowedorigins, cors_preflight
 
 
@@ -49,13 +59,16 @@ create_update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
 update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, PackageUpdateRequestSchema(), "UpdateRequest"
 )
+accept_update_request_model = ApiHelper.convert_ma_schema_to_restx_model(
+    API, AcceptUpdateRequestSchema(), "AcceptUpdateRequest"
+)
 create_update_request_note_model = ApiHelper.convert_ma_schema_to_restx_model(
     API, CreateUpdateRequestNoteSchema(), "CreateUpdateRequestNote"
 )
 
 
-@cors_preflight("GET, OPTIONS, POST")
-@API.route("/<int:package_id>", methods=["POST", "GET", "OPTIONS"])
+@cors_preflight("GET, OPTIONS, POST, DELETE")
+@API.route("/<int:package_id>", methods=["POST", "GET", "DELETE", "OPTIONS"])
 class Package(Resource):
     """Resource for managing projects."""
 
@@ -79,6 +92,22 @@ class Package(Resource):
             return StaffPackageSchema().dump(package), HTTPStatus.OK
         return PackageSchema().dump(package), HTTPStatus.OK
 
+    @staticmethod
+    @ApiHelper.swagger_decorators(
+        API, endpoint_description="Delete an unsubmitted Type A package"
+    )
+    @API.response(HTTPStatus.NO_CONTENT, "Package deleted")
+    @API.response(HTTPStatus.BAD_REQUEST, "The package cannot be deleted")
+    @API.response(HTTPStatus.FORBIDDEN, "Forbidden - CREATE_PACKAGE permission on the project required")
+    @API.response(HTTPStatus.NOT_FOUND, "Not Found")
+    @API.response(HTTPStatus.CONFLICT, "The package is archived")
+    @cross_origin(origins=allowedorigins())
+    @auth.require
+    def delete(package_id):
+        """Soft delete an unsubmitted Type A package."""
+        PackageService.delete_package(package_id)
+        return {}, HTTPStatus.NO_CONTENT
+
 
 @cors_preflight("GET, OPTIONS, POST")
 @API.route("/account-projects/<int:account_project_id>", methods=["POST", "GET", "OPTIONS"])
@@ -100,9 +129,19 @@ class PackageByAccountProject(Resource):
             [ProponentPermissionsEnum.CREATE_PACKAGE.value],
             [account_project_id]
         )
-        create_package_data = PostPackageRequestSchema().load(API.payload)
-        created_package = PackageService.create_first_package(account_project_id, create_package_data)
-        return PackageSchema().dump(created_package), HTTPStatus.CREATED
+        try:
+            create_package_data = PostPackageRequestSchema().load(API.payload)
+        except ValidationError as err:
+            raise UnprocessableEntityError(str(err.messages)) from err
+        if create_package_data.get("type") in MANAGEMENT_PLAN_RELATED_TYPES:
+            if User.get_by_guid(TokenInfo.get_username()).type != UserType.PROPONENT:
+                abort(HTTPStatus.FORBIDDEN)
+            selection = StartManagementPlanSchema().load_legacy_package(create_package_data)
+            package, created = PackageService.start_management_plan(account_project_id, selection)
+        else:
+            package = PackageService.create_first_package(account_project_id, create_package_data)
+            created = True
+        return PackageSchema().dump(package), HTTPStatus.CREATED if created else HTTPStatus.OK
 
 
 @cors_preflight("OPTIONS, POST")
@@ -126,6 +165,8 @@ class PackageState(Resource):
         request_body = PostPackageState().load(API.payload)
         # Check authorization for package EDIT access
         is_staff = jwt.contains_role([EpicSubmitRole.EAO_VIEW.value])
+        if request_body.get('status') == 'PROVIDED' and not is_staff:
+            abort(HTTPStatus.FORBIDDEN)
         if is_staff:
             PackageAccessControl.check_package_access(package_id, PackageOperation.EDIT)
         package = PackageService.update_package_state(package_id, request_body)
@@ -213,7 +254,7 @@ class PackageUpdateRequest(Resource):
 
     @staticmethod
     @ApiHelper.swagger_decorators(API, endpoint_description="Accept a update request for a package")
-    @API.expect(create_update_request_model)
+    @API.expect(accept_update_request_model)
     @API.response(
         code=HTTPStatus.OK, model=package_model, description="Update Request"
     )
@@ -227,7 +268,9 @@ class PackageUpdateRequest(Resource):
         # Item-level permissions (including GIS) are validated in PackageService.accept_update_request
         authorization.has_access_to_package(package_id)
 
-        accept_update_request = PackageService.accept_update_request(package_id, update_request_id)
+        accept_data = AcceptUpdateRequestSchema().load(request.get_json(silent=True) or {})
+        accept_update_request = PackageService.accept_update_request(
+            package_id, update_request_id, verify_documents=accept_data["verify_documents"])
         return StaffPackageSchema().dump(accept_update_request), HTTPStatus.OK
 
     @staticmethod
@@ -310,7 +353,8 @@ class RefusePackage(Resource):
     def post(package_id):
         """Refuse package."""
         request_body = RefusePackageSchema().load(API.payload)
-        new_package = PackageService.refuse_package(package_id, request_body.get("decision_date"))
+        new_package = PackageService.refuse_package(
+            package_id, request_body.get("decision_date"), request_body.get("reason"))
         return PackageSchema().dump(new_package), HTTPStatus.CREATED
 
 
@@ -334,3 +378,59 @@ class WithdrawPackage(Resource):
         """Withdraw a submitted package."""
         withdrawn_package = PackageService.withdraw_package(package_id)
         return PackageSchema().dump(withdrawn_package), HTTPStatus.OK
+
+
+@cors_preflight("GET, OPTIONS, POST")
+@API.route("/account-projects/<int:project_id>/other-reports", methods=["GET", "OPTIONS", "POST"])
+class OtherReportFiling(Resource):
+    """File an unlisted report and its supporting documents."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get(project_id):
+        """Read the collection before or after its first filing."""
+        package = get_other_reports(project_id)
+        return {"package": PackageSchema().dump(package) if package else None}, HTTPStatus.OK
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(project_id):
+        """Create one grouped Entity submission."""
+        try:
+            data = OtherReportSchema().load(API.payload)
+        except ValidationError as err:
+            raise UnprocessableEntityError(str(err.messages)) from err
+        return {"id": file_other_report(project_id, data)}, HTTPStatus.CREATED
+
+
+@cors_preflight("POST, OPTIONS")
+@API.route("/account-projects/<int:project_id>/other-reports/<int:filing_id>/move", methods=["POST", "OPTIONS"])
+class OtherReportMove(Resource):
+    """Move one filing to an existing obligation on the same project."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def post(project_id, filing_id):
+        """Move the documents without issuing a new submission."""
+        payload = API.payload
+        destination = payload.get("package_id") if isinstance(payload, dict) else None
+        if not isinstance(destination, int) or isinstance(destination, bool):
+            raise UnprocessableEntityError("Select a report package.")
+        move_other_report(project_id, filing_id, destination)
+        return "", HTTPStatus.NO_CONTENT
+
+
+@cors_preflight("GET, OPTIONS")
+@API.route("/report-phases", methods=["GET", "OPTIONS"])
+class ReportPhases(Resource):
+    """Shared report upload choices maintained by Conditions."""
+
+    @staticmethod
+    @auth.require
+    @cross_origin(origins=allowedorigins())
+    def get():
+        """Return active report phases in certificate lifecycle order."""
+        return {"phases": ConditionApiClient.get_report_phases()}, HTTPStatus.OK

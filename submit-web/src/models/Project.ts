@@ -1,3 +1,4 @@
+import type { ManagementPlanGroup } from "./ManagementPlan";
 import { SubmissionPackage } from "./Package";
 import { Proponent } from "./Proponent";
 import { TrackWork } from "./TrackWork";
@@ -22,6 +23,8 @@ export type AccountProjectWork = {
   id: number;
   work_id: number;
   work: TrackWork;
+  has_archived_packages?: boolean;
+  archived_phase_sort_orders?: number[];
 };
 
 export type AccountProject = {
@@ -30,6 +33,9 @@ export type AccountProject = {
   account_id: number;
   project: Project;
   packages: SubmissionPackage[];
+  can_view_other_reports?: boolean;
+  show_other_reports_row?: boolean;
+  management_plan_groups?: ManagementPlanGroup[];
   account_project_works?: AccountProjectWork[];
 };
 

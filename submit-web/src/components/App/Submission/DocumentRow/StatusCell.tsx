@@ -8,6 +8,8 @@ import { USER_TYPE } from "@/models/User";
 import { useAccount } from "@/store/accountStore";
 import { Stack } from "@mui/material";
 import { useIsNewVersion } from "@/hooks/useIsNewVersion";
+import { useIsNewDocument } from "@/hooks/useIsNewDocument";
+import { SecurityRejectedBadge } from "@/components/Shared/SecurityRejectedBadge";
 
 type StatusCellProps = Readonly<{
   submittedDocument: Submission;
@@ -23,11 +25,24 @@ export const StatusCell = ({
     submission: submittedDocument,
   });
 
+  const isNewDocument = useIsNewDocument({
+    submission: submittedDocument,
+  });
+
   return (
-    <Stack direction="column" spacing={0.5} alignItems="flex-start">
+    <Stack direction="column" spacing={0.5} sx={{ alignItems: "flex-start" }}>
+      {submittedDocument.submitted_document?.is_virus_rejected && (
+        <SecurityRejectedBadge />
+      )}
       {isNewVersion && (
         <SubmissionStatusChip
           status={NON_CANONICAL_SUBMISSION_STATUS.NEW_VERSION}
+        />
+      )}
+      {/* New Document shows for both staff and proponent, never alongside New Version */}
+      {isNewDocument && !isNewVersion && (
+        <SubmissionStatusChip
+          status={NON_CANONICAL_SUBMISSION_STATUS.NEW_DOCUMENT}
         />
       )}
       {isStaff && submittedDocument.status === SUBMISSION_STATUS.REJECTED && (

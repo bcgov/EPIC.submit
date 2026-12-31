@@ -1,6 +1,7 @@
 import { SubmissionPackage } from "@/models/Package";
 import { UPDATE_REQUEST_STATUS } from "@/models/UpdateRequest";
 import { DocumentChangeState } from "@/hooks/useDocumentChangeTracking";
+import { getSubmissionItemLabel } from "@/utils";
 
 export type UnaddressedSection = {
   itemTypeId: number;
@@ -55,12 +56,57 @@ export const formatUnaddressedSectionsMessage = (
   }
 
   if (sections.length === 1) {
-    return `We noticed ${sections[0].itemTypeName} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
+    return `We noticed ${getSubmissionItemLabel(sections[0].itemTypeName)} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
   }
 
-  const sectionNames = sections.map((s) => s.itemTypeName);
+  const sectionNames = sections.map((s) => getSubmissionItemLabel(s.itemTypeName));
   const lastSection = sectionNames.pop();
   const otherSections = sectionNames.join(", ");
 
   return `We noticed ${otherSections} and ${lastSection} haven't been updated yet. Do you still want to submit your package to the EAO?`;
+};
+
+export type ReviewDecisionUpdateRequestSections = {
+  /** Sections whose update request the holder has answered and staff have not yet accepted. */
+  answered: string[];
+  /** Sections whose update request is still open and unanswered by the holder. */
+  open: string[];
+};
+
+const getSectionNames = (
+  submissionPackage: SubmissionPackage,
+  status: string,
+): string[] => {
+  const typeIds = new Set(
+    submissionPackage.update_requests
+      .filter((req) => req.active && req.status === status)
+      .flatMap((req) => req.submission_item_types),
+  );
+  return Array.from(
+    new Set(
+      submissionPackage.items
+        .filter((item) => typeIds.has(item.type_id))
+        .map((item) => item.type.name),
+    ),
+  );
+};
+
+/**
+ * Sections with update requests that must be resolved before the Management Plan
+ * or IEM review decision is recorded: answered requests block the decision, and
+ * open requests are withdrawn when it is confirmed.
+ */
+export const getReviewDecisionUpdateRequestSections = (
+  submissionPackage?: SubmissionPackage,
+): ReviewDecisionUpdateRequestSections => {
+  if (!submissionPackage?.update_requests) {
+    return { answered: [], open: [] };
+  }
+  return {
+    answered: getSectionNames(
+      submissionPackage,
+      UPDATE_REQUEST_STATUS.PENDING_REVIEW.value,
+    ),
+    open: getSectionNames(submissionPackage, UPDATE_REQUEST_STATUS.OPEN.value),
+  };
 };

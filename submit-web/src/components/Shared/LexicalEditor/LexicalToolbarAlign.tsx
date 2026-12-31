@@ -1,9 +1,7 @@
-import {
-  FormatAlignLeftRounded,
-  FormatAlignCenterRounded,
-  FormatAlignRightRounded,
-  FormatAlignJustifyRounded,
-} from "@mui/icons-material";
+import FormatAlignLeftRounded from "@mui/icons-material/FormatAlignLeftRounded";
+import FormatAlignCenterRounded from "@mui/icons-material/FormatAlignCenterRounded";
+import FormatAlignRightRounded from "@mui/icons-material/FormatAlignRightRounded";
+import FormatAlignJustifyRounded from "@mui/icons-material/FormatAlignJustifyRounded";
 import {
   Tooltip,
   IconButton,

@@ -10,27 +10,29 @@ import {
 } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { UnaddressedSection } from "@/utils/updateRequestHelpers";
+import { getSubmissionItemLabel } from "@/utils";
 
 type UnaddressedSectionsModalProps = Readonly<{
   open: boolean;
   sections: UnaddressedSection[];
   onConfirm: () => void;
   onCancel: () => void;
+  onExited?: () => void;
 }>;
 
 export const UnaddressedSectionsModal: React.FC<
   UnaddressedSectionsModalProps
-> = ({ open, sections, onConfirm, onCancel }) => {
+> = ({ open, sections, onConfirm, onCancel, onExited }) => {
   const getMessage = () => {
     if (sections.length === 0) {
       return "";
     }
 
     if (sections.length === 1) {
-      return `We noticed ${sections[0].itemTypeName} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
+      return `We noticed ${getSubmissionItemLabel(sections[0].itemTypeName)} hasn't been updated yet. Do you still want to submit your package to the EAO?`;
     }
 
-    const sectionNames = sections.map((s) => s.itemTypeName);
+    const sectionNames = sections.map((s) => getSubmissionItemLabel(s.itemTypeName));
     const lastSection = sectionNames.pop();
     const otherSections = sectionNames.join(", ");
 
@@ -43,11 +45,14 @@ export const UnaddressedSectionsModal: React.FC<
       onClose={onCancel}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: "8px",
-          p: 1,
+      slotProps={{
+        paper: {
+          sx: {
+            borderRadius: "8px",
+            p: 1,
+          },
         },
+        transition: { onExited },
       }}
     >
       <DialogTitle>
@@ -112,7 +117,7 @@ export const UnaddressedSectionsModal: React.FC<
                     mb: 0.5,
                   }}
                 >
-                  {section.itemTypeName}
+                  {getSubmissionItemLabel(section.itemTypeName)}
                 </Typography>
               ))}
             </Box>

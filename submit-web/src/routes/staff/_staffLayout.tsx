@@ -1,3 +1,4 @@
+import { CatchBoundary } from "@/components/Shared/CatchBoundary";
 import BreadcrumbNav from "@/components/Shared/Layouts/SideNav/BreadcrumbNav";
 import EaoSideNavBar from "@/components/Shared/Layouts/SideNav/EaoSideNavBar";
 import { PageLoader } from "@/components/Shared/PageLoader";
@@ -8,7 +9,6 @@ import { useAccount } from "@/store/accountStore";
 import { OidcConfig } from "@/utils/config";
 import { Box } from "@mui/material";
 import {
-  CatchBoundary,
   createFileRoute,
   Outlet,
   redirect,
@@ -55,9 +55,15 @@ function Staff() {
     >
       <div>
         <BreadcrumbNav />
-        <Box flexDirection={"row"} display={"flex"}>
+        <Box
+          sx={{
+            flexDirection: "row",
+            display: "flex"
+          }}>
           {!isMobile && <EaoSideNavBar />}
-          <Outlet />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Outlet />
+          </Box>
         </Box>
       </div>
     </CatchBoundary>

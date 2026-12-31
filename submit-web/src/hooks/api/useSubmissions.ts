@@ -1,3 +1,4 @@
+import { UploadDestination } from "@/models/documentUploadConfig";
 import { submitRequest } from "@/utils/axiosUtils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Options } from "./types";
@@ -71,6 +72,34 @@ export const createSubmission = (itemId: number, data: FormType) => {
     data,
   });
 };
+
+// Keep the folder and main/supporting priority tied to the same destination.
+export const createDocumentSubmission = (
+  itemId: number,
+  destination: UploadDestination,
+  document: { name: string; url: string },
+) =>
+  createSubmission(itemId, {
+    type: SUBMISSION_TYPE.DOCUMENT,
+    sort_order: destination.sortOrder,
+    data: { ...document, folder: destination.value },
+  });
+
+// A document EAO staff add on behalf of the holder. The server stores it as
+// uploaded by EAO and shows `receivedDate` (YYYY-MM-DD) as its Date Submitted.
+export const createEaoDocumentSubmission = (
+  itemId: number,
+  destination: UploadDestination,
+  document: { name: string; url: string },
+  receivedDate: string,
+) =>
+  createSubmission(itemId, {
+    type: SUBMISSION_TYPE.DOCUMENT,
+    sort_order: destination.sortOrder,
+    is_eao_upload: true,
+    received_date: receivedDate,
+    data: { ...document, folder: destination.value },
+  });
 
 export const useCreateSubmission = (itemId: number, options?: Options) => {
   return useMutation({
@@ -264,6 +293,7 @@ type MoveSubmissionProps = {
   targetSubmissionId?: number;
   destinationItemId: number;
   destinationFolder?: string;
+  destinationSortOrder: number;
 };
 export const moveSubmission = ({
   submissionId,
@@ -271,6 +301,7 @@ export const moveSubmission = ({
   targetSubmissionId,
   destinationItemId,
   destinationFolder,
+  destinationSortOrder,
 }: MoveSubmissionProps) => {
   return submitRequest<Submission>({
     url: `/submissions/${submissionId}/document/move`,
@@ -281,6 +312,7 @@ export const moveSubmission = ({
         target_submission_id: targetSubmissionId,
         destination_item_id: destinationItemId,
         destination_folder: destinationFolder,
+        destination_sort_order: destinationSortOrder,
       },
       type: SUBMISSION_TYPE.DOCUMENT,
     },
@@ -365,6 +397,10 @@ export const useUpdateSubmissionStatus = ({
     onSuccess: (data) => {
       if (_onSuccess) {
         _onSuccess(data);
+      }
+      if (data?.report_group_id != null) {
+        void queryClient.invalidateQueries({ queryKey: ["other-reports"] });
+        void queryClient.invalidateQueries({ queryKey: [QUERY_KEY.ACCOUNT_PROJECTS] });
       }
       queryClient.invalidateQueries({
         queryKey: [QUERY_KEY.SUBMISSION_PACKAGE, packageId],

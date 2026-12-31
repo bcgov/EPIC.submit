@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSubmitAvailability } from "./useSubmitAvailability";
-import { SubmissionPackage } from "@/models/Package";
+import { PackageStatus, SubmissionPackage } from "@/models/Package";
 
 const baseWorkPackage: SubmissionPackage = {
   id: 1,
@@ -26,7 +26,7 @@ const baseWorkPackage: SubmissionPackage = {
     version: 1,
     original_package_id: 1,
     is_approved: false,
-    is_latest: true,
+    is_latest: true, is_enforceable: false,
   },
 };
 
@@ -72,6 +72,36 @@ describe("useSubmitAvailability", () => {
       expect(result.current.isSubmitDisabled).toBe(true);
     });
 
+    it("returns isSubmitDisabled=true when acknowledged with a new pending document and no open requests", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["ACKNOWLEDGED"],
+        update_requests: [],
+        items: [
+          {
+            submissions: [{ is_updated: true, status: "PENDING" }],
+          } as any,
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.hasUpdatedItems).toBe(true);
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+
+    it("returns isSubmitDisabled=true when withdrawn with a new pending document", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["WITHDRAWN"],
+        items: [
+          {
+            submissions: [{ is_updated: true, status: "PENDING" }],
+          } as any,
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+
     it("returns isSubmitDisabled=false when acknowledged with open requests", () => {
       const pkg: SubmissionPackage = {
         ...baseWorkPackage,
@@ -94,6 +124,109 @@ describe("useSubmitAvailability", () => {
       const { result } = renderHook(() => useSubmitAvailability(pkg));
       expect(result.current.isSubmitDisabled).toBe(false);
     });
+
+    it("returns isSubmitDisabled=true when acknowledging withdrew the only request", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["ACKNOWLEDGED"],
+        update_requests: [],
+        all_update_requests: [
+          {
+            id: 1,
+            submission_item_types: [1],
+            reason: "Need update",
+            created_date: "2026-01-01",
+            created_by: "staff",
+            submission_package_id: 1,
+            active: false,
+            type: "UPDATE",
+            note: "",
+            status: "CLOSED",
+          },
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+  });
+
+  describe("Types A and B are locked once acknowledged", () => {
+    const openRequest = {
+      id: 1,
+      submission_item_types: [1],
+      reason: "Need update",
+      created_date: "2026-01-01",
+      created_by: "staff",
+      submission_package_id: 1,
+      active: true,
+      type: "UPDATE",
+      note: "",
+      status: "OPEN",
+    } as SubmissionPackage["update_requests"][number];
+
+    const withType = (
+      approvalType: "A" | "B" | "C",
+      overrides: Partial<SubmissionPackage>,
+    ): SubmissionPackage => ({
+      ...baseWorkPackage,
+      type: { ...baseWorkPackage.type, approval_type: approvalType as any },
+      ...overrides,
+    });
+
+    it.each(["A", "B"] as const)(
+      "keeps type %s locked after acknowledgement even with an open update request",
+      (approvalType) => {
+        const pkg = withType(approvalType, {
+          status: ["ACKNOWLEDGED"],
+          update_requests: [openRequest],
+        });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+
+    it.each(["A", "B"] as const)(
+      "keeps type %s locked after acknowledgement with no update request",
+      (approvalType) => {
+        const pkg = withType(approvalType, { status: ["ACKNOWLEDGED"] });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+
+    it.each(["A", "B"] as const)(
+      "lets type %s resubmit at any time before acknowledgement",
+      (approvalType) => {
+        const pkg = withType(approvalType, { status: ["READY_FOR_ACKNOWLEDGEMENT"] });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(false);
+      },
+    );
+
+    it("lets type C resubmit after acknowledgement only with an open update request", () => {
+      const acknowledged = { status: ["ACKNOWLEDGED", "READY_FOR_APPROVAL"] as PackageStatus[] };
+      const withRequest = withType("C", { ...acknowledged, update_requests: [openRequest] });
+      const withoutRequest = withType("C", acknowledged);
+
+      expect(
+        renderHook(() => useSubmitAvailability(withRequest)).result.current.isSubmitDisabled,
+      ).toBe(false);
+      expect(
+        renderHook(() => useSubmitAvailability(withoutRequest)).result.current.isSubmitDisabled,
+      ).toBe(true);
+    });
+
+    it.each(["APPROVED", "NOT_APPROVED", "ACCEPTED", "NOT_ACCEPTED"] as PackageStatus[])(
+      "locks type C once it is %s, even with an open update request",
+      (decision) => {
+        const pkg = withType("C", {
+          status: ["ACKNOWLEDGED", decision],
+          update_requests: [openRequest],
+        });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
   });
 
   describe("MP/IEM package (Rule 3)", () => {
@@ -170,6 +303,44 @@ describe("useSubmitAvailability", () => {
       };
       const { result } = renderHook(() => useSubmitAvailability(pkg));
       expect(result.current.isSubmitDisabled).toBe(false);
+    });
+  });
+
+  describe("Decided packages", () => {
+    it.each<PackageStatus>([
+      "APPROVED",
+      "ACCEPTED",
+      "REJECTED",
+      "NOT_APPROVED",
+      "NOT_ACCEPTED",
+    ])(
+      "returns isSubmitDisabled=true for a %s work package",
+      (status) => {
+        const pkg: SubmissionPackage = { ...baseWorkPackage, status: [status] };
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+    it("returns isSubmitDisabled=true for an approved package with a new pending document", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        status: ["APPROVED"],
+        items: [
+          {
+            submissions: [{ is_updated: true, status: "PENDING" }],
+          } as any,
+        ],
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+    it("returns isSubmitDisabled=true for a completed package", () => {
+      const pkg: SubmissionPackage = {
+        ...baseWorkPackage,
+        completed_on: "2026-02-01T00:00:00Z",
+      };
+      const { result } = renderHook(() => useSubmitAvailability(pkg));
+      expect(result.current.isSubmitDisabled).toBe(true);
     });
   });
 

@@ -1,9 +1,9 @@
 """Build and queue Submit email jobs."""
 from urllib.parse import urljoin
 from datetime import UTC, datetime
-from zoneinfo import ZoneInfo
 
 from flask import current_app
+from sqlalchemy import or_
 
 from submit_api.enums.item_status import ItemStatus
 from submit_api.enums.package_type import PackageApprovalType, PackageTypeEnum
@@ -23,9 +23,12 @@ from submit_api.models.submission_review_entry import SubmissionReviewEntryType
 from submit_api.models.user_role import UserRole as UserRoleModel
 from submit_api.services.auth_service import AuthService
 from submit_api.utils.constants import (
+    BC_TIMEZONE,
     MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE,
     MANAGEMENT_PLAN_SUBMISSION_CONFIRMATION_EMAIL_TEMPLATE,
     MANAGEMENT_PLAN_SUBMISSION_NOTIFY_STAFF_EMAIL_TEMPLATE,
+    GIS_ITEM_TYPE_NAME,
+    GIS_SUBMISSION_NOTIFY_EMAIL_TEMPLATE,
     MANAGEMENT_PLAN_UPDATE_REQUEST_CREATED_EMAIL_TEMPLATE,
     NEW_USER_INVITATION_ACCOUNT_ADMIN_EMAIL_TEMPLATE,
     NEW_USER_INVITATION_COLLABORATOR_EMAIL_TEMPLATE,
@@ -65,6 +68,22 @@ class SubmitEmailQueueService:
                 package=package,
             ),
         )
+        gis_file_names = cls._get_gis_document_names(package)
+        gis_recipient = current_app.config.get('GIS_SUPPORT_MAIL_ID')
+        if gis_file_names and gis_recipient:
+            emails.append(
+                cls.queue_package_email(
+                    package.id,
+                    GIS_SUBMISSION_NOTIFY_EMAIL_TEMPLATE,
+                    session=session,
+                    package=package,
+                )
+            )
+        elif gis_file_names:
+            current_app.logger.error(
+                "GIS submission email was not queued for package %s because GIS_SUPPORT_MAIL_ID is not configured",
+                package.id,
+            )
         return emails
 
     @staticmethod
@@ -88,6 +107,8 @@ class SubmitEmailQueueService:
             MANAGEMENT_PLAN_SUBMISSION_NOTIFY_STAFF_EMAIL_TEMPLATE,
         ):
             payload = cls._build_package_submission_payload(package, template_name)
+        elif template_name == GIS_SUBMISSION_NOTIFY_EMAIL_TEMPLATE:
+            payload = cls._build_gis_submission_payload(package)
         elif template_name == MANAGEMENT_PLAN_UPDATE_REQUEST_CREATED_EMAIL_TEMPLATE:
             payload = cls._build_update_request_payload(package)
         elif template_name == MANAGEMENT_PLAN_RESUBMISSION_REQUEST_EMAIL_TEMPLATE:
@@ -142,12 +163,32 @@ class SubmitEmailQueueService:
 
         if template_name == MANAGEMENT_PLAN_SUBMISSION_NOTIFY_STAFF_EMAIL_TEMPLATE:
             recipients = cls._as_recipients(current_app.config.get('STAFF_SUPPORT_MAIL_ID'))
-            subject = f"SUBMISSION - {project.name} - {package.name} - {package.submitted_on.strftime('%Y-%m-%d')}"
+            submission_date = cls._format_submission_date(package.submitted_on, '%Y-%m-%d')
+            subject = f"SUBMISSION - {project.name} - {package.name} - {submission_date}"
         else:
             recipients = cls._as_recipients(submitter.work_email_address if submitter else None)
             subject = f"Confirmation of receipt for {package.name}"
 
         return cls._payload(sender_email, recipients, subject, body_args)
+
+    @classmethod
+    def _build_gis_submission_payload(cls, package: PackageModel) -> dict:
+        account_project = cls._get_account_project(package.account_project_id)
+        project = cls._get_project(account_project)
+        recipient = current_app.config.get('GIS_SUPPORT_MAIL_ID')
+        body_args = {
+            'certificate_holder_name': project.proponent.name if project.proponent else '',
+            'package_name': package.name,
+            'project_name': project.name,
+            'submission_date': cls._format_submission_date(package.submitted_on),
+            'gis_file_names': cls._get_gis_document_names(package),
+        }
+        return cls._payload(
+            cls._get_sender_email(package, fallback_config='SENDER_EMAIL'),
+            cls._as_recipients(recipient),
+            f"GIS SUBMISSION - {project.name} - {package.name}",
+            body_args,
+        )
 
     @classmethod
     def _build_update_request_payload(cls, package: PackageModel) -> dict:
@@ -167,7 +208,7 @@ class SubmitEmailQueueService:
 
     @classmethod
     def _build_resubmission_request_payload(cls, package: PackageModel) -> dict:
-        recipients = [user.work_email_address for user in cls._get_project_admin_users(package)]
+        recipients = cls._get_resubmission_recipient_emails(package)
         submission_link = (
             f"{cls._get_base_url()}/proponent/projects/"
             f"{package.account_project_id}/submission-packages/{package.id}"
@@ -329,13 +370,12 @@ class SubmitEmailQueueService:
         return urljoin(f"{SubmitEmailQueueService._get_base_url()}/", f"{signup_path.lstrip('/')}?token={token}")
 
     @staticmethod
-    def _format_submission_date(submitted_on: datetime) -> str:
+    def _format_submission_date(submitted_on: datetime, date_format: str = '%Y-%m-%d %I:%M %p %Z') -> str:
         if not submitted_on:
             return ''
         if submitted_on.tzinfo is None:
             submitted_on = submitted_on.replace(tzinfo=UTC)
-        timezone = ZoneInfo(current_app.config.get('LEGISLATIVE_TIMEZONE', 'US/Pacific'))
-        return submitted_on.astimezone(timezone).strftime('%Y-%m-%d %I:%M %p %Z')
+        return submitted_on.astimezone(BC_TIMEZONE).strftime(date_format)
 
     @staticmethod
     def _get_sender_email(package: PackageModel, fallback_config: str = 'SENDER_EMAIL') -> str:
@@ -381,24 +421,43 @@ class SubmitEmailQueueService:
         ]
 
     @staticmethod
-    def _get_project_admin_users(package: PackageModel) -> list[AccountUserModel]:
-        admin_role_names = [RoleEnum.PROJECT_ADMIN.value, RoleEnum.ACCOUNT_PRIMARY_ADMIN.value]
-        admin_roles = RoleModel.query.filter(RoleModel.role_name.in_(admin_role_names)).all()
-        admin_role_ids = [role.id for role in admin_roles]
-        if not admin_role_ids:
-            return []
+    def _get_gis_document_names(package: PackageModel) -> list[str]:
+        """Return geospatial file names in the order displayed in the package section."""
+        gis_items = sorted(
+            (item for item in package.items if item.type and item.type.name == GIS_ITEM_TYPE_NAME),
+            key=lambda item: item.sort_order if item.sort_order is not None else 0,
+        )
+        return [
+            submission.submitted_document.name
+            for item in gis_items
+            for submission in item.submissions
+            if submission.type == SubmissionType.DOCUMENT and submission.submitted_document
+        ]
 
-        admin_users = (
+    @staticmethod
+    def _get_resubmission_recipient_emails(package: PackageModel) -> list[str]:
+        account_project = SubmitEmailQueueService._get_account_project(package.account_project_id)
+        admin_roles = [
+            RoleEnum.ACCOUNT_PRIMARY_ADMIN.value,
+            RoleEnum.PROJECT_ADMIN.value,
+        ]
+        recipient_users = (
             AccountUserModel.query
             .join(UserRoleModel, AccountUserModel.id == UserRoleModel.account_user_id)
+            .join(RoleModel, UserRoleModel.role_id == RoleModel.id)
             .filter(
-                UserRoleModel.account_project_id == package.account_project_id,
-                UserRoleModel.role_id.in_(admin_role_ids),
+                AccountUserModel.account_id == account_project.account_id,
                 UserRoleModel.active,
+                RoleModel.role_name.in_(admin_roles),
+                # RP admins are account-wide; project admins must match this package's project.
+                or_(
+                    RoleModel.role_name == RoleEnum.ACCOUNT_PRIMARY_ADMIN.value,
+                    UserRoleModel.account_project_id == package.account_project_id,
+                ),
             )
             .all()
         )
-        return admin_users
+        return [user.work_email_address for user in recipient_users]
 
     @staticmethod
     def _get_eao_manager_emails() -> list[str]:

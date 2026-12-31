@@ -32,11 +32,14 @@ class PackageVersionService:
         if not all_package_versions:
             raise BadRequestError("Cannot create a new version for a package that has no versions")
 
-        latest_version = max(package_version.version for package_version in all_package_versions)
-        if latest_version != package_version.version:
+        live_package_versions = PackageVersionModel.get_live_by_original_package_id(
+            package_version.original_package_id)
+        latest_live_version = max((version.version for version in live_package_versions), default=None)
+        if latest_live_version != package_version.version:
             raise BadRequestError("Cannot create a new version for a package that is not the latest version")
 
-        new_version = latest_version + 1
+        # Number past every version, deleted ones included: a deleted version keeps its row and number.
+        new_version = max(package_version.version for package_version in all_package_versions) + 1
         new_package = cls._create_package(
             session, current_package.account_project_id,
             {"name": current_package.name}, current_package.type,

@@ -1,3 +1,5 @@
+import { getConsultationParties } from "@/models/Condition";
+import { S3_FOLDER } from "@/models/documentUploadConfig";
 import { Grid } from "@mui/material";
 import { BCDesignTokens } from "epic.theme";
 import { FormProvider, useForm } from "react-hook-form";
@@ -29,7 +31,7 @@ import {
 import { SubmissionPackage } from "@/models/Package";
 import { isAxiosError } from "axios";
 import { SubmitLoaderBackdrop } from "@/components/Shared/Overlays/SubmitLoaderBackdrop";
-import { S3_FOLDER } from "@/hooks/api/useObjectStorage";
+
 import {
   GenericDocumentUploadSection,
   UploadSectionConfig,
@@ -68,27 +70,14 @@ export const ConsultationRecordProponentView = () => {
     {
       name: "consultationRecords",
       label: "Consultation Record(s)",
-      folder: S3_FOLDER.CONSULTATION_RECORDS.value,
+      destination: S3_FOLDER.CONSULTATION_RECORDS,
       description: "Including Comment Tracker",
     },
   ];
 
-  const partiesList = useMemo(() => {
-    const parties =
-      submissionPackage?.meta?.main_condition?.condition_attributes
-        ?.parties_required_to_be_consulted;
-    if (!parties) return [];
-
-    if (parties instanceof String) {
-      return parties.split(",");
-    }
-
-    if (Array.isArray(parties)) {
-      return parties;
-    }
-
-    return [];
-  }, [submissionPackage]);
+  const partiesList = getConsultationParties(
+    submissionPackage?.meta?.main_condition?.condition_attributes?.parties_required_to_be_consulted,
+  );
 
   const formSubmission = submissionItem?.submissions?.find(
     (submission) => submission.type === SUBMISSION_TYPE.FORM,
@@ -234,7 +223,7 @@ export const ConsultationRecordProponentView = () => {
               methods={methods}
               partiesList={partiesList}
             />
-            <Grid item xs={12}>
+            <Grid size={12}>
               <GenericDocumentUploadSection sections={sections} />
             </Grid>
             <SubmissionActionButtons

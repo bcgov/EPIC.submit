@@ -2,12 +2,17 @@ import { useEffect, useState, useMemo } from "react";
 import { Button, Divider, Grid, ListSubheader, MenuItem, TextField, Typography } from "@mui/material";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useNewSubmissionStore } from "@/store/newSubmissionStore";
-import { SubmissionPackageType } from "@/models/Package";
+import {
+  PackageType,
+  SubmissionPackageType,
+  isNamedSubmissionType,
+} from "@/models/Package";
 import { AdditionalInformationForm } from "./AdditionalInformationForm";
 import { FormProvider, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { useGetPackageTypesByPhaseId } from "@/hooks/api/usePackageTypes";
+import { getPackageTypeKey } from "@/utils/packageTypeKey";
 
 const additionalInfoSchema = yup.object().shape({
   name: yup.string().required("Please enter the name of your submission"),
@@ -57,18 +62,19 @@ export const NewWorkPackageSubmissionForm = ({
   const { handleSubmit, reset } = methods;
 
   // Map package types from API to dropdown options
-  // Show existing packages (including mandatory ones) and available non-mandatory package types
+  // Show existing packages (including mandatory ones) and creation options for non-mandatory package types only
   const packages = useMemo(() => {
-    // Create a map of package type names to existing packages (can have multiple per type)
+    // Create a map of package type identities (name + phases) to existing packages (can have multiple per type)
     const existingPackagesByType = new Map<string, typeof mappedPackages>();
     mappedPackages.forEach((pkg) => {
-      const existing = existingPackagesByType.get(pkg.value) || [];
-      existingPackagesByType.set(pkg.value, [...existing, pkg]);
+      const existing = existingPackagesByType.get(pkg.typeKey) || [];
+      existingPackagesByType.set(pkg.typeKey, [...existing, pkg]);
     });
 
     const packageOptions: Array<{
       value: string;
       packageType: SubmissionPackageType;
+      pkgType: PackageType;
       label: string;
       id: number | null;
       isExisting: boolean;
@@ -77,12 +83,8 @@ export const NewWorkPackageSubmissionForm = ({
 
     // Build list from package types
     package_types.forEach((pkgType) => {
-      const existingPackages = existingPackagesByType.get(pkgType.name) || [];
-
-      // If mandatory and doesn't exist, skip it (can't be created from UI)
-      // if (pkgType.mandatory && existingPackages.length === 0) {
-      //   return;
-      // }
+      const existingPackages =
+        existingPackagesByType.get(getPackageTypeKey(pkgType)) || [];
 
       // Sort existing packages alphabetically by label
       const sortedExistingPackages = [...existingPackages].sort((a, b) =>
@@ -101,6 +103,7 @@ export const NewWorkPackageSubmissionForm = ({
         packageOptions.push({
           value: `existing-${existingPkg.id}`,
           packageType: pkgType.name as SubmissionPackageType,
+          pkgType,
           label: displayLabel,
           id: existingPkg.id,
           isExisting: true,
@@ -108,17 +111,21 @@ export const NewWorkPackageSubmissionForm = ({
         });
       });
 
-      // For non-mandatory types, add option to create new (after existing packages)
-      // if (!pkgType.mandatory) {
-        packageOptions.push({
-          value: `new-${pkgType.name}`,
-          packageType: pkgType.name as SubmissionPackageType,
-          label: pkgType.title || pkgType.name,
-          id: null,
-          isExisting: false,
-          sortOrder: 1, // Creation options come after existing
-        });
-      // }
+      // Mandatory packages are created automatically, so they can't be created here
+      if (pkgType.mandatory) {
+        return;
+      }
+
+      // Add option to create new (after existing packages)
+      packageOptions.push({
+        value: `new-${getPackageTypeKey(pkgType)}`,
+        packageType: pkgType.name as SubmissionPackageType,
+        pkgType,
+        label: pkgType.title || pkgType.name,
+        id: null,
+        isExisting: false,
+        sortOrder: 1, // Creation options come after existing
+      });
     });
 
     // Sort by package type first, then by sortOrder (existing before new), then by label
@@ -135,17 +142,25 @@ export const NewWorkPackageSubmissionForm = ({
     });
   }, [package_types, mappedPackages]);
 
+  // The work's current phase picks the package type: the backend checks that it is one of the type's phases.
+  const getPhaseId = (pkgType?: PackageType) =>
+    pkgType?.phases?.length ? currentPhase?.id : undefined;
+
   const onSubmitAdditionalInfo = (data: AdditionalInfoForm) => {
+    const selectedPkgType = packages.find(
+      (pkg) => pkg.value === selectedPackageValue,
+    )?.pkgType;
     // Get the account_project_work_id from the current phase's work
     const accountProjectWorkId = accountProject?.account_project_works?.find(
       (apw) => apw.work?.current_phase?.id === currentPhase?.id,
     )?.id;
 
-    // Create new package via API
+    // Create new package via API, of the package type the proponent selected
     onSubmit({
       name: data.name.trim(),
       description: data.description?.trim() || undefined,
-      type: SubmissionPackageType.ADDITIONAL_INFORMATION,
+      type: selectedPkgType?.name ?? SubmissionPackageType.ADDITIONAL_INFORMATION,
+      phase_id: getPhaseId(selectedPkgType),
       account_project_work_id: accountProjectWorkId,
     });
   };
@@ -175,18 +190,15 @@ export const NewWorkPackageSubmissionForm = ({
       return;
     }
 
-    // If it's Additional Information, show the form
-    if (
-      submissionPackageType === SubmissionPackageType.ADDITIONAL_INFORMATION
-    ) {
+    // A named submission (Additional Information and the other type A types) shows the name form
+    if (isNamedSubmissionType(selectedPackage?.pkgType)) {
       // Form will be shown by useEffect
       return;
     }
 
     // For new package types, create the package
-    const selectedPackageType = package_types.find(
-      (pkgType) => pkgType.name === submissionPackageType,
-    );
+    // Same-name package types are told apart by their phases, so use the selected option's type
+    const selectedPackageType = selectedPackage?.pkgType;
 
     if (selectedPackageType) {
       // Get the account_project_work_id from the current phase's work
@@ -199,6 +211,7 @@ export const NewWorkPackageSubmissionForm = ({
         name: selectedPackageType.title || selectedPackageType.name,
         description: undefined,
         type: selectedPackageType.name,
+        phase_id: getPhaseId(selectedPackageType),
         account_project_work_id: accountProjectWorkId,
       });
     }
@@ -221,9 +234,9 @@ export const NewWorkPackageSubmissionForm = ({
     const selectedPackage = packages.find(
       (pkg) => pkg.value === selectedPackageValue,
     );
-    // Show Additional Information form immediately when selected for new packages
+    // Show the name and description form immediately when a named submission type is selected for a new package
     if (
-      submissionPackageType === SubmissionPackageType.ADDITIONAL_INFORMATION &&
+      isNamedSubmissionType(selectedPackage?.pkgType) &&
       selectedPackage &&
       !selectedPackage.isExisting
     ) {
@@ -235,13 +248,19 @@ export const NewWorkPackageSubmissionForm = ({
 
   return (
     <>
-      <Grid container spacing={2} sx={{ marginTop: "32px" }}>
-        <Grid item xs={12}>
-          <Typography variant="body1" fontWeight={"bold"}>
+      <Grid container spacing={2} sx={{ marginTop: "32px", width: "100%" }}>
+        <Grid size={12}>
+          <Typography variant="body1" sx={{
+            fontWeight: "bold"
+          }}>
             What are you submitting?
           </Typography>
         </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <TextField
             select
             fullWidth
@@ -255,14 +274,16 @@ export const NewWorkPackageSubmissionForm = ({
             }}
             value={selectedPackageValue}
             error={!submissionPackageType && Boolean(errorText)}
-            SelectProps={{
-              displayEmpty: true,
-              renderValue: (value) =>
-                value ? (
-                  packages.find((pkg) => pkg.value === value)?.label
-                ) : (
-                  <span style={{ color: "grey" }}>Select a submission...</span>
-                ),
+            slotProps={{
+              select: {
+                displayEmpty: true,
+                renderValue: (value) =>
+                  value ? (
+                    packages.find((pkg) => pkg.value === value)?.label
+                  ) : (
+                    <span style={{ color: "grey" }}>Select a submission...</span>
+                  ),
+              }
             }}
           >
             {/* New Submissions Section */}
@@ -315,7 +336,7 @@ export const NewWorkPackageSubmissionForm = ({
         </Grid>
 
         {errorText && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography color="error" variant="body2">
               {errorText}
             </Typography>
@@ -323,7 +344,7 @@ export const NewWorkPackageSubmissionForm = ({
         )}
 
         {showAdditionalInfoForm && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <FormProvider {...methods}>
               <AdditionalInformationForm />
             </FormProvider>
@@ -331,13 +352,15 @@ export const NewWorkPackageSubmissionForm = ({
         )}
       </Grid>
 
-      <Grid container spacing={2} mt="5em">
-        <Grid item>
+      <Grid container spacing={2} sx={{
+        mt: "5em"
+      }}>
+        <Grid>
           <Button variant="text" onClick={handleCancel}>
             Cancel
           </Button>
         </Grid>
-        <Grid item>
+        <Grid>
           <Button onClick={handleContinue}>Continue</Button>
         </Grid>
       </Grid>

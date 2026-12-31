@@ -2,6 +2,7 @@ import { Note } from "@/components/App/SubmissionItem/Note";
 import { Submission, SubmissionItemStatus } from "./Submission";
 import { SubmissionReview } from "./SubmissionReview";
 import { User } from "./User";
+import type { UploadConfig } from "./PackageTypeAdmin";
 
 export enum SubmissionItemMethod {
   FORM_SUBMISSION = "FORM_SUBMISSION",
@@ -13,6 +14,8 @@ export type SubmissionItemType = {
   name: SUBMISSION_ITEM_TYPE;
   submission_method: SubmissionItemMethod;
   is_required?: boolean;
+  /** Upload layout of a DOCUMENT_UPLOAD item type; null or missing when none is saved. */
+  upload_config?: UploadConfig | null;
 };
 
 export enum SUBMISSION_ITEM_TYPE {
@@ -24,6 +27,7 @@ export enum SUBMISSION_ITEM_TYPE {
   ENGAGEMENT_PLAN = "Engagement Plan",
   GEOSPATIAL_INFORMATION = "Geospatial Information",
   UPLOAD_DOCUMENT = "Upload Files/Documents",
+  EARLY_ENGAGEMENT_CHECKLIST = "Early Engagement Proponent Checklist"
 }
 
 export const SubmissionItemTypeLabelMap = {
@@ -35,7 +39,8 @@ export const SubmissionItemTypeLabelMap = {
   [SUBMISSION_ITEM_TYPE.IPD]: "Initial Project Description",
   [SUBMISSION_ITEM_TYPE.ENGAGEMENT_PLAN]: "Engagement Plan",
   [SUBMISSION_ITEM_TYPE.GEOSPATIAL_INFORMATION]: "Geospatial Information",
-  [SUBMISSION_ITEM_TYPE.UPLOAD_DOCUMENT]: "Upload Files/Documents",
+  [SUBMISSION_ITEM_TYPE.UPLOAD_DOCUMENT]: "Files/Documents",
+  [SUBMISSION_ITEM_TYPE.EARLY_ENGAGEMENT_CHECKLIST]: "Early Engagement Proponent Checklist"
 };
 
 export const SUBMISSION_ITEM_MODAL_CONTENT: Record<

@@ -14,7 +14,10 @@ export const Projects = ({ accountProjects }: ProjectsParams) => {
       sx={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 2 }}
     >
       {accountProjects.map((accountProject) => (
-        <Project key={accountProject.id} accountProject={accountProject} />
+        <Project
+          key={accountProject.id}
+          accountProject={accountProject}
+        />
       ))}
     </Box>
   );

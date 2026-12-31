@@ -30,6 +30,7 @@ import NotesSection from "@/components/App/SubmissionItem/NotesSection";
 import RevisionRequiredWidget from "./RevisionRequiredWidget";
 import { When } from "react-if";
 import UndoTMRecommendationButton from "@/components/App/SubmissionItem/UndoTMRecommendationButton";
+import { isProvidedPlan } from "@/utils/managementPlan";
 
 type ConsultationForm = yup.InferType<typeof consultationSchema>;
 
@@ -143,19 +144,23 @@ export default function ReviewSection() {
     return baseOptions;
   }, [isSubsequentVersion]);
 
+  if (isProvidedPlan(submissionPackage)) {
+    return <Grid size={12}><NotesSection /></Grid>;
+  }
+
   return (
-    <Grid item container data-testid="review-section" xs={12}>
+    <Grid container data-testid="review-section" size={12}>
       <Grid
-        item
-        xs={12}
         sx={{
           background: BCDesignTokens.themeBlue10,
           p: BCDesignTokens.layoutPaddingSmall,
         }}
-      >
+        size={12}>
         <FormProvider {...methods}>
           <form>
-            <Typography variant="h6" color={"#858A8C"}>
+            <Typography variant="h6" sx={{
+              color: "#858A8C"
+            }}>
               Consultation Check
             </Typography>
             <Divider

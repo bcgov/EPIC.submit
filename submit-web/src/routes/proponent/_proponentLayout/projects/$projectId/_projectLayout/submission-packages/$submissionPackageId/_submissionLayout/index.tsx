@@ -8,12 +8,18 @@ import { EnforceableBanner } from "@/components/App/Submission/EnforceableBanner
 import { useEnforceableBanner } from "@/components/App/Submission/EnforceableBanner/useEnforceableBanner";
 import { InfoBox } from "@/components/App/Submission/InfoBox";
 import ItemsTable from "@/components/App/Submission/ItemsTable";
+import { MISSING_PACKAGE_FILE_MESSAGE } from "@/components/App/Submission/messages";
+import OfficialSubmissionModal from "@/components/App/Submission/Modals/OfficialSubmissionModal";
 import { UnaddressedSectionsModal } from "@/components/App/Submission/Modals/UnaddressedSectionsModal";
 import WithdrawSubmissionModal from "@/components/App/Submission/Modals/WithdrawSubmissionModal";
+import DeleteSubmissionModal from "@/components/App/Submission/Modals/DeleteSubmissionModal";
 import { usePackageTableStore } from "@/components/App/Submission/packageTableStore";
 import { SubmissionTitle } from "@/components/App/Submission/SubmissionTitle";
 import { SubmissionSuccessBox } from "@/components/App/Submission/SuccessBox";
-import { isSubmissionItemReadyToSubmit } from "@/components/App/Submission/utils";
+import {
+  isOfficialMainPackage,
+  isSubmissionItemReadyToSubmit,
+} from "@/components/App/Submission/utils";
 import WithdrawalBanner from "@/components/App/Submission/WithdrawalBanner";
 import { ProponentUpdateRequestPanel } from "@/components/App/SubmissionItem/ProponentUpdateRequestPanel";
 import type {
@@ -25,10 +31,12 @@ import { LoadingButton as Button } from "@/components/Shared/LoadingButton";
 import { SubmitLoaderBackdrop } from "@/components/Shared/Overlays/SubmitLoaderBackdrop";
 import { PageGrid } from "@/components/Shared/PageGrid";
 import PermissionsGate from "@/components/Shared/PermissionGate";
+import { canCreateProjectPackage } from "@/components/Shared/PermissionGate/utils";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import BarTitle from "@/components/Shared/Text/BarTitle";
 import { GeoUpload, useGetGeoUploads } from "@/hooks/api/useGeo";
 import {
+  useDeletePackage,
   useGetPackageVersionsByOriginalPackageId,
   useGetSubmissionPackage,
   useUpdateStateSubmissionPackage,
@@ -41,9 +49,12 @@ import { useDocumentChangeTracking } from "@/hooks/useDocumentChangeTracking";
 import { useManagementPlanName } from "@/hooks/useManagementPlanName";
 import { useSubmissionBannerState } from "@/hooks/useSubmissionBannerState";
 import { useSubmitAvailability } from "@/hooks/useSubmitAvailability";
-import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, MANAGEMENT_PLAN_RELATED_TYPES } from "@/models/Package";
+import { useWithdrawAvailability } from "@/hooks/useWithdrawAvailability";
+import { useAccount } from "@/store/accountStore";
+import { PACKAGE_STATUS, NON_CANONICAL_PACKAGE_STATUS, SubmissionPackageType, SubmissionPackageApprovalType, MANAGEMENT_PLAN_RELATED_TYPES, isNamedSubmissionType } from "@/models/Package";
 import { ACCOUNT_USER_PERMISSIONS } from "@/models/Role";
 import { SUBMISSION_TYPE } from "@/models/Submission";
+import { hasNewDocuments } from "@/utils/hasNewDocuments";
 import {
   UPDATE_REQUEST_STATUS,
   UPDATE_REQUEST_TYPE,
@@ -58,7 +69,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { BCDesignTokens } from "epic.theme";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Unless, When } from "react-if";
 
 export const Route = createFileRoute(
@@ -70,6 +81,12 @@ export const Route = createFileRoute(
 export default function SubmissionPage() {
   const [showUnaddressedModal, setShowUnaddressedModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  // Set once the package is deleted: the page may re-render without its package before the
+  // navigation to the project page unmounts it, and must not redirect to the error page then.
+  const isDeletedRef = useRef(false);
+  const [showOfficialModal, setShowOfficialModal] = useState(false);
+  const continueAfterUnaddressedRef = useRef(false);
   const [unaddressedSections, setUnaddressedSections] = useState<
     ReturnType<typeof getUnaddressedUpdateRequestSections>
   >([]);
@@ -111,6 +128,18 @@ export default function SubmissionPage() {
     (pv) => pv.package_id === submissionPackageId,
   );
 
+  // Point to the newest existing package. If this is the newest, the next one
+  // to be created is current + 1.
+  const currentVersionNumber = currentPackageVersion?.version || 1;
+  const latestVersionNumber = Math.max(
+    currentVersionNumber,
+    ...(packageVersions?.map((pv) => pv.version) ?? []),
+  );
+  const nextPackageVersion =
+    latestVersionNumber > currentVersionNumber
+      ? latestVersionNumber
+      : currentVersionNumber + 1;
+
   const { bannerType, hasBanner } = useEnforceableBanner({
     packageVersions,
     currentPackageVersion,
@@ -144,6 +173,21 @@ export default function SubmissionPage() {
     });
 
   const navigate = useNavigate();
+
+  const { mutate: deletePackage, isPending: isDeletingPackage } =
+    useDeletePackage({
+      onSuccess: () => {
+        isDeletedRef.current = true;
+        setShowDeleteModal(false);
+        navigate({ to: `/proponent/projects/${accountProjectId}` });
+        notify.success("Submission deleted");
+      },
+      onError: (error: any) => {
+        notify.error(
+          error?.response?.data?.message ?? "Failed to delete the submission.",
+        );
+      },
+    });
 
   useMounted(() => {
     return () => {
@@ -191,16 +235,27 @@ export default function SubmissionPage() {
     notify.success(successMessage, 15000);
   };
 
+  const confirmOfficialSubmission = () => {
+    if (!submissionPackage) return;
+
+    if (
+      isOfficialMainPackage(submissionPackage.type) &&
+      !submissionPackage.submitted_on
+    ) {
+      setShowOfficialModal(true);
+      return;
+    }
+    proceedWithSubmission();
+  };
+
   const submitPackage = () => {
     if (!submissionPackage) {
       return;
     }
 
-    const isAdditionalInformation =
-      submissionPackage.type.name ===
-      SubmissionPackageType.ADDITIONAL_INFORMATION;
+    const isNamedSubmission = isNamedSubmissionType(submissionPackage.type);
 
-    if (isAdditionalInformation) {
+    if (isNamedSubmission) {
       const totalDocuments = submissionPackage.items.reduce((acc, item) => {
         const documentSubmissions = item.submissions.filter(
           (s) => s.type === SUBMISSION_TYPE.DOCUMENT,
@@ -210,9 +265,7 @@ export default function SubmissionPage() {
 
       if (totalDocuments === 0) {
         setIsValidating(true);
-        notify.error(
-          "You must have at least one file uploaded to be able to submit your package.",
-        );
+        notify.error(MISSING_PACKAGE_FILE_MESSAGE);
         return;
       }
     }
@@ -249,8 +302,21 @@ export default function SubmissionPage() {
       }
     }
 
+    // Resubmission before acknowledgement: at least one new file is required
     if (
-      !isAdditionalInformation &&
+      submissionPackage.submitted_on &&
+      !isPackageAcknowledged &&
+      !hasNewDocuments(submissionPackage)
+    ) {
+      notify.warning(
+        "You must have at least one new file added to your package to resubmit your submission package.",
+        15000,
+      );
+      return;
+    }
+
+    if (
+      !isNamedSubmission &&
       submissionPackage.items.some(
         (item) =>
           !isSubmissionItemReadyToSubmit({
@@ -297,7 +363,12 @@ export default function SubmissionPage() {
       return;
     }
 
-    proceedWithSubmission();
+    confirmOfficialSubmission();
+  };
+
+  const handleDeleteSubmission = () => {
+    if (!submissionPackage) return;
+    deletePackage({ packageId: submissionPackage.id, accountProjectId });
   };
 
   const handleWithdrawSubmission = () => {
@@ -381,9 +452,7 @@ export default function SubmissionPage() {
   } = useSubmitAvailability(submissionPackage);
 
   const isRevisionRequired = Boolean(
-    submissionPackage?.status.includes(
-      NON_CANONICAL_PACKAGE_STATUS.REVISION_REQUIRED.value,
-    ) ||
+    submissionPackage?.status.some((status) => String(status) === NON_CANONICAL_PACKAGE_STATUS.REVISION_REQUIRED.value) ||
       submissionPackage?.update_requests.some(
         (updateRequest) =>
           updateRequest.status === UPDATE_REQUEST_STATUS.OPEN.value &&
@@ -405,40 +474,30 @@ export default function SubmissionPage() {
     isRevisionRequired,
   });
 
-  const isWithdrawDisabled = useMemo(() => {
-    // Disable if versioning is not enabled
-    if (!submissionPackage?.type?.versioning_enabled) return true;
+  // The backend decides whether the package can be withdrawn (same rules as the
+  // withdraw endpoint), so the button is disabled instead of failing on click.
+  const { isWithdrawDisabled } = useWithdrawAvailability(submissionPackage);
 
-    if (!submissionPackage?.submitted_on) return true;
-
-    // Disable if already withdrawn
-    if (isPackageWithdrawn) return true;
-
-    // Disable if in terminal states
-    if (
-      submissionPackage.status.includes(PACKAGE_STATUS.APPROVED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.NOT_APPROVED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.ACCEPTED.value)
-    ) {
-      return true;
-    }
-
-    // Enable if in submitted or acknowledged status
-    const isInWithdrawableStatus =
-      submissionPackage.status.includes(PACKAGE_STATUS.SUBMITTED.value) ||
-      submissionPackage.status.includes(PACKAGE_STATUS.ACKNOWLEDGED.value);
-
-    return !isInWithdrawableStatus;
-  }, [submissionPackage, isPackageWithdrawn]);
+  // The backend decides whether the package can be deleted (can_delete); the user must also be able to
+  // start submissions in this project, not just in some project of the account.
+  const { userManagementRoles } = useAccount();
+  // Withdraw is not offered for approval type A and B packages.
+  const isApprovalTypeAOrB =
+    submissionPackage?.type?.approval_type ===
+      SubmissionPackageApprovalType.A ||
+    submissionPackage?.type?.approval_type === SubmissionPackageApprovalType.B;
+  const canDelete =
+    Boolean(submissionPackage?.can_delete) &&
+    canCreateProjectPackage(accountProjectId, userManagementRoles);
 
   if (!accountProject || !submissionPackage) {
-    return <Navigate to="/error" />;
+    return isDeletedRef.current ? null : <Navigate to="/error" />;
   }
 
   return (
     <PageGrid>
       <SubmitLoaderBackdrop isOpen={isFetching} />
-      <Grid item xs={12}>
+      <Grid size={12}>
         <ContentBox
           mainLabel={accountProject?.project?.name}
           topLabel={accountProject?.project?.proponent?.name || ""}
@@ -484,12 +543,17 @@ export default function SubmissionPage() {
                 }}
               >
                 <BarTitle title={managementPlanName} />
-                <Box flexDirection={"row"} sx={{ display: "flex" }}>
+                <Box
+                  sx={{
+                    flexDirection: "row",
+                    display: "flex"
+                  }}>
                   <Typography
                     color={BCDesignTokens.themeGray70}
-                    fontWeight={900}
-                    sx={{ mr: BCDesignTokens.layoutMarginMedium }}
-                  >
+                    sx={{
+                      fontWeight: 900,
+                      mr: BCDesignTokens.layoutMarginMedium
+                    }}>
                     Submission Status:
                   </Typography>
                   <PackageStatusChipStack
@@ -534,8 +598,7 @@ export default function SubmissionPage() {
                 <When
                   condition={
                     isValidating &&
-                    submissionPackage.type.name ===
-                      SubmissionPackageType.ADDITIONAL_INFORMATION &&
+                    isNamedSubmissionType(submissionPackage.type) &&
                     !hasDocuments
                   }
                 >
@@ -543,8 +606,7 @@ export default function SubmissionPage() {
                     variant="body2"
                     sx={{ color: BCDesignTokens.typographyColorDanger, mt: 1 }}
                   >
-                    You must have at least one file uploaded to be able to
-                    submit your package.
+                    {MISSING_PACKAGE_FILE_MESSAGE}
                   </Typography>
                 </When>
               </Box>
@@ -553,17 +615,23 @@ export default function SubmissionPage() {
                   packageTypeName={
                     submissionPackage.type.title || submissionPackage.type.name
                   }
-                  nextPackageNumber={(currentPackageVersion?.version || 1) + 1}
+                  nextPackageNumber={
+                    latestVersionNumber > currentVersionNumber
+                      ? latestVersionNumber
+                      : undefined
+                  }
                 />
               </When>
               <When condition={showSubmissionConfirmation}>
                 <Box
-                  mb={BCDesignTokens.layoutMarginXlarge}
-                  sx={{ width: "100%" }}
-                >
+                  sx={{
+                    mb: BCDesignTokens.layoutMarginXlarge,
+                    width: "100%"
+                  }}>
                   <SubmissionSuccessBox
                     submissionPackageType={submissionPackage.type}
                     contactEmail={contactEmail}
+                    isProvided={submissionPackage.status.includes(PACKAGE_STATUS.PROVIDED.value)}
                   />
                 </Box>
               </When>
@@ -573,8 +641,14 @@ export default function SubmissionPage() {
               <When condition={showNotApprovedBanner}>
                 <NotApprovedBanner
                   contactEmail={contactEmail}
-                  packageTypeName={submissionPackage.type.title}
-                  nextVersion={(packageVersions?.at(0)?.version || 1) + 1}
+                  packageTypeName={submissionPackage.type.title ?? submissionPackage.type.name}
+                  nextVersion={nextPackageVersion}
+                  decision={
+                    submissionPackage.type.name ===
+                    SubmissionPackageType.REVISED_APPLICATION
+                      ? "accepted"
+                      : "approved"
+                  }
                 />
               </When>
               <When condition={showRevisionRequiredBanner}>
@@ -619,13 +693,26 @@ export default function SubmissionPage() {
                     </Unless>
                   </PermissionsGate>
                 </Box>
-                <Box>
+                <Box sx={{ display: "flex", gap: 1 }}>
+                  <When condition={canDelete}>
+                    <Button
+                      color="error"
+                      variant="outlined"
+                      onClick={() => setShowDeleteModal(true)}
+                      loading={isDeletingPackage}
+                    >
+                      Delete
+                    </Button>
+                  </When>
                   <PermissionsGate
                     scopes={[ACCOUNT_USER_PERMISSIONS.SUBMIT_PACKAGE]}
                   >
                     <Unless condition={submissionPackage.completed_on}>
                       <When
-                        condition={!!submissionPackage.account_project_work}
+                        condition={
+                          !!submissionPackage.account_project_work &&
+                          !isApprovalTypeAOrB
+                        }
                       >
                         <Button
                           color="error"
@@ -648,9 +735,35 @@ export default function SubmissionPage() {
       <UnaddressedSectionsModal
         open={showUnaddressedModal}
         sections={unaddressedSections}
-        onConfirm={proceedWithSubmission}
+        onConfirm={() => {
+          continueAfterUnaddressedRef.current = true;
+          setShowUnaddressedModal(false);
+        }}
         onCancel={() => setShowUnaddressedModal(false)}
+        onExited={() => {
+          if (!continueAfterUnaddressedRef.current) return;
+          continueAfterUnaddressedRef.current = false;
+          confirmOfficialSubmission();
+        }}
       />
+      {showOfficialModal && (
+        <OfficialSubmissionModal
+          packageName={submissionPackage.type.title || submissionPackage.type.name}
+          onConfirm={() => {
+            setShowOfficialModal(false);
+            proceedWithSubmission();
+          }}
+          onCancel={() => setShowOfficialModal(false)}
+        />
+      )}
+      {showDeleteModal && (
+        <DeleteSubmissionModal
+          submissionName={submissionPackage.name}
+          onConfirm={handleDeleteSubmission}
+          onCancel={() => setShowDeleteModal(false)}
+          isDeleting={isDeletingPackage}
+        />
+      )}
       {showWithdrawModal && (
         <WithdrawSubmissionModal
           onConfirm={handleWithdrawSubmission}

@@ -32,8 +32,12 @@ class VisibilityTypeEnum(enum.Enum):
 class ActivityActionType(enum.Enum):
     """Enum for activity type statuses."""
 
+    OTHER_REPORT_MOVED = "Submission moved from Other Reports"
     SUBMITTED_TO_EAO = "Submitted to EAO"
+    WITHDRAWN = "Package Withdrawn"
+    DELETED = "Package Deleted"
     UPDATED_SUBMISSION = "Updated Submission"
+    ACKNOWLEDGED = "Acknowledged"
     START_CONSULTATION_CHECK = "Start Consultation Check"
     UPDATE_REQUESTED = "Update Requested"
     PASSED_CONSULTATION_CHECK = "Passed Consultation Check"
@@ -43,6 +47,8 @@ class ActivityActionType(enum.Enum):
     MP_ACCEPTED = "MP Accepted"
     MP_SATISFIED = "MP Satisfied"
     MP_REVIEWED = "MP Reviewed"
+    IEM_PROVIDED = "IEM ToE Provided"
+    MP_PROVIDED = "MP Provided"
     MP_REVIEW_REJECTED = "MP Review Rejected"
     MP_REVIEW_FAILED = "MP Review Failed"
     MP_REVISION_REQUIRED = "EAO requested a new version"
@@ -56,3 +62,6 @@ class ActivityActionType(enum.Enum):
     IEM_REVIEW_FAILED = "IEM Review Failed"
     IEM_REVIEWED = "IEM Reviewed"
     RESUBMISSION_INVITATION = "Resubmission Invitation"
+    NOT_APPROVED = "Not Approved"
+    ACCEPTED = "Accepted"
+    NOT_ACCEPTED = "Not Accepted"

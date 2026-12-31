@@ -17,6 +17,7 @@ export type NonCanonicalSubmissionStatus =
   | "NO_REVISION_REQUIRED"
   | "PREVIOUSLY_FAILED"
   | "NEW_VERSION"
+  | "NEW_DOCUMENT"
   | "FAILED"
   | "FLAGGED_FOR_UPDATE";
 
@@ -27,6 +28,7 @@ export const NON_CANONICAL_SUBMISSION_STATUS = Object.freeze<
   UPDATE_REQUESTED: "UPDATE_REQUESTED",
   REVISION_REQUIRED: "REVISION_REQUIRED",
   NEW_VERSION: "NEW_VERSION",
+  NEW_DOCUMENT: "NEW_DOCUMENT",
   REVISION_REQUESTED: "REVISION_REQUESTED",
   UPDATED: "UPDATED",
   FAILED: "FAILED",
@@ -48,6 +50,7 @@ export type SubmissionItemStatus =
   | "REVISION_REQUIRED"
   | "APPROVED"
   | "REVIEWED"
+  | "PROVIDED"
   | "ACCEPTED"
   | "SATISFIED"
   | "UPDATE_REQUESTED"
@@ -134,6 +137,12 @@ export const SUBMISSION_ITEM_STATUS: Record<
     label: "Revision Required",
     filter: ["proponent"],
     sortOrder: 4,
+  },
+  PROVIDED: {
+    value: "PROVIDED",
+    label: "Provided",
+    filter: ["eao", "proponent"],
+    sortOrder: 13,
   },
   REVIEWED: {
     value: "REVIEWED",
@@ -239,6 +248,7 @@ export type DocumentSubmission = {
   name: string;
   url: string;
   folder: string;
+  is_virus_rejected: boolean;
 };
 
 export type SubmissionStatus =
@@ -260,7 +270,13 @@ export const SUBMISSION_STATUS = Object.freeze<
   ACKNOWLEDGED: "ACKNOWLEDGED",
 });
 
+export const SUBMISSION_SORT_ORDER = Object.freeze({
+  MAIN_DOCUMENT: 0,
+  SUPPORTING_DOCUMENT: 1,
+});
+
 export type Submission = {
+  report_group_id?: number | null;
   id: number;
   item_id: number;
   version: string;
@@ -274,6 +290,14 @@ export type Submission = {
   submitted_by: string;
   status: SubmissionStatus;
   is_updated: boolean;
+  sort_order: number;
+  // True when the document was uploaded by EAO staff rather than sent by the
+  // Regulated Party. Absent/undefined means the document is treated as
+  // Regulated-Party-sent.
+  is_eao_uploaded?: boolean;
+  // YYYY-MM-DD date the EAO received an EAO-uploaded document. It shows as the
+  // Date Submitted; null/absent for documents the Regulated Party submitted.
+  received_date?: string | null;
 };
 
 export type SubmittedDocument = {
@@ -296,6 +320,7 @@ export type PaginatedSubmittedDocument = {
   submitted_on: string;
   status: string;
   root_submission_id: number;
+  is_virus_rejected: boolean;
 };
 
 export type PaginatedDocumentsResponse = {

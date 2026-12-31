@@ -1,108 +1,176 @@
 import { describe, it, expect } from "vitest";
-
 import {
-  checkIfManager,
-  checkIfStaff,
-  checkIfMPT,
-  checkIfGISUser,
-  hasPermission,
+  canAddEaoReportDocument,
+  hasGisPermission,
+  hasWorkPermission,
+  workRoleAllows,
 } from "./utils";
 
-describe("PermissionGate utils", () => {
-  describe("checkIfMPT", () => {
-    it("returns true when user has mp_view role", () => {
-      expect(checkIfMPT(["mp_view"])).toBe(true);
-    });
-
-    it("returns true when user has full_access role", () => {
-      expect(checkIfMPT(["full_access"])).toBe(true);
-    });
-
-    it("returns false when user has no MPT roles", () => {
-      expect(checkIfMPT(["eao_view", "eao_edit"])).toBe(false);
-    });
-
-    it("returns false when roles is undefined", () => {
-      expect(checkIfMPT(undefined)).toBe(false);
-    });
-
-    it("returns false when roles is empty", () => {
-      expect(checkIfMPT([])).toBe(false);
-    });
+describe("canAddEaoReportDocument", () => {
+  it.each([
+    ["MPT Staff", ["eao_view", "mp_edit"]],
+    ["MPT Manager", ["eao_view", "mp_extended_edit"]],
+    ["full access", ["full_access"]],
+  ])("allows %s", (_label, roles) => {
+    expect(canAddEaoReportDocument(roles)).toBe(true);
   });
 
-  describe("checkIfManager", () => {
-    it("returns true when user has mp_extended_edit role", () => {
-      expect(checkIfManager(["mp_extended_edit"])).toBe(true);
-    });
-
-    it("returns true when user has full_access role", () => {
-      expect(checkIfManager(["full_access"])).toBe(true);
-    });
-
-    it("returns false when user lacks manager roles", () => {
-      expect(checkIfManager(["eao_view"])).toBe(false);
-    });
-
-    it("returns false when roles is undefined", () => {
-      expect(checkIfManager(undefined)).toBe(false);
-    });
+  it.each([
+    ["view-only EAO staff", ["eao_view"]],
+    ["EAO editors without an MPT role", ["eao_view", "eao_edit", "eao_create"]],
+    ["MPT viewers and creators", ["mp_view", "mp_create"]],
+    ["no roles", []],
+  ])("denies %s", (_label, roles) => {
+    expect(canAddEaoReportDocument(roles)).toBe(false);
   });
 
-  describe("checkIfStaff", () => {
-    it("returns true when user has eao_view but not manager role", () => {
-      expect(checkIfStaff(["eao_view"])).toBe(true);
-    });
+  it("denies when roles are not loaded", () => {
+    expect(canAddEaoReportDocument(undefined)).toBe(false);
+  });
+});
 
-    it("returns false when user is a manager", () => {
-      expect(checkIfStaff(["eao_view", "mp_extended_edit"])).toBe(false);
-    });
-
-    it("returns false when roles is undefined", () => {
-      expect(checkIfStaff(undefined)).toBe(false);
-    });
+describe("workRoleAllows", () => {
+  it("allows w_extended_edit for a Team Lead", () => {
+    expect(workRoleAllows("w_extended_edit", "TEAM_LEAD")).toBe(true);
   });
 
-  describe("checkIfGISUser", () => {
-    it("returns true when user has gis_extended_edit role", () => {
-      expect(checkIfGISUser(["gis_extended_edit"])).toBe(true);
-    });
+  it.each([["TEAM_MEMBER"], [null], [undefined]])(
+    "refuses w_extended_edit when the work role is %s",
+    (workRole) => {
+      expect(workRoleAllows("w_extended_edit", workRole as never)).toBe(false);
+    },
+  );
 
-    it("returns false when user lacks GIS role", () => {
-      expect(checkIfGISUser(["eao_view"])).toBe(false);
-    });
+  it.each(["w_view", "w_edit", "w_create", "gis_default"])(
+    "does not narrow %s for a Team Member",
+    (role) => {
+      expect(workRoleAllows(role, "TEAM_MEMBER")).toBe(true);
+    },
+  );
+});
 
-    it("returns false when roles is undefined", () => {
-      expect(checkIfGISUser(undefined)).toBe(false);
-    });
+describe("hasWorkPermission", () => {
+  const scopes = ["w_extended_edit"];
+
+  it("allows a Team Lead assigned to the work with w_extended_edit", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_view", "w_edit", "w_extended_edit"],
+        scopes,
+        workRole: "TEAM_LEAD",
+        hasAssignment: true,
+      }),
+    ).toBe(true);
   });
 
-  describe("hasPermission", () => {
-    it("returns true when permissions include a matching scope", () => {
+  it("refuses a Team Member on the work who holds w_extended_edit from another work", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_view", "w_edit", "w_extended_edit"],
+        scopes,
+        workRole: "TEAM_MEMBER",
+        hasAssignment: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("refuses w_extended_edit when the work role is not synced", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_extended_edit"],
+        scopes,
+        workRole: null,
+        hasAssignment: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("refuses every work role without an active assignment", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_view", "w_edit", "w_extended_edit"],
+        scopes: ["w_edit"],
+        workRole: "TEAM_LEAD",
+        hasAssignment: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("allows w_edit with an active assignment and any work role", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_edit"],
+        scopes: ["w_edit"],
+        workRole: null,
+        hasAssignment: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("refuses a Team Lead on the work without the Keycloak role", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_view", "w_edit"],
+        scopes,
+        workRole: "TEAM_LEAD",
+        hasAssignment: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("uses the Keycloak roles only outside a work", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["w_extended_edit"],
+        scopes,
+        isWorkPackage: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("never narrows full_access", () => {
+    expect(
+      hasWorkPermission({
+        permissions: ["full_access"],
+        scopes,
+        workRole: "TEAM_MEMBER",
+        hasAssignment: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("hasGisPermission", () => {
+  it.each([["gis_extended_edit"], ["full_access"]])(
+    "allows %s on any package",
+    (role) => {
       expect(
-        hasPermission({
-          permissions: ["eao_view", "mp_view"],
-          scopes: ["mp_view"],
-        }),
+        hasGisPermission({ permissions: [role], isWorkPackage: false, hasAssignment: false }),
       ).toBe(true);
-    });
+    },
+  );
 
-    it("returns true when user has full_access regardless of scopes", () => {
-      expect(
-        hasPermission({
-          permissions: ["full_access"],
-          scopes: ["mp_extended_edit"],
-        }),
-      ).toBe(true);
-    });
+  it("allows gis_default on an assigned work package", () => {
+    expect(
+      hasGisPermission({ permissions: ["gis_default"], isWorkPackage: true, hasAssignment: true }),
+    ).toBe(true);
+  });
 
-    it("returns false when no permissions match scopes", () => {
-      expect(
-        hasPermission({
-          permissions: ["eao_view"],
-          scopes: ["mp_extended_edit"],
-        }),
-      ).toBe(false);
-    });
+  it("refuses gis_default without an assignment", () => {
+    expect(
+      hasGisPermission({ permissions: ["gis_default"], isWorkPackage: true, hasAssignment: false }),
+    ).toBe(false);
+  });
+
+  it("refuses gis_default outside a work", () => {
+    expect(
+      hasGisPermission({ permissions: ["gis_default"], isWorkPackage: false, hasAssignment: true }),
+    ).toBe(false);
+  });
+
+  it("refuses assigned users without a GIS role", () => {
+    expect(
+      hasGisPermission({ permissions: ["w_edit"], isWorkPackage: true, hasAssignment: true }),
+    ).toBe(false);
   });
 });

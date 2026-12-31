@@ -5,7 +5,7 @@ from submit_api.exceptions import BadRequestError, ResourceNotFoundError
 from submit_api.models import StaffUserWork, TrackWork, StaffUser
 from submit_api.services.auth_service import AuthService
 from submit_api.services.staff_user_service import StaffUserService, _parse_group_path
-from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS
+from submit_api.utils.constants import STAFF_WORK_ROLE_KEYCLOAK_GROUPS, TRACK_KEYCLOAK_GROUP
 
 
 class StaffUserWorkService:
@@ -21,7 +21,8 @@ class StaffUserWorkService:
             role: Work role (TEAM_LEAD or TEAM_MEMBER)
 
         Returns:
-            StaffUserWork: The created or updated work assignment
+            StaffUserWork: The created or updated work assignment, or None when the
+            user has no EPIC.track groups (removed from Track) and is skipped
 
         Raises:
             ResourceNotFoundError: If user not found or work doesn't exist
@@ -51,9 +52,28 @@ class StaffUserWorkService:
 
         try:
             user_groups = AuthService.get_user_groups(username)
+            current_app.logger.info(
+                f"Group check for user {username} (email={email}, work_id={work_id}, "
+                f"role={role}): expected={keycloak_group!r}, "
+                f"paths={[group.get('path') for group in user_groups]}"
+            )
+            if not cls._has_track_group(user_groups):
+                current_app.logger.info(
+                    f"Skipping user {username}: no /{TRACK_KEYCLOAK_GROUP}/<name> group, "
+                    "user is no longer part of EPIC.track"
+                )
+                if cls._has_ops_group(user_groups):
+                    current_app.logger.info(
+                        f"User {username} still has OPS groups, removing stale access"
+                    )
+                    cls.remove_staff_user_works_by_auth_guid(username)
+                return None
             has_role_group = any(
                 group.get('path') == keycloak_group
                 for group in user_groups
+            )
+            current_app.logger.info(
+                f"Role group match for user {username}: has_role_group={has_role_group}"
             )
             if not has_role_group:
                 group_name, sub_group_name = _parse_group_path(keycloak_group)
@@ -87,44 +107,83 @@ class StaffUserWorkService:
         # Get or create StaffUserWork record and set is_active=True
         staff_user_work = StaffUserWork.get_or_create(
             staff_user_id=staff_user.id,
-            work_id=work_id
+            work_id=work_id,
+            role=role
         )
 
         current_app.logger.info(
             f"Created/updated work assignment: staff_user_id={staff_user.id}, "
-            f"work_id={work_id}, role={role} (group assignment only)"
+            f"work_id={work_id}, role={role}"
         )
 
         return staff_user_work
 
+    @staticmethod
+    def _has_track_group(user_groups: list) -> bool:
+        """Return True if any group is a named sub-group of TRACK (e.g. /TRACK/EAO).
+
+        A bare /TRACK group can remain in Keycloak after a user is removed from
+        every Track team, so it does not count as a Track assignment.
+        """
+        for group in user_groups:
+            parts = (group.get('path') or '').strip('/').split('/')
+            if len(parts) > 1 and parts[0] == TRACK_KEYCLOAK_GROUP and parts[1]:
+                return True
+        return False
+
+    @staticmethod
+    def _has_ops_group(user_groups: list) -> bool:
+        """Return True if the user belongs to any OPS staff work role group."""
+        ops_paths = set(STAFF_WORK_ROLE_KEYCLOAK_GROUPS.values())
+        return any((group.get('path') or '').strip('/') in ops_paths for group in user_groups)
+
     @classmethod
-    def remove_staff_user_work_by_work_id(cls, work_id: int):
-        """Remove all staff user work assignments for a given work ID.
+    def remove_staff_user_work(cls, work_id: int, email: str):
+        """Remove a single staff user's work assignment for a given work ID.
+
+        Deactivates the assignment that matches both ``work_id`` and the staff
+        user identified by ``email``. The user's OPS Keycloak groups are only
+        removed when they have no remaining active work assignments, so a user
+        who still belongs to other works keeps their EPIC.submit access.
 
         Args:
             work_id: Work ID from EPIC.track
+            email: Email address of the staff user to remove from the work
 
         Raises:
-            ResourceNotFoundError: If no active assignments found for the work ID
+            ResourceNotFoundError: If the staff user or the active assignment
+                for the given work ID is not found
         """
-        assignments = StaffUserWork.find_by_work_id(work_id)
-        if not assignments:
+        staff_user = StaffUser.get_by_email(email)
+        if not staff_user:
             raise ResourceNotFoundError(
-                f"No active work assignments found for work ID {work_id}."
+                f"Staff user with email '{email}' not found."
             )
 
-        for assignment in assignments:
-            username = assignment.staff_user.user.auth_guid
+        assignment = StaffUserWork.find_by_staff_user_and_work(
+            staff_user.id, work_id
+        )
+        if not assignment or not assignment.is_active:
+            raise ResourceNotFoundError(
+                f"No active work assignment found for email '{email}' "
+                f"and work ID {work_id}."
+            )
+
+        assignment.is_active = False
+        assignment.persist()
+
+        current_app.logger.info(
+            f"Removed work assignment: "
+            f"staff_user_id={assignment.staff_user_id}, "
+            f"work_id={work_id}, email={email}"
+        )
+
+        # Only strip OPS groups when the user has no other active works,
+        # otherwise we would revoke access they still need for other works.
+        remaining = StaffUserWork.find_by_staff_user_id(staff_user.id)
+        if not remaining:
+            username = staff_user.user.auth_guid
             cls._remove_ops_groups(username)
-
-            assignment.is_active = False
-            assignment.persist()
-
-            current_app.logger.info(
-                f"Removed work assignment: "
-                f"staff_user_id={assignment.staff_user_id}, "
-                f"work_id={work_id}"
-            )
 
     @classmethod
     def remove_staff_user_works_by_auth_guid(cls, auth_guid: str):

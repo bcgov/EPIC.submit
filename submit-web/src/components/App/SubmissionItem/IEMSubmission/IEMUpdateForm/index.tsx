@@ -1,7 +1,8 @@
+import { S3_FOLDER } from "@/models/documentUploadConfig";
 import { Box, Button, Typography } from "@mui/material";
 import { SubmissionFormContainer } from "@/components/App/SubmissionItem/SubmissionFormContainer";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { S3_FOLDER } from "@/hooks/api/useObjectStorage";
+
 import DocumentsTable from "@/components/App/SubmissionItem/DocumentsTable";
 import { useState } from "react";
 import { UnfinishedUploadsCheck } from "@/components/Shared/UnfinishedUploadsCheck";
@@ -23,7 +24,13 @@ export const IEMUpdateForm = () => {
 
   return (
     <SubmissionFormContainer>
-      <Box width={"100%"} display="flex" flexDirection="column" gap={4}>
+      <Box
+        sx={{
+          width: "100%",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4
+        }}>
         <Box>
           <Typography
             variant="h6"
@@ -36,8 +43,9 @@ export const IEMUpdateForm = () => {
             Independent Environmental Monitor Terms of Engagement
           </Typography>
           <DocumentsTable
-            folder={S3_FOLDER.IEMS.value}
+            destination={S3_FOLDER.IEMS}
             setIsPendingUpload={setIsPendingUpload}
+
           />
         </Box>
         <Box>
@@ -52,8 +60,9 @@ export const IEMUpdateForm = () => {
             Supporting Documents
           </Typography>
           <DocumentsTable
-            folder={S3_FOLDER.SUPPORTING_DOCUMENTS.value}
+            destination={S3_FOLDER.SUPPORTING_DOCUMENTS}
             setIsPendingUpload={setIsPendingUpload}
+
           />
         </Box>
       </Box>

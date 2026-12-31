@@ -2,6 +2,8 @@ import DateSubmittedFromFilter from "@/components/App/Filters/DateSubmittedFromF
 import DateSubmittedToFilter from "@/components/App/Filters/DateSubmittedToFilter";
 import { SearchFilter } from "@/components/App/Filters/SearchFilter";
 import StatusFilter from "@/components/App/Filters/StatusFilter";
+import { useGetDocumentWorkPhasesByProjectId } from "@/hooks/api/useDocumentWorkPhases";
+import { useGetNonWorkPackageMapsByProjectId } from "@/hooks/api/useNonWorkPackageMaps";
 import { useGetPackageTypesByProjectId } from "@/hooks/api/usePackageTypes";
 import { AccountProject } from "@/models/Project";
 import {
@@ -25,6 +27,7 @@ import {
 import { BCDesignTokens } from "epic.theme";
 import { useMemo, useState } from "react";
 import { SubmissionStatusChip } from "../SubmissionStatusChip";
+import { buildWorkPhaseOptions } from "./workPhaseOptions";
 
 export type DocumentFilters = {
   name: string;
@@ -40,7 +43,7 @@ type DocumentFilterProps = {
   setFilters: (filters: DocumentFilters) => void;
   selectedProject: AccountProject | undefined;
   projectSelected: boolean;
-  availableStatuses?: SubmissionItemStatus[];
+  availableStatuses?: string[];
 };
 
 export const DocumentFilter = ({
@@ -56,29 +59,24 @@ export const DocumentFilter = ({
   const { userType } = useAccount();
   const isProponent = userType === USER_TYPE.PROPONENT;
 
-  // Available Work/Phases from selected project
+  // Available Work/Phases: the phases the project's documents were submitted for plus the non-work
+  // package maps (e.g. Management Plan) it is eligible for. Each option's value is the key the API filters on.
+  const { data: nonWorkPackageMaps } = useGetNonWorkPackageMapsByProjectId({
+    projectId: selectedProject?.project_id,
+    enabled: Boolean(selectedProject),
+  });
+  const { data: documentWorkPhases } = useGetDocumentWorkPhasesByProjectId({
+    projectId: selectedProject?.project_id,
+    enabled: Boolean(selectedProject),
+  });
   const availableWorkPhases = useMemo(() => {
     if (!selectedProject) return [];
-
-    const workPhases = [];
-
-    if (selectedProject.account_project_works) {
-      workPhases.push(
-        ...selectedProject.account_project_works.map((apw) => {
-          const workTitle = apw.work?.title ?? "";
-          const phaseName = apw.work?.current_phase?.name ?? "";
-          return `${workTitle} - ${phaseName}`;
-        }),
-      );
-    }
-
-    if (selectedProject.project.has_approved_condition) {
-      workPhases.push("Management Plan & Related Documents - Post Decision");
-    }
-
-    // Return unique values
-    return Array.from(new Set(workPhases)).filter(Boolean);
-  }, [selectedProject]);
+    return buildWorkPhaseOptions(documentWorkPhases, nonWorkPackageMaps);
+  }, [selectedProject, documentWorkPhases, nonWorkPackageMaps]);
+  const workPhaseLabels = useMemo(
+    () => new Map(availableWorkPhases.map((wp) => [wp.value, wp.label])),
+    [availableWorkPhases],
+  );
 
   // Submission types
   const { data: packageTypes } = useGetPackageTypesByProjectId({
@@ -132,16 +130,14 @@ export const DocumentFilter = ({
     <Box sx={{ mb: 1 }}>
       <Grid
         container
-        item
         spacing={2}
         sx={{
           maxWidth: "1448px",
           justifyContent: "space-between",
           pointerEvents: !projectSelected ? "none" : "auto",
-        }}
-      >
+        }}>
         {/* Name Search */}
-        <Grid item xs={2.5}>
+        <Grid size={2.5}>
           <SearchFilter
             value={searchTerm}
             onApply={handleSearchApply}
@@ -152,7 +148,7 @@ export const DocumentFilter = ({
         </Grid>
 
         {/* Work/Phase */}
-        <Grid item xs={2}>
+        <Grid size={2}>
           <FormControl fullWidth error={!projectSelected && showValidation}>
             <Select
               displayEmpty
@@ -187,15 +183,19 @@ export const DocumentFilter = ({
                 return (
                   <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                     {selected.map((value) => (
-                      <Chip key={value} label={value} size="small" />
+                      <Chip
+                        key={value}
+                        label={workPhaseLabels.get(value) ?? value}
+                        size="small"
+                      />
                     ))}
                   </Box>
                 );
               }}
             >
               {availableWorkPhases.map((wp) => (
-                <MenuItem key={wp} value={wp}>
-                  {wp}
+                <MenuItem key={wp.value} value={wp.value}>
+                  {wp.label}
                 </MenuItem>
               ))}
             </Select>
@@ -203,7 +203,7 @@ export const DocumentFilter = ({
         </Grid>
 
         {/* Submission Type */}
-        <Grid item xs={2}>
+        <Grid size={2}>
           <FormControl fullWidth error={!projectSelected && showValidation}>
             <Select
               displayEmpty
@@ -254,7 +254,7 @@ export const DocumentFilter = ({
         </Grid>
 
         {/* Status */}
-        <Grid item xs={1.5}>
+        <Grid size={1.5}>
           <StatusFilter<SubmissionItemStatus>
             value={filters.status}
             onChange={(val) => handleFilterChange("status", val)}
@@ -274,7 +274,7 @@ export const DocumentFilter = ({
         </Grid>
 
         {/* Date Ranges */}
-        <Grid item xs={1.5}>
+        <Grid size={1.5}>
           <DateSubmittedFromFilter
             value={filters.submittedOnStart}
             onChange={(val) => handleFilterChange("submittedOnStart", val)}
@@ -283,7 +283,7 @@ export const DocumentFilter = ({
             onFocus={handleValidationCheck}
           />
         </Grid>
-        <Grid item xs={1.5}>
+        <Grid size={1.5}>
           <DateSubmittedToFilter
             value={filters.submittedOnEnd}
             onChange={(val) => handleFilterChange("submittedOnEnd", val)}
@@ -294,14 +294,15 @@ export const DocumentFilter = ({
         </Grid>
 
         {/* Clear Filters */}
-        <Grid item xs={1} container>
+        <Grid container size={1}>
           <Box
-            display={"flex"}
-            flexDirection={"row"}
-            mt={BCDesignTokens.layoutMarginSmall}
             onClick={clearAllFilters}
-            sx={{ cursor: "pointer" }}
-          >
+            sx={{
+              display: "flex",
+              flexDirection: "row",
+              mt: BCDesignTokens.layoutMarginSmall,
+              cursor: "pointer"
+            }}>
             <Typography
               variant="caption"
               sx={{ color: BCDesignTokens.typographyColorLink }}
