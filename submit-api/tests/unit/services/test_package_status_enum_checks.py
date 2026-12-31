@@ -119,7 +119,31 @@ class TestAddDocumentToAcknowledgedPackage:
     def test_acknowledged_with_open_request_allows(self, mock_item_model):
         """An open update request lets documents be added to an acknowledged package."""
         request = Mock(status=UpdateRequestStatus.OPEN.value)
-        package = _package([PackageStatus.ACKNOWLEDGED], update_requests=[request])
+        package = _package(
+            [PackageStatus.ACKNOWLEDGED], update_requests=[request], type=Mock(locks_on_acknowledgement=False))
+        mock_item_model.find_by_id.return_value = self._item(package)
+        with patch.object(SubmissionService, "_is_always_editable_item", return_value=False):
+            SubmissionService._validate_package_not_acknowledged(1)
+
+    @pytest.mark.parametrize("update_requests", [
+        [],
+        [Mock(status=UpdateRequestStatus.OPEN.value)],
+    ], ids=["no_request", "open_request"])
+    @patch("submit_api.services.submission.ItemModel")
+    def test_locked_package_blocks_changes_even_with_open_request(self, mock_item_model, update_requests):
+        """Types A and B are locked once acknowledged, so an open update request does not reopen them."""
+        package = _package(
+            [PackageStatus.ACKNOWLEDGED], update_requests=update_requests,
+            type=Mock(locks_on_acknowledgement=True))
+        mock_item_model.find_by_id.return_value = self._item(package)
+        with patch.object(SubmissionService, "_is_always_editable_item", return_value=False):
+            with pytest.raises(BadRequestError, match="locked"):
+                SubmissionService._validate_package_not_acknowledged(1)
+
+    @patch("submit_api.services.submission.ItemModel")
+    def test_locked_package_allows_changes_before_acknowledgement(self, mock_item_model):
+        """A type A or B package can still be changed until it is acknowledged."""
+        package = _package([PackageStatus.SUBMITTED], type=Mock(locks_on_acknowledgement=True))
         mock_item_model.find_by_id.return_value = self._item(package)
         with patch.object(SubmissionService, "_is_always_editable_item", return_value=False):
             SubmissionService._validate_package_not_acknowledged(1)

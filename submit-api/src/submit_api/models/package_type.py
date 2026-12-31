@@ -105,11 +105,12 @@ class PackageType(BaseModel):
         return self.approval_type == PackageApprovalType.A and self.name not in REPORT_RELATED_TYPES
 
     @property
-    def closes_update_requests_on_acknowledgement(self) -> bool:
-        """Return True when acknowledging a package of this type resolves its update requests.
+    def locks_on_acknowledgement(self) -> bool:
+        """Return True when acknowledging a package of this type locks it.
 
-        Acknowledgement is the final review action for approval types A and B, so open requests are
-        withdrawn and answered ones accepted. Type C keeps them open until approval.
+        Acknowledgement is the final review action for approval types A and B. Open update requests are
+        withdrawn and answered ones accepted, and staff can no longer send an update request, so the
+        proponent cannot reopen the package. Type C keeps its requests until approval.
         """
         return self.approval_type in (PackageApprovalType.A, PackageApprovalType.B)
 

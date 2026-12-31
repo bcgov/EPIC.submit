@@ -47,9 +47,15 @@ def _make_package(
     account_project_work_id=None,
     update_requests=None,
     items=None,
+    locks_on_acknowledgement=False,
 ):
-    """Create a mock package for testing."""
+    """Create a mock package for testing.
+
+    The package is a type C package unless ``locks_on_acknowledgement`` is set, which makes it a
+    type A or B package that is locked once acknowledged.
+    """
     package = Mock()
+    package.type.locks_on_acknowledgement = locks_on_acknowledgement
     package.id = 1
     package.submitted_on = submitted_on
     package.status = status or [PackageStatus.SUBMITTED]
@@ -266,6 +272,68 @@ class TestWorkPackagePostAcknowledgement:
             update_requests=[ur],
         )
         with pytest.raises(BadRequestError, match="open update request"):
+            PackageService._validate_package_for_resubmit(package)
+
+
+class TestLockedAfterAcknowledgement:
+    """Rule 0: types A and B are locked once acknowledged, even with an open update request."""
+
+    @pytest.mark.parametrize("update_requests", [
+        [],
+        [_make_update_request(status=UpdateRequestStatus.OPEN.value)],
+        [_make_update_request(status=UpdateRequestStatus.PENDING_REVIEW.value)],
+    ], ids=["no_request", "open_request", "answered_request"])
+    def test_acknowledged_package_cannot_be_resubmitted(self, update_requests):
+        """An acknowledged type A or B work package is locked whatever its update requests."""
+        package = _make_package(
+            account_project_work_id=10,
+            status=[PackageStatus.ACKNOWLEDGED],
+            update_requests=update_requests,
+            locks_on_acknowledgement=True,
+        )
+        with pytest.raises(BadRequestError, match="locked"):
+            PackageService._validate_package_for_resubmit(package)
+
+    @patch.object(PackageService, "_validate_has_new_documents")
+    @patch.object(PackageService, "_validate_completeness")
+    def test_type_a_or_b_can_resubmit_until_acknowledged(self, _mock_completeness, _mock_new_docs):
+        """Before acknowledgement a type A or B work package can be resubmitted at any time."""
+        package = _make_package(
+            account_project_work_id=10,
+            status=[PackageStatus.SUBMITTED],
+            locks_on_acknowledgement=True,
+        )
+        assert PackageService._validate_package_for_resubmit(package) == package
+
+    @patch.object(PackageService, "_validate_no_empty_submissions")
+    def test_type_c_can_resubmit_after_acknowledgement_with_open_request(self, _mock_validate_empty):
+        """Type C is not locked by acknowledgement: an open update request still allows resubmission."""
+        package = _make_package(
+            account_project_work_id=10,
+            status=[PackageStatus.ACKNOWLEDGED],
+            update_requests=[_make_update_request(status=UpdateRequestStatus.OPEN.value)],
+            locks_on_acknowledgement=False,
+        )
+        assert PackageService._validate_package_for_resubmit(package) == package
+
+    def test_type_c_cannot_resubmit_after_approval(self):
+        """Type C is locked once it is approved, with or without an update request."""
+        package = _make_package(
+            account_project_work_id=10,
+            status=[PackageStatus.ACKNOWLEDGED, PackageStatus.APPROVED],
+            update_requests=[_make_update_request(status=UpdateRequestStatus.OPEN.value)],
+        )
+        with pytest.raises(BadRequestError, match="approved"):
+            PackageService._validate_package_for_resubmit(package)
+
+    def test_type_c_cannot_resubmit_after_not_approved(self):
+        """Type C is locked once it is not approved."""
+        package = _make_package(
+            account_project_work_id=10,
+            status=[PackageStatus.NOT_APPROVED],
+            update_requests=[_make_update_request(status=UpdateRequestStatus.OPEN.value)],
+        )
+        with pytest.raises(BadRequestError, match="not been approved"):
             PackageService._validate_package_for_resubmit(package)
 
 

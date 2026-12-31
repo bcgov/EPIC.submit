@@ -690,6 +690,10 @@ class SubmissionService:
         # Check if package is acknowledged
         is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
 
+        # Types A and B are locked once acknowledged, even if an update request is still open.
+        if is_acknowledged and package.type and package.type.locks_on_acknowledgement:
+            raise BadRequestError("Cannot change an acknowledged package. It has been locked by the EAO")
+
         # Get open update requests
         open_update_requests = [request for request in package.update_requests
                                 if request.status == UpdateRequestStatus.OPEN.value]

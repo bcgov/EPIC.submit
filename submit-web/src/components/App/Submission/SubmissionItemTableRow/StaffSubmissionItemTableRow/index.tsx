@@ -19,7 +19,11 @@ import {
 } from "@/components/Shared/Table/common";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { SUBMISSION_TYPE, SUBMISSION_STATUS } from "@/models/Submission";
-import { NonCanonicalPackageStatus, PackageStatus } from "@/models/Package";
+import {
+  NonCanonicalPackageStatus,
+  PackageStatus,
+  canRequestUpdate,
+} from "@/models/Package";
 import EmptyRow from "@/components/App/Projects/ProjectTable/EmptyRow";
 import { SubmissionItemTableRowProps } from "..";
 import SubmissionItemReviewConfirmation from "@/components/App/Submission/SubmissionItemReviewConfirmation";
@@ -248,7 +252,12 @@ export default function StaffSubmissionItemTableRow({
             </When>
             <When
               condition={Boolean(
-                hasDocument && submitted_on && onRequestUpdate && !isPackageInEndStatus && shouldShowRequestUpdate,
+                hasDocument &&
+                  submitted_on &&
+                  onRequestUpdate &&
+                  !isPackageInEndStatus &&
+                  canRequestUpdate(submissionPackage) &&
+                  shouldShowRequestUpdate,
               )}
             >
               {isRequestUpdateDisabled ? (

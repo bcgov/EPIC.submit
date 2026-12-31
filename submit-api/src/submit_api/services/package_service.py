@@ -928,22 +928,11 @@ class PackageService:  # pylint: disable=too-many-public-methods
             )
 
     @classmethod
-    def _validate_package_for_resubmit(cls, package) -> PackageModel:
-        """Validate resubmission eligibility using the five-rule model (D17).
+    def _validate_resubmit_not_blocked(cls, package):
+        """Refuse a resubmission when the package is decided, withdrawn, completed or locked.
 
-        Rules:
-        1. Work packages before acknowledgement: free resubmit with completeness validation.
-        2. Work packages after acknowledgement: requires open update request.
-        3. MP/IEM packages: always requires open update request.
-        4. After failed consultation check: existing update request satisfies rule 3.
-        5. After failed MP review / IPD Not Approved: new version goes through
-           first-submission path (submitted_on is None), not this method.
+        Types A and B are locked once acknowledged, even if an update request is still open.
         """
-        current_app.logger.info(f"Validating package {package.id} for resubmission")
-        if not package.submitted_on:
-            raise BadRequestError("Cannot resubmit a package that has not been submitted")
-
-        # Terminal state guards
         if PackageStatus.APPROVED in package.status:
             raise BadRequestError("Cannot resubmit a package that has been approved")
         if PackageStatus.REJECTED in package.status:
@@ -956,6 +945,29 @@ class PackageService:  # pylint: disable=too-many-public-methods
             raise BadRequestError("Cannot resubmit a package that has been withdrawn")
         if package.completed_on:
             raise BadRequestError("Cannot resubmit a package that has been completed")
+        if PackageStatus.ACKNOWLEDGED in package.status and package.type.locks_on_acknowledgement:
+            raise BadRequestError(
+                "This package has been acknowledged by the EAO and is locked. It can no longer be resubmitted"
+            )
+
+    @classmethod
+    def _validate_package_for_resubmit(cls, package) -> PackageModel:
+        """Validate resubmission eligibility using the five-rule model (D17).
+
+        Rules:
+        0. Types A and B are locked once acknowledged: no resubmission, even with an open update request.
+        1. Work packages before acknowledgement: free resubmit with completeness validation.
+        2. Work packages after acknowledgement (type C): requires open update request.
+        3. MP/IEM packages: always requires open update request.
+        4. After failed consultation check: existing update request satisfies rule 3.
+        5. After failed MP review / IPD Not Approved: new version goes through
+           first-submission path (submitted_on is None), not this method.
+        """
+        current_app.logger.info(f"Validating package {package.id} for resubmission")
+        if not package.submitted_on:
+            raise BadRequestError("Cannot resubmit a package that has not been submitted")
+
+        cls._validate_resubmit_not_blocked(package)
 
         is_work_package = bool(package.account_project_work_id)
         is_acknowledged = PackageStatus.ACKNOWLEDGED in package.status
@@ -1386,7 +1398,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
                             session.add(submission)
 
             cls._clear_updated_on_acknowledge(package, session)
-            if package.type.closes_update_requests_on_acknowledgement:
+            if package.type.locks_on_acknowledgement:
                 cls._resolve_update_requests_on_acknowledge(package, session)
 
             if package.type.approval_type == PackageApprovalType.C:
@@ -2088,6 +2100,10 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if PackageStatus.NOT_ACCEPTED in package.status:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been accepted")
+        # Acknowledgement is final for types A and B: the package is locked and cannot be reopened.
+        if PackageStatus.ACKNOWLEDGED in package.status and package.type.locks_on_acknowledgement:
+            raise BadRequestError(
+                "Cannot create an update request for a package that has been acknowledged")
         return package
 
     @classmethod
