@@ -150,6 +150,85 @@ describe("useSubmitAvailability", () => {
     });
   });
 
+  describe("Types A and B are locked once acknowledged", () => {
+    const openRequest = {
+      id: 1,
+      submission_item_types: [1],
+      reason: "Need update",
+      created_date: "2026-01-01",
+      created_by: "staff",
+      submission_package_id: 1,
+      active: true,
+      type: "UPDATE",
+      note: "",
+      status: "OPEN",
+    } as SubmissionPackage["update_requests"][number];
+
+    const withType = (
+      approvalType: "A" | "B" | "C",
+      overrides: Partial<SubmissionPackage>,
+    ): SubmissionPackage => ({
+      ...baseWorkPackage,
+      type: { ...baseWorkPackage.type, approval_type: approvalType as any },
+      ...overrides,
+    });
+
+    it.each(["A", "B"] as const)(
+      "keeps type %s locked after acknowledgement even with an open update request",
+      (approvalType) => {
+        const pkg = withType(approvalType, {
+          status: ["ACKNOWLEDGED"],
+          update_requests: [openRequest],
+        });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+
+    it.each(["A", "B"] as const)(
+      "keeps type %s locked after acknowledgement with no update request",
+      (approvalType) => {
+        const pkg = withType(approvalType, { status: ["ACKNOWLEDGED"] });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+
+    it.each(["A", "B"] as const)(
+      "lets type %s resubmit at any time before acknowledgement",
+      (approvalType) => {
+        const pkg = withType(approvalType, { status: ["READY_FOR_ACKNOWLEDGEMENT"] });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(false);
+      },
+    );
+
+    it("lets type C resubmit after acknowledgement only with an open update request", () => {
+      const acknowledged = { status: ["ACKNOWLEDGED", "READY_FOR_APPROVAL"] as PackageStatus[] };
+      const withRequest = withType("C", { ...acknowledged, update_requests: [openRequest] });
+      const withoutRequest = withType("C", acknowledged);
+
+      expect(
+        renderHook(() => useSubmitAvailability(withRequest)).result.current.isSubmitDisabled,
+      ).toBe(false);
+      expect(
+        renderHook(() => useSubmitAvailability(withoutRequest)).result.current.isSubmitDisabled,
+      ).toBe(true);
+    });
+
+    it.each(["APPROVED", "NOT_APPROVED", "ACCEPTED", "NOT_ACCEPTED"] as PackageStatus[])(
+      "locks type C once it is %s, even with an open update request",
+      (decision) => {
+        const pkg = withType("C", {
+          status: ["ACKNOWLEDGED", decision],
+          update_requests: [openRequest],
+        });
+        const { result } = renderHook(() => useSubmitAvailability(pkg));
+        expect(result.current.isSubmitDisabled).toBe(true);
+      },
+    );
+  });
+
   describe("MP/IEM package (Rule 3)", () => {
     it("returns isSubmitDisabled=true for submitted MP with no update requests", () => {
       const { result } = renderHook(() => useSubmitAvailability(baseMPPackage));

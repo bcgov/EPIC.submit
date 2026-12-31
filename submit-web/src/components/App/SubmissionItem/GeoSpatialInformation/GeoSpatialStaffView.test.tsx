@@ -5,6 +5,7 @@ import { UploadConfig } from "@/models/PackageTypeAdmin";
 
 const mocks = vi.hoisted(() => ({
   item: undefined as unknown,
+  submissionPackage: { id: 2, update_requests: [] } as unknown,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -18,7 +19,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useSuspenseQuery: () => ({ data: mocks.item }),
   useQueryClient: () => ({
-    getQueryData: () => ({ id: 2, update_requests: [] }),
+    getQueryData: () => mocks.submissionPackage,
     invalidateQueries: vi.fn(),
   }),
 }));
@@ -53,13 +54,16 @@ vi.mock("@/components/App/DocumentUpload/GenericDocumentUploadSection", () => ({
   GenericDocumentUploadSection: ({
     sections,
     title,
+    onRequestUpdate,
   }: {
     sections: Record<string, unknown>[];
     title?: string;
+    onRequestUpdate?: () => void;
   }) => (
     <div>
       <h2>{title}</h2>
       <pre data-testid="sections">{JSON.stringify(sections)}</pre>
+      {onRequestUpdate && <button type="button">Request Update</button>}
     </div>
   ),
 }));
@@ -77,6 +81,46 @@ const renderedSection = () =>
 describe("GeoSpatialStaffView", () => {
   beforeEach(() => {
     mocks.item = makeItem(null);
+    mocks.submissionPackage = { id: 2, update_requests: [] };
+  });
+
+  it("offers Request Update before the package is acknowledged", () => {
+    mocks.submissionPackage = {
+      id: 2,
+      update_requests: [],
+      status: ["READY_FOR_ACKNOWLEDGEMENT"],
+      type: { approval_type: "B" },
+    };
+    render(<GeoSpatialStaffView />);
+
+    expect(screen.getByRole("button", { name: "Request Update" })).toBeInTheDocument();
+  });
+
+  it.each(["A", "B"])(
+    "hides Request Update once a type %s package is acknowledged",
+    (approvalType) => {
+      mocks.submissionPackage = {
+        id: 2,
+        update_requests: [],
+        status: ["ACKNOWLEDGED"],
+        type: { approval_type: approvalType },
+      };
+      render(<GeoSpatialStaffView />);
+
+      expect(screen.queryByRole("button", { name: "Request Update" })).toBeNull();
+    },
+  );
+
+  it("keeps Request Update on an acknowledged type C package", () => {
+    mocks.submissionPackage = {
+      id: 2,
+      update_requests: [],
+      status: ["ACKNOWLEDGED", "READY_FOR_APPROVAL"],
+      type: { approval_type: "C" },
+    };
+    render(<GeoSpatialStaffView />);
+
+    expect(screen.getByRole("button", { name: "Request Update" })).toBeInTheDocument();
   });
 
   it("keeps the built-in text without an upload config", () => {

@@ -16,7 +16,7 @@ import { getSubmissionItemForStaffQueryOptions } from "@/hooks/api/useItems";
 import { SectionUpdateRequestPanel } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel";
 import { PendingRequest, SentRequest } from "@/components/App/SubmissionItem/SectionUpdateRequestPanel/types";
 import { getSubmissionPackageQueryOptions, useCreatePackageUpdateRequest } from "@/hooks/api/usePackages";
-import { SubmissionPackage } from "@/models/Package";
+import { SubmissionPackage, canRequestUpdate } from "@/models/Package";
 import { notify } from "@/components/Shared/Snackbar/snackbarStore";
 import { useGetGeoUploads, GeoUpload } from "@/hooks/api/useGeo";
 import {
@@ -187,7 +187,9 @@ export const GeoSpatialStaffView = () => {
           <GenericDocumentUploadSection
             sections={documentUploadSections}
             title={layout.title}
-            onRequestUpdate={handleFlagSection}
+            onRequestUpdate={
+              canRequestUpdate(submissionPackage) ? handleFlagSection : undefined
+            }
             itemTypeId={submissionItem.type_id}
             itemTypeName={submissionItem.type.name}
           />

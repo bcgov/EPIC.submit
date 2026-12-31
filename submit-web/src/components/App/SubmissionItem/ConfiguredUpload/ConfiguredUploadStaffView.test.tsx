@@ -129,6 +129,43 @@ describe("ConfiguredUploadStaffView", () => {
     expect(mocks.handleFlagSection).toHaveBeenCalledWith(9, "Engagement Plan");
   });
 
+  it.each(["A", "B"])(
+    "hides Request Update once a type %s package is acknowledged",
+    (approvalType) => {
+      mocks.submissionPackage = {
+        id: 2,
+        status: ["ACKNOWLEDGED"],
+        type: { approval_type: approvalType },
+      };
+      render(<ConfiguredUploadStaffView submissionItem={makeItem(config)} />);
+
+      expect(screen.queryByText("Request Update")).toBeNull();
+      expect(screen.getByText("plan.pdf")).toBeInTheDocument();
+    },
+  );
+
+  it("keeps Request Update on an acknowledged type C package", () => {
+    mocks.submissionPackage = {
+      id: 2,
+      status: ["ACKNOWLEDGED", "READY_FOR_APPROVAL"],
+      type: { approval_type: "C" },
+    };
+    render(<ConfiguredUploadStaffView submissionItem={makeItem(config)} />);
+
+    expect(screen.getAllByText("Request Update").length).toBeGreaterThan(0);
+  });
+
+  it("keeps Request Update on a type B package before acknowledgement", () => {
+    mocks.submissionPackage = {
+      id: 2,
+      status: ["READY_FOR_ACKNOWLEDGEMENT"],
+      type: { approval_type: "B" },
+    };
+    render(<ConfiguredUploadStaffView submissionItem={makeItem(config)} />);
+
+    expect(screen.getAllByText("Request Update").length).toBeGreaterThan(0);
+  });
+
   it("shows the update request panel once a section is flagged", () => {
     mocks.pendingRequests = [{ itemTypeId: 9, itemTypeName: "Engagement Plan", reason: "" }];
     render(<ConfiguredUploadStaffView submissionItem={makeItem(config)} />);

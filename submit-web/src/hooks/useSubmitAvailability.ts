@@ -3,6 +3,7 @@ import {
   PACKAGE_STATUS,
   PackageStatus,
   SubmissionPackage,
+  locksOnAcknowledgement,
 } from "@/models/Package";
 import { UPDATE_REQUEST_STATUS } from "@/models/UpdateRequest";
 import { SUBMISSION_STATUS } from "@/models/Submission";
@@ -33,6 +34,10 @@ export function useSubmitAvailability(
 
   const isPackageAcknowledged = Boolean(
     submissionPackage?.status.includes(PACKAGE_STATUS.ACKNOWLEDGED.value),
+  );
+
+  const isLockedOnAcknowledgement = locksOnAcknowledgement(
+    submissionPackage?.type,
   );
 
   const isPackageWithdrawn = Boolean(
@@ -80,6 +85,8 @@ export function useSubmitAvailability(
     // Decided or completed packages accept no further uploads or submissions.
     if (isPackageClosed) return true;
     if (isPackageAcknowledged && openRequests.length === 0) return true;
+    // Types A and B are locked once acknowledged, even if an update request is still open.
+    if (isPackageAcknowledged && isLockedOnAcknowledgement) return true;
 
     if (hasUpdatedItems) return false;
 
@@ -99,6 +106,7 @@ export function useSubmitAvailability(
     pendingRequests.length,
     openRequests.length,
     isPackageAcknowledged,
+    isLockedOnAcknowledgement,
     isPackageWithdrawn,
     isPackageClosed,
     hasUpdatedItems,

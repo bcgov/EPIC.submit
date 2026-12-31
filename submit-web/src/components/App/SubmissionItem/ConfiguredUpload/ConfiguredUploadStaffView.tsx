@@ -22,6 +22,7 @@ import {
   hasUploadSections,
 } from "@/components/App/DocumentUpload/configuredUpload";
 import { SUBMISSION_TYPE } from "@/models/Submission";
+import { canRequestUpdate } from "@/models/Package";
 import { SubmissionItem } from "@/models/SubmissionItem";
 import { UploadConfig } from "@/models/PackageTypeAdmin";
 import { UploadIntro } from "@/components/App/DocumentUpload/UploadIntro";
@@ -123,27 +124,29 @@ const ConfiguredUploadStaffBody = ({
                 >
                   {section.heading ?? section.label}
                 </Typography>
-                <Link
-                  component="button"
-                  onClick={() =>
-                    handleFlagSection(
-                      submissionItem.type_id,
-                      submissionItem.type.name,
-                    )
-                  }
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.5,
-                    color: BCDesignTokens.themeBlue90,
-                    textDecoration: "underline",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                  }}
-                >
-                  <RefreshIcon sx={{ fontSize: "16px" }} />
-                  Request Update
-                </Link>
+                {canRequestUpdate(submissionPackage) && (
+                  <Link
+                    component="button"
+                    onClick={() =>
+                      handleFlagSection(
+                        submissionItem.type_id,
+                        submissionItem.type.name,
+                      )
+                    }
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 0.5,
+                      color: BCDesignTokens.themeBlue90,
+                      textDecoration: "underline",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <RefreshIcon sx={{ fontSize: "16px" }} />
+                    Request Update
+                  </Link>
+                )}
               </Box>
               {section.tableHeader && (
                 <Typography variant="body2" sx={{ fontWeight: 700, my: 1 }}>

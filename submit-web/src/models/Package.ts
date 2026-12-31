@@ -80,11 +80,11 @@ export const isNamedSubmissionType = (
   !(type.name && REPORT_RELATED_TYPES.includes(type.name));
 
 /**
- * Whether acknowledging a package of this type withdraws its open update requests and accepts
- * answered ones. Acknowledgement is the final review action for approval types A and B; type C
- * keeps its requests open until approval. Mirrors PackageType.closes_update_requests_on_acknowledgement.
+ * Whether acknowledging a package of this type locks it. Acknowledgement is the final review action
+ * for approval types A and B: open update requests are closed and staff can no longer send one. Type C
+ * keeps its requests until approval. Mirrors PackageType.locks_on_acknowledgement.
  */
-export const closesUpdateRequestsOnAcknowledgement = (
+export const locksOnAcknowledgement = (
   type?: Partial<Pick<PackageType, "approval_type">> | null,
 ): boolean =>
   type?.approval_type === SubmissionPackageApprovalType.A ||
@@ -398,4 +398,18 @@ export type SubmissionPackage = {
   // Computed by the backend with the same rules the withdraw endpoint enforces.
   can_withdraw?: boolean;
   can_delete?: boolean;
+};
+
+/**
+ * Whether staff may still send an update request on the package. An acknowledged package of approval
+ * type A or B is locked, so Request Update is not offered. Mirrors the API check in
+ * PackageService._get_and_validate_package_for_update_request.
+ */
+export const canRequestUpdate = (
+  submissionPackage?: Pick<SubmissionPackage, "status" | "type"> | null,
+): boolean => {
+  const isAcknowledged = Boolean(
+    submissionPackage?.status?.includes(PACKAGE_STATUS.ACKNOWLEDGED.value),
+  );
+  return !(isAcknowledged && locksOnAcknowledgement(submissionPackage?.type));
 };

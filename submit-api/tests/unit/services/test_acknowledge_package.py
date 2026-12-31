@@ -66,18 +66,18 @@ def acknowledge_fixture():
         yield _acknowledge
 
 
-class TestClosesUpdateRequestsOnAcknowledgement:
+class TestlocksOnAcknowledgement:
     """Which approval types resolve their update requests on acknowledgement."""
 
     @pytest.mark.parametrize("approval_type", [PackageApprovalType.A, PackageApprovalType.B])
     def test_type_a_and_b_close_requests(self, approval_type):
         """Acknowledgement is final for types A and B."""
-        assert PackageType(approval_type=approval_type).closes_update_requests_on_acknowledgement is True
+        assert PackageType(approval_type=approval_type).locks_on_acknowledgement is True
 
     @pytest.mark.parametrize("approval_type", [PackageApprovalType.C, None])
     def test_type_c_and_untyped_keep_requests(self, approval_type):
         """Type C still needs its requests before approval, and untyped packages are not acknowledged."""
-        assert PackageType(approval_type=approval_type).closes_update_requests_on_acknowledgement is False
+        assert PackageType(approval_type=approval_type).locks_on_acknowledgement is False
 
 
 class TestResolveUpdateRequestsOnAcknowledge:
