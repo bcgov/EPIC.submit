@@ -1,5 +1,10 @@
 import { useMemo } from "react";
-import { PackageVersion, SubmissionPackage, SubmissionPackageType } from "@/models/Package";
+import {
+  PackageVersion,
+  SubmissionPackage,
+  SubmissionPackageType,
+  isPackageWithdrawn,
+} from "@/models/Package";
 
 export type EnforceableBannerType = "enforceable" | "not-enforceable" | "none";
 
@@ -133,6 +138,12 @@ export const useStaffEnforceableBanner = ({
     }
 
     if (submissionPackage?.type.name === SubmissionPackageType.IPD){
+      bannerType = "none";
+    }
+
+    // Withdrawing replaces the package with a newer draft, so a withdrawn package is not "replaced"
+    // in the sense the banner means: it is simply closed.
+    if (isPackageWithdrawn(submissionPackage)) {
       bannerType = "none";
     }
 

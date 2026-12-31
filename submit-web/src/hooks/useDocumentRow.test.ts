@@ -165,6 +165,31 @@ describe("useDocumentRow", () => {
       expect(result.current.showUndoVerificationButton).toBe(false);
     });
 
+    it("hides undo verification once the package is withdrawn", () => {
+      const { result } = renderHook(() =>
+        useDocumentRow({
+          documentSubmission: buildSubmission({ status: "VERIFIED" }),
+          submissionPackage: buildPackage({ status: ["WITHDRAWN"] }),
+        }),
+      );
+      expect(result.current.isWithdrawn).toBe(true);
+      expect(result.current.showUndoVerificationButton).toBe(false);
+    });
+
+    it("is not withdrawn for a submitted package or without a package", () => {
+      const submitted = renderHook(() =>
+        useDocumentRow({
+          documentSubmission: buildSubmission(),
+          submissionPackage: buildPackage(),
+        }),
+      );
+      const noPackage = renderHook(() =>
+        useDocumentRow({ documentSubmission: buildSubmission() }),
+      );
+      expect(submitted.result.current.isWithdrawn).toBe(false);
+      expect(noPackage.result.current.isWithdrawn).toBe(false);
+    });
+
     it("hides undo verification for documents that are not verified", () => {
       const { result } = renderHook(() =>
         useDocumentRow({

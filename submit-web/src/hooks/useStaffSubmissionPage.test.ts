@@ -228,6 +228,28 @@ describe("useStaffSubmissionPage", () => {
       expect(result.current.canAcknowledge).toBe(true);
     });
 
+    it.each(["A", "B", "C"])(
+      "shows no Acknowledge or Approve button on a withdrawn type %s package",
+      (approvalType) => {
+        setPackage({ status: ["WITHDRAWN"], approvalType });
+        const { result } = setup();
+        expect(result.current.showAcknowledgeButton).toBe(false);
+        expect(result.current.showApproveButtons).toBe(false);
+      },
+    );
+
+    it("shows no Approve button on a withdrawn package even if it still holds ACKNOWLEDGED", () => {
+      setPackage({ status: ["WITHDRAWN", "ACKNOWLEDGED"], approvalType: "C" });
+      const { result } = setup();
+      expect(result.current.showApproveButtons).toBe(false);
+    });
+
+    it("still shows the Acknowledge button on a package that is not withdrawn", () => {
+      setPackage({ status: ["READY_FOR_ACKNOWLEDGEMENT"], approvalType: "B" });
+      const { result } = setup();
+      expect(result.current.showAcknowledgeButton).toBe(true);
+    });
+
     it("blocks acknowledging a type C package that is only in Internal Verification", () => {
       setPackage({ status: ["INTERNAL_VERIFICATION"], approvalType: "C" });
       const { result } = setup();

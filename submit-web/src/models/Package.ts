@@ -401,13 +401,24 @@ export type SubmissionPackage = {
 };
 
 /**
- * Whether staff may still send an update request on the package. An acknowledged package of approval
+ * Whether the proponent has withdrawn the package. A withdrawn package is closed: staff can no longer
+ * verify, acknowledge, decide or send update requests on it. Mirrors Package.is_withdrawn in the API.
+ */
+export const isPackageWithdrawn = (
+  submissionPackage?: Pick<SubmissionPackage, "status"> | null,
+): boolean =>
+  Boolean(submissionPackage?.status?.includes(PACKAGE_STATUS.WITHDRAWN.value));
+
+/**
+ * Whether staff may still send an update request on the package. A withdrawn package is closed, and an
+ * acknowledged package of approval
  * type A or B is locked, so Request Update is not offered. Mirrors the API check in
  * PackageService._get_and_validate_package_for_update_request.
  */
 export const canRequestUpdate = (
   submissionPackage?: Pick<SubmissionPackage, "status" | "type"> | null,
 ): boolean => {
+  if (isPackageWithdrawn(submissionPackage)) return false;
   const isAcknowledged = Boolean(
     submissionPackage?.status?.includes(PACKAGE_STATUS.ACKNOWLEDGED.value),
   );

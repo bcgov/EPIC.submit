@@ -159,6 +159,29 @@ describe("DocumentRow Verify button", () => {
     expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
   });
 
+  it("does not offer Verify on a withdrawn package", () => {
+    mockUseDocumentRow.mockReturnValue({
+      ...mockUseDocumentRow(),
+      isWithdrawn: true,
+    });
+
+    renderRow(makeSubmission(false));
+
+    expect(screen.queryByRole("button", { name: "Verify" })).toBeNull();
+  });
+
+  it("does not offer Undo Verification on a withdrawn package", () => {
+    mockUseDocumentRow.mockReturnValue({
+      ...mockUseDocumentRow(),
+      isWithdrawn: true,
+      showUndoVerificationButton: false,
+    });
+
+    renderRow({ ...makeSubmission(false), status: SUBMISSION_STATUS.VERIFIED });
+
+    expect(screen.queryByText("Undo Verification")).toBeNull();
+  });
+
   it("does not offer Verify for a document the virus scan rejected", () => {
     renderRow(makeSubmission(true));
 

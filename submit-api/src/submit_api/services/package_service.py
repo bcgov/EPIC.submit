@@ -1318,6 +1318,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Validate the accept update request."""
         if not package:
             raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
 
         if not update_request:
             raise BadRequestError("Update request not found")
@@ -1331,6 +1332,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Validate the withdraw update request."""
         if not package:
             raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
 
         if not update_request:
             raise BadRequestError("Update request not found")
@@ -1374,6 +1376,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             if not package:
                 raise BadRequestError("Package not found")
             authorization.require_acknowledge_access(bool(package.account_project_work_id), package_id)
+            package.ensure_not_withdrawn()
 
             # Acknowledgement only applies to package types that follow the staged
             # approval workflow (approval types A/B/C).
@@ -1595,6 +1598,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            package.ensure_not_withdrawn()
 
             # Approval only applies to Type C packages.
             if package.type.approval_type != PackageApprovalType.C:
@@ -1655,6 +1659,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         """Check that an EA Revised Application can be accepted or not accepted."""
         if not package:
             raise BadRequestError("Package not found")
+        package.ensure_not_withdrawn()
         if not cls.is_revised_application(package):
             raise BadRequestError("This package type does not support acceptance.")
         if cls._is_revised_application_decided(package):
@@ -1702,6 +1707,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
             package = cls.get_package_by_id(package_id)
             if not package:
                 raise BadRequestError("Package not found")
+            package.ensure_not_withdrawn()
 
             is_revised_application = cls.is_revised_application(package)
             if is_revised_application:
@@ -2097,6 +2103,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if PackageStatus.NOT_APPROVED in package.status:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been approved")
+        package.ensure_not_withdrawn()
         if PackageStatus.NOT_ACCEPTED in package.status:
             raise BadRequestError(
                 "Cannot create an update request for a package that has not been accepted")
@@ -2113,6 +2120,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         if not package:
             raise ResourceNotFoundError("Package not found")
         package.ensure_not_archived()
+        package.ensure_not_withdrawn()
         if package.is_provided_plan:
             raise BadRequestError("Provided submissions do not require a review")
         if package.completed_on:
@@ -2165,6 +2173,9 @@ class PackageService:  # pylint: disable=too-many-public-methods
     def create_update_request_note(cls, package_id, update_request_id, request_data):
         """Create a note for an update request."""
         authorization.has_access_to_package(package_id)
+        package = cls.get_package_by_id(package_id)
+        if package:
+            package.ensure_not_withdrawn()
         update_request = UpdateRequestModel.find_by_id(update_request_id)
         cls._validate_create_update_request_note(package_id, update_request)
         auth_guid = TokenInfo.get_username()
@@ -2172,13 +2183,15 @@ class PackageService:  # pylint: disable=too-many-public-methods
         update_request.note_updated_by = auth_guid
         update_request.note_updated_at = datetime.now(UTC)
         update_request.save()
-        package = cls.get_package_by_id(package_id)
-        return package
+        return cls.get_package_by_id(package_id)
 
     @classmethod
     def update_update_request_note(cls, package_id, update_request_id, request_data):
         """Update an existing note for an update request."""
         authorization.has_access_to_package(package_id)
+        package = cls.get_package_by_id(package_id)
+        if package:
+            package.ensure_not_withdrawn()
         update_request = UpdateRequestModel.find_by_id(update_request_id)
         cls._validate_update_update_request_note(package_id, update_request)
         auth_guid = TokenInfo.get_username()
@@ -2186,8 +2199,7 @@ class PackageService:  # pylint: disable=too-many-public-methods
         update_request.note_updated_by = auth_guid
         update_request.note_updated_at = datetime.now(UTC)
         update_request.save()
-        package = cls.get_package_by_id(package_id)
-        return package
+        return cls.get_package_by_id(package_id)
 
     @classmethod
     def _validate_account_user(cls):

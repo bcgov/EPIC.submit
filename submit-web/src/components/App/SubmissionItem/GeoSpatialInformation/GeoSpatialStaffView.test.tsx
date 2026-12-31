@@ -111,6 +111,21 @@ describe("GeoSpatialStaffView", () => {
     },
   );
 
+  it.each(["A", "B", "C"])(
+    "hides Request Update on a withdrawn type %s package",
+    (approvalType) => {
+      mocks.submissionPackage = {
+        id: 2,
+        update_requests: [],
+        status: ["WITHDRAWN"],
+        type: { approval_type: approvalType },
+      };
+      render(<GeoSpatialStaffView />);
+
+      expect(screen.queryByRole("button", { name: "Request Update" })).toBeNull();
+    },
+  );
+
   it("keeps Request Update on an acknowledged type C package", () => {
     mocks.submissionPackage = {
       id: 2,

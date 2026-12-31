@@ -95,6 +95,7 @@ export default function DocumentRow({
     setExpanded,
     isPackageReadyForAcknowledgement,
     isAdditionalInfo,
+    isWithdrawn,
     isNewVersion,
     showUndoVerificationButton,
     showDefaultActionButton,
@@ -113,6 +114,7 @@ export default function DocumentRow({
   // submitted document is verified.
   const showVerifyButton =
     staff &&
+    !isWithdrawn &&
     !isVirusRejected &&
     (submissionPackage?.account_project_work || isAdditionalInfo) &&
     (documentSubmission.status === SUBMISSION_STATUS.SUBMITTED ||
